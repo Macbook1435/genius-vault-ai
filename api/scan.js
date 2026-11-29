@@ -14,6 +14,13 @@ import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
 import { readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
 import { readCopyrightCloseup } from "./_lib/copyright-closeup.js";
 import { ebayConfigured, ebaySearch } from "./ebay-browse.js";
+// Pricing safety v3: one gate, eligibility before any request, per-scan caps, exact records, final backstop.
+import { localPricingChecks, pricingEligibility } from "./_lib/pricing-eligibility.js";
+import { requestExactSales } from "./_lib/exact-pricing-gate.js";
+import { createScanBudget, takeDailyPricing, dailyPricingStore, DAILY_PRICING_LIMIT } from "./_lib/request-budget.js";
+import { exactCardsightRecords, exactCardApiRecords } from "./_lib/exact-sold-records.js";
+import { reconcileScanResponse } from "./_lib/scan-response-policy.js";
+import { summarizeSales } from "./_lib/sold-records.js";
 import { PARALLEL_CHECKLISTS } from "./_data/parallel-checklists.js";
 import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
@@ -1814,7 +1821,12 @@ Strict rules:
     const catalogParallels = catalog.status === "accepted" && !catalog.parallelConfirmed
       ? (catalog.rawParallels || []).map((p) => ({ name: p.name, numberedTo: p.numberedTo || null }))
       : null;
-    const ebayMatches = await ebayOutsideMatches(scanResult);
+    // Per-scan request budget (pricing safety v3): V = catalog verification, P = paid pricing.
+    const budget = createScanBudget();
+    // eBay active listings were a pricing request made before the identity decision: removed (cap 0).
+    const ebayMatches = budget.take("P:ebayActive")
+      ? await ebayOutsideMatches(scanResult)
+      : { configured: ebayConfigured(), status: "removed_pricing_safety", listings: [] };
     // Active listings are not catalog data: a year they agree on is only a suggestion.
     if (ebayMatches.topYear && !scanResult.year) {
       ebayMatches.suggestedYear = ebayMatches.topYear;
@@ -1926,18 +1938,25 @@ Strict rules:
     }
 
     const confidence = getConfidence(verification);
+    // Display only (listing titles, pickers, alternates). Pricing never uses this: see pricingLocal / pricingDecision.
     const identityTrusted =
       verification.status === "verified" || verification.status === "likely";
+    // Step 2 (pricing safety v3): local checks, no network. Only verified identities whose printed
+    // name and number agree may make ANY catalog-verification or pricing request.
+    const pricingLocal = localPricingChecks({ verificationStatus: verification.status, scan: scanResult });
+    let pricingDecision = { allowed: false, reason: pricingLocal.pass ? "not_evaluated" : pricingLocal.reasons[0] };
+    let pricingEligible = { eligible: false, reasons: pricingLocal.reasons };
 
-    // Unverified identities never reach pricing or listing titles.
+    // Manual search links only (no request is made here).
     const query = identityTrusted ? buildSoldCompQuery(scanResult) : "";
-    // The sold search runs alongside the catalog lookups below; it is awaited before comps is used.
     const comps = {
-      ...calculateCompStats([]), currency: "USD", items: [], source: "ebay_sold", sourceUrl: null, searchUrl: null,
-      status: "not_searched", error: "Price estimate unavailable until the card identity is confirmed." };
-    const compsReady = identityTrusted
-      ? fetchSoldComps(query, scanResult).then((found) => Object.assign(comps, found))
-      : Promise.resolve(comps);
+      ...calculateCompStats([]), currency: "USD", items: [], source: "ebay_sold",
+      sourceUrl: query ? buildEbaySoldUrl(query) : null, searchUrl: query ? build130PointUrl(query) : null,
+      status: "not_searched", error: "Price estimate unavailable until the exact card and parallel are verified." };
+    // Sold requests no longer start early: they run only after the pricing decision (below).
+    const compsReady = Promise.resolve(comps);
+    // Captured inside the catalog block; used by the eligibility decision after serial confirmation.
+    let pricingCtx = null;
 
     // Field-level verification + market data (additive; a failure here never breaks the scan).
     let pipeline = null;
@@ -1975,7 +1994,8 @@ Strict rules:
         }
       }
       // Photo match was a different card: look the verified card up by player + number + year instead.
-      if (identityTrusted && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber) {
+      if (pricingLocal.pass && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber
+          && budget.take("V:findByDetails")) {
         const found = await cardsightFindByDetails({ player: scanResult.player, number: scanResult.cardNumber,
           year: scanResult.year, set: scanResult.set, brand: scanResult.brand,
           autograph: typeof scanResult.autograph === "boolean" ? scanResult.autograph : undefined,
@@ -1996,7 +2016,8 @@ Strict rules:
       }
       // Retry a details lookup without the vision-guessed year/set when the
       // initial lookup fails. Accept only a unique matching autograph card.
-      if (identityTrusted && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber) {
+      if (pricingLocal.pass && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber
+          && budget.take("V:findByDetails")) {
         const retry = await cardsightFindByDetails({ player: scanResult.player,
           number: scanResult.cardNumber, autograph: scanResult.autograph === true,
           memorabilia: scanResult.memorabilia === true }).catch((e) => ({status:"error",error:e.message}));
@@ -2010,7 +2031,7 @@ Strict rules:
         }
       }
       if (pricingCardId) versionPicker = null;
-      if (identityTrusted && pricingCardId) {
+      if (pricingLocal.pass && pricingCardId) {
         // Comps must be for the same parallel as the card: base, one confirmed parallel, or none at all.
         const effective = v2Mode === "primary" && v2?.pipeline ? v2.pipeline : pipeline;
         const plan = parallelCompsPlan({
@@ -2020,7 +2041,11 @@ Strict rules:
         });
         let parallelId = "null";
         catalog.parallelComps = { mode: plan.mode, name: plan.name || null, reason: plan.reason || null };
-        const info = await cardsightCardInfo(pricingCardId).catch((e) => ({ error: e.message }));
+        // Field status BEFORE any catalog promotion: the promotion is derived, not independent evidence.
+        const fieldStatusBefore = effective?.fields?.parallel?.status || null;
+        const info = budget.take("V:cardInfo")
+          ? await cardsightCardInfo(pricingCardId).catch((e) => ({ error: e.message }))
+          : { error: "Catalog verification limit reached for this scan." };
         mark("cardInfo");
         const list = info?.error ? info : info.parallels;
         // A confirmed serial print run (e.g. 13/250) rules out base: use the one parallel with that print run.
@@ -2115,30 +2140,25 @@ Strict rules:
             if (colors.length) parallelPicker.baseColors = colors.slice(0, 8);
           }
         }
-        await compsReady;
-        // The catalog lacks this parallel (e.g. Wild Card, Flawless, new colors), but strict-title sold
-        // records from the second source name it: price from those instead of hiding prices.
-        const externalCovers = plan.mode === "blocked" && catalog.parallelComps?.status === "not_in_catalog"
-          && comps.source === "thecardapi_sold" && comps.count > 0;
-        if (externalCovers) {
-          catalog.parallelComps.externalSource = "thecardapi_sold";
-          if (parallelPicker) parallelPicker.reason = `${catalog.parallelComps.reason.replace(/, so sold prices are not shown\.$/, ".")} Sold prices below are from eBay sales whose titles name the same card.`;
-        } else if (plan.mode === "blocked") {
+        // Pricing safety v3: the title-match fallback ("externalCovers") is removed, and no sold request is
+        // made here. The evidence is recorded and the single gated request runs after serial confirmation.
+        if (plan.mode === "blocked") {
           Object.assign(comps, { ...calculateCompStats([]), items: [], status: "parallel_not_confirmed", error: catalog.parallelComps.reason });
-        } else {
-          catalogSold = await cardsightSoldComps(pricingCardId, { parallelId, parallels: Array.isArray(list) ? list : null,
-            cardIsAuto: info && !info.error ? info.isAuto : null }).catch((e) => ({ error: e.message, count: 0 }));
-          if (catalogSold && parallelId !== "null") catalogSold.parallelName = catalog.parallelComps.catalogParallel?.name || plan.name;
-          mark("soldComps");
-          catalog.soldLookup = { cardId: pricingCardId, parallelId, count: catalogSold?.count || 0, error: catalogSold?.error || null };
-          // No sales for the version the scan assumed: the color or serial may have been missed
-          // (e.g. a Red /99 read as base). Open the parallel menu instead of hiding it.
-          if (parallelPicker && !catalogSold?.count && !comps.count) {
-            const assumed = parallelId === "null" ? "the base version" : `the ${catalogSold?.parallelName || plan.name || "selected"} parallel`;
-            parallelPicker.needsPick = true;
-            parallelPicker.reason = `No sold auction sales were found for ${assumed}. If your card has a color or a serial number like /99, pick it below.`;
-          }
         }
+        pricingCtx = {
+          cardId: pricingCardId, mode: plan.mode, parallelId, list: Array.isArray(list) ? list : null,
+          cardIsAuto: info && !info.error ? info.isAuto : null,
+          fieldStatusBefore,
+          pidStatus: v2Mode === "primary" ? (v2?.parallel?.status || verification.parallelId?.status) : verification.parallelId?.status,
+          catalogParallel: catalog.parallelComps?.status === "matched" ? catalog.parallelComps.catalogParallel : null,
+          parallelName: catalog.parallelComps?.catalogParallel?.name || plan.name || null,
+          base: {
+            noFinishSeen: !cleanPart(scanResult.parallel) || /^(base|none)$/i.test(cleanPart(scanResult.parallel)),
+            checkSaysBase: !String(combinedCheck?.parallelColor || "").trim()
+              && [verification.parallelId?.status, v2?.parallel?.status].includes("confirmed"),
+            catalogHasBaseLookalike: shinyLookalikes.length > 0 || colorVersions.length > 0,
+          },
+        };
       }
       // When independent magnified-photo reads agree, preserve that evidence in the
       // displayed verification status (a stale earlier pipeline may say unconfirmed).
@@ -2229,6 +2249,64 @@ Strict rules:
         result.unconfirmed = keys.filter((key) => result.fields[key]?.status !== "confirmed");
         result.allConfirmed = result.unconfirmed.length === 0;
       }
+      // ---- Pricing decision (pricing safety v3): eligibility E1–E7, one gate, capped requests, exact records ----
+      if (pricingLocal.pass && pricingCtx && pricingCtx.mode !== "blocked") {
+        const effective = v2Mode === "primary" && v2?.pipeline ? v2.pipeline : pipeline;
+        const serialField = effective?.fields?.serial;
+        pricingEligible = pricingEligibility({
+          verificationStatus: verification.status, scan: scanResult, catalogConfigured: cardsightConfigured(),
+          details: catalog.detailsLookup?.status === "matched" ? catalog.detailsLookup
+            : (catalog.status === "accepted" && catalog.match?.id === pricingCtx.cardId
+              ? { status: "matched", match: { id: catalog.match.id, name: catalog.match.name, number: catalog.match.number } } : null),
+          photoMatchCardId: catalog.status === "accepted" ? catalog.match?.id || null : null,
+          parallel: pricingCtx.mode === "base"
+            ? { mode: "base", base: pricingCtx.base }
+            : { mode: pricingCtx.mode, fieldStatus: pricingCtx.fieldStatusBefore, pidStatus: pricingCtx.pidStatus, catalogParallel: pricingCtx.catalogParallel },
+          serial: { serialNumber: scanResult.serialNumber || null, numberedTo: scanResult.numberedTo || null,
+            confirmed: serialField?.status === "confirmed" },
+        });
+        const daily = () => takeDailyPricing(dailyPricingStore(), "P", { limit: DAILY_PRICING_LIMIT });
+        const sold = await requestExactSales(pricingEligible.gateInput, async () => {
+          if (!budget.take("P:cardsightSold")) return { blocked: "scan_limit_reached" };
+          const d = await daily();
+          if (!d.allowed) return { blocked: d.reason };
+          return cardsightSoldComps(pricingCtx.cardId, { parallelId: pricingCtx.parallelId, parallels: pricingCtx.list,
+            cardIsAuto: pricingCtx.cardIsAuto }).catch((e) => ({ error: e.message, count: 0 }));
+        });
+        pricingDecision = { ...sold.decision };
+        if (sold.called && sold.result?.blocked) pricingDecision = { allowed: false, reason: sold.result.blocked };
+        mark("soldComps");
+        if (pricingDecision.allowed && sold.result && !sold.result.error) {
+          // Safeguard: every record must match the exact card and parallel before it counts.
+          const exact = exactCardsightRecords(sold.result.items, { cardId: pricingCtx.cardId, parallelId: pricingCtx.parallelId,
+            parallels: pricingCtx.list || [], cardIsAuto: pricingCtx.cardIsAuto === true });
+          catalogSold = { ...sold.result, ...summarizeSales(exact), parallelName: pricingCtx.parallelId !== "null" ? pricingCtx.parallelName : null,
+            excludedRecords: (sold.result.items || []).length - exact.length };
+          // Second source only when the catalog found no exact sales; same gate, own cap, same daily ceiling.
+          if (!catalogSold.count && cardApiConfigured() && budget.take("P:thecardapiSold")) {
+            const d = await daily();
+            if (d.allowed) {
+              const found = await fetchCardApiComps({ ...scanResult, parallel: pricingCtx.parallelId === "null" ? null : pricingCtx.parallelName },
+                comps.sourceUrl, comps.searchUrl).catch((e) => ({ error: e.message, items: [] }));
+              const items = exactCardApiRecords(found.items, { parallelName: pricingCtx.parallelId === "null" ? null : pricingCtx.parallelName,
+                numberedTo: scanResult.numberedTo });
+              if (items.length) Object.assign(comps, found, { ...calculateCompStats(items), items, status: "comps_found", error: null });
+            }
+          }
+        } else if (sold.called && sold.result?.error) {
+          catalogSold = { count: 0, error: sold.result.error };
+        }
+        catalog.soldLookup = { cardId: pricingCtx.cardId, parallelId: pricingCtx.parallelId, count: catalogSold?.count || 0,
+          error: catalogSold?.error || null, decision: pricingDecision.reason };
+      }
+      catalog.pricing = { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, decision: pricingDecision, budget: budget.snapshot() };
+      if (!pricingDecision.allowed) {
+        Object.assign(comps, { ...calculateCompStats([]), items: [], count: 0,
+          status: comps.status === "parallel_not_confirmed" ? comps.status : "exact_match_unverified",
+          error: comps.status === "parallel_not_confirmed" ? comps.error
+            : "No price shown: the exact card and parallel could not be verified (" + (pricingDecision.reason || "not eligible") + ")." });
+        catalogSold = null;
+      }
       await compsReady;
       // Completed catalog auctions take precedence over blocked or incomplete
       // eBay scraping. Update comps BEFORE computing the market summary.
@@ -2264,7 +2342,7 @@ Strict rules:
     // unverified identity or a numbered-card exact-match failure.
     // Active listings remain visible strictly as asking prices, not value.
     await compsReady;
-    const soldBlocked = !identityTrusted || comps.status === "exact_match_unverified";
+    const soldBlocked = !pricingDecision.allowed || comps.status === "exact_match_unverified";
     if (soldBlocked && market?.sold) {
       market.sold = {
         kind: "sold",
@@ -2310,7 +2388,10 @@ Strict rules:
       parallel_name: catalog?.parallelComps?.name || null,
       comps: keep(comps, ["source", "status", "count", "min", "median", "max"]),
     }), countApiCalls("cardsight", cardsightCalls), countApiCalls("thecardapi", comps.cardApiRows || 0)]);
-    return res.status(200).json({
+    // Final backstop: prices survive only with an allowed gate decision and a clean identity.
+    return res.status(200).json(reconcileScanResponse({
+      pricingDecision,
+      pricing: { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, requests: budget.snapshot() },
       results: "Scan completed successfully.",
       scanLogId,
       scan: scanResult,
@@ -2345,7 +2426,7 @@ Strict rules:
         url: comps.searchUrl,
         summary: legacySummary,
       },
-    });
+    }));
   } catch (err) {
     console.error("scan error:", err);
     if (scanReservation) {

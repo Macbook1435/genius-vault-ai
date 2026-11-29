@@ -42,3 +42,10 @@ export async function takeDailyPricing(store, kind, { limit } = {}) {
     return { allowed: false, reason: "daily_budget_error" };
   }
 }
+
+// Shared store for the daily ceiling. None is configured until an atomic database function is approved,
+// so takeDailyPricing fails closed (no paid pricing). Tests install a fake atomic store.
+let store = null;
+export const DAILY_PRICING_LIMIT = 200;
+export function dailyPricingStore() { return store; }
+export function setDailyPricingStoreForTests(s) { store = s; }

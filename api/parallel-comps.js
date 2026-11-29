@@ -1,51 +1,22 @@
-// Sold comps for one CardSight card + one parallel the user picked ("null" = base).
-// GET /api/parallel-comps?cardId=<uuid>&parallelId=<uuid|null>
-// GET /api/parallel-comps?cardId=<uuid>&options=1  -> the parallels listed for that card (for the picker)
-import { cardsightConfigured, cardsightSoldComps, cardsightCardInfo, parallelOptions, takeCardsightCalls } from "./cardsight.js";
-import { recordScanCorrection, countApiCalls } from "./_lib/scan-log.js";
+// Retired by pricing safety v3. Prices are shown only for the exact verified card and parallel, inside
+// /api/scan (one gated request). Looking up other versions or parallels from the picker is no longer
+// offered, so this endpoint never contacts the catalog or any pricing provider.
+// The earlier picker-pricing code is preserved in git history (main @ b311e74, api/parallel-comps.js).
 import { authenticatedUser, subscriptionsEnabled } from "./_lib/subscriptions.js";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function handler(req, res) {
   try {
     if (req.method !== "GET") return res.status(405).json({ error: "Use GET." });
-    // Temporary security block: production has no sign-in enforcement yet, so this paid
-    // CardSight lookup is refused there unless GV_PRICE_LOOKUPS=1 is set deliberately.
+    // Kept in front (defence in depth): production block and sign-in check, unchanged.
     if (process.env.VERCEL_ENV === "production" && process.env.GV_PRICE_LOOKUPS !== "1") {
       return res.status(503).json({ error: "Sold-price lookups are temporarily unavailable." });
     }
-    // Same sign-in rule as the scanner: when enforcement is on, signed-out requests stop here.
     if (subscriptionsEnabled() && !(await authenticatedUser(req))) {
       return res.status(401).json({ error: "Sign in to load sold prices." });
     }
-    if (!cardsightConfigured()) return res.status(503).json({ error: "Sold-price source is not connected." });
-    const cardId = String(req.query.cardId || "");
-    const parallelId = String(req.query.parallelId || "null");
-    if (!UUID.test(cardId) || !(parallelId === "null" || UUID.test(parallelId))) {
-      return res.status(400).json({ error: "Invalid card or parallel." });
-    }
-    // The parallel must belong to this card (never price a parallel from another card).
-    let parallelName = "Base";
-    const info = await cardsightCardInfo(cardId);
-    const list = info.parallels;
-    const logId = String(req.query.logId || "");
-    if (String(req.query.options || "") === "1") {
-      await Promise.all([logId ? recordScanCorrection(logId, { versionCardId: cardId }) : null, countApiCalls("cardsight", takeCardsightCalls())]);
-      return res.status(200).json({ cardId, options: parallelOptions(list, cardId), cardIsAuto: info.isAuto });
-    }
-    if (parallelId !== "null") {
-      const p = list.find((x) => x && x.id === parallelId);
-      if (!p) return res.status(400).json({ error: "That parallel is not listed for this card." });
-      parallelName = p.name;
-    }
-    const sold = await cardsightSoldComps(cardId, { parallelId, parallels: list, cardIsAuto: info.isAuto });
-    await Promise.all([logId ? recordScanCorrection(logId, { cardId, parallelId, parallelName, count: sold.count, median: sold.median }) : null, countApiCalls("cardsight", takeCardsightCalls())]);
-    return res.status(200).json({ cardId, parallelId, parallelName, count: sold.count, min: sold.min, median: sold.median,
-      mean: sold.mean, coverage: sold.coverage, coverageNote: sold.coverageNote, warnings: sold.warnings, fetchedAt: sold.fetchedAt, latestSaleDate: sold.latestSaleDate,
-      max: sold.max, items: sold.items, source: sold.source, considered: sold.considered, period: sold.period, autoTitledCount: (sold.autoTitled || []).length, autoTitled: (sold.autoTitled || []).slice(0, 15), cardIsAuto: info.isAuto });
+    return res.status(410).json({ error: "Price lookups for other versions are not available. Prices are shown only for the exact verified card in the scan." });
   } catch (e) {
     console.error("parallel-comps error:", e);
-    return res.status(502).json({ error: "Could not load sold prices right now. Try again shortly." });
+    return res.status(502).json({ error: "Could not complete this request." });
   }
 }

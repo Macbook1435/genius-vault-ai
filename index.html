@@ -438,72 +438,48 @@ const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;
 
 // "Pick the parallel" menu: every parallel CardSight lists for this exact card.
 function parallelPickerHtml(data) {
+  // Pricing safety v3: reference only. Other parallels are never priced and choosing one loads nothing.
   const pk = data.parallelPicker;
   if (!pk || !pk.options?.length) return "";
   const label = (o) => `${o.name}${Number(o.numberedTo) === 1 ? " 1/1 (one of one)" : o.numberedTo ? ` /${o.numberedTo}` : ""}`;
   const sugg = new Set(pk.suggestedIds || []);
   const top = (pk.suggestedIds || []).map((id) => pk.options.find((o) => o.id === id)).filter(Boolean);
   const rest = pk.options.filter((o) => !sugg.has(o.id));
-  const opt = (o) => `<option value="${escHtml(o.id)}" ${pk.selectedId === o.id ? "selected" : ""}>${escHtml(label(o))}</option>`;
-  const sales = "";
-  const baseColors = !pk.needsPick && pk.selectedId === "null" && pk.baseColors?.length ? pk.baseColors.join(", ") : "";
+  const opt = (o) => `<option value="${escHtml(o.id)}">${escHtml(label(o))}</option>`;
   return `<div class="parallel-picker" style="margin-top:15px;padding:16px;background:#e8f2ff;border-radius:12px;">
-    ${!pk.needsPick && !baseColors ? '<details><summary>Change parallel (optional)</summary>' : ''}
-    <b style="color:#326748;">PARALLEL${pk.needsPick ? " - PICK ONE TO LOAD SOLD PRICES" : baseColors ? " - CHECK YOUR COLOR" : ""}:</b><br>
-    ${pk.needsPick ? `<div style="margin:8px 0;">${escHtml(pk.reason || "The scanner is not sure which parallel this is.")} Pick the parallel on your card below.</div>`
-      : baseColors ? `<div style="margin:8px 0;">Priced as <b>Base</b>. This card also comes in ${escHtml(baseColors)} with no serial number. If your card is one of those colors, pick it below and prices reload.</div>`
-      : `<div style="margin:8px 0;">Wrong parallel? Pick the right one and prices reload.</div>`}
+    <details><summary><b style="color:#326748;">OTHER VERSIONS OF THIS CARD (REFERENCE ONLY - NOT PRICED)</b></summary>
+    <div style="margin:8px 0;">${escHtml(pk.reason || "Other versions of this card are listed for reference only. Prices are shown only for the exact card the scan verified.")} If your card looks different, rescan the front and back in bright light.</div>
     ${pk.options.some((o) => o.numberedTo) ? `<label for="parallelRun" style="display:block;font-size:13px;margin-bottom:4px;">Numbered card? Type the number after the slash (e.g. 189 for 039/189) to narrow the list:</label>
     <input id="parallelRun" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 189" oninput="filterParallelRun()" style="width:100%;padding:10px;border-radius:8px;font-size:16px;margin-bottom:8px;border:1px solid #b9cde6;">
     <div id="parallelRunNote" style="font-size:13px;margin-bottom:6px;"></div>` : ""}
     <select id="parallelPick" style="width:100%;padding:10px;border-radius:8px;font-size:16px;margin-bottom:10px;">
-      <option value="" ${pk.selectedId ? "" : "selected"} disabled>Choose the parallel on your card...</option>
+      <option value="" selected disabled>Versions listed for this card...</option>
       ${top.length ? `<optgroup label="Most likely">${top.map(opt).join("")}</optgroup><optgroup label="All parallels for this card">${rest.map(opt).join("")}</optgroup>` : pk.options.map(opt).join("")}
     </select>
-    <button onclick="pickParallel()" style="background:#00c853;color:white;border:none;padding:12px;border-radius:8px;width:100%;font-weight:bold;cursor:pointer;">LOAD SOLD PRICES FOR THIS PARALLEL</button>
-    <div id="parallelPickStatus" style="margin-top:8px;"></div>
-    ${sales ? `<div style="margin-top:10px;"><b>Recent sales:</b>${sales}</div>` : ""}
-    ${!pk.needsPick && !baseColors ? "</details>" : ""}
+    </details>
   </div>`;
 }
 
 // "Pick the version" menu: shown when several catalog cards share the player and number (e.g. Base vs Chrome).
 function versionPickerHtml(data) {
+  // Pricing safety v3: several catalog versions match, so the exact card is not verified and nothing is priced.
   const vp = data.versionPicker;
   if (!vp || !vp.candidates?.length) return "";
   const label = (c) => [c.year, c.release, c.set && !/^base set$/i.test(c.set) ? c.set : (c.set ? "Base" : ""), c.name, c.number ? "#" + c.number : ""].filter(Boolean).join(" ");
   return `<div class="parallel-picker" style="margin-top:15px;padding:16px;background:#e8f2ff;border-radius:12px;">
-    <b style="color:#326748;">VERSION - PICK ONE TO LOAD SOLD PRICES:</b><br>
-    <div style="margin:8px 0;">${escHtml(vp.reason || "More than one version of this card matches.")}</div>
+    <b style="color:#326748;">SEVERAL VERSIONS MATCH (REFERENCE ONLY - NOT PRICED):</b><br>
+    <div style="margin:8px 0;">${escHtml(vp.reason || "More than one version of this card matches.")} The exact card could not be verified, so no price is shown. Rescan the front and back in bright light with the set name and card number visible.</div>
     <select id="versionPick" style="width:100%;padding:10px;border-radius:8px;font-size:16px;margin-bottom:10px;">
-      <option value="" selected disabled>Choose the version you have...</option>
+      <option value="" selected disabled>Versions that match...</option>
       ${vp.candidates.map((c) => `<option value="${escHtml(c.id)}">${escHtml(label(c))}</option>`).join("")}
     </select>
-    <button onclick="pickVersion()" style="background:#00c853;color:white;border:none;padding:12px;border-radius:8px;width:100%;font-weight:bold;cursor:pointer;">USE THIS VERSION</button>
-    <div id="versionPickStatus" style="margin-top:8px;"></div>
   </div>`;
 }
 
-async function pickVersion() {
-  const data = window.gvLast;
-  const sel = document.getElementById("versionPick");
+function pickVersion() {
+  // Retired by pricing safety v3: choosing a version never loads prices or makes a request.
   const status = document.getElementById("versionPickStatus");
-  if (!data?.versionPicker || !sel?.value) { if (status) status.textContent = "Choose a version first."; return; }
-  status.textContent = "Loading parallels for this version...";
-  try {
-    const r = await fetch(`/api/parallel-comps?cardId=${encodeURIComponent(sel.value)}&options=1${data.scanLogId ? `&logId=${encodeURIComponent(data.scanLogId)}` : ""}`, { headers: gvMemberToken ? { Authorization: "Bearer " + gvMemberToken } : {} });
-    const c = await r.json();
-    if (!r.ok || !Array.isArray(c.options)) throw new Error(c.error || "Could not load this version.");
-    const n = Number(data.scan?.numberedTo) || null;
-    // Suggest parallels with the same print run the scan read (e.g. every /50).
-    const suggestedIds = n ? c.options.filter((o) => Number(o.numberedTo) === n).map((o) => o.id) : [];
-    data.parallelPicker = { cardId: sel.value, options: c.options, selectedId: null, needsPick: true, suggestedIds,
-      reason: n ? `Version chosen. Now pick the parallel on your card (the scan read a /${n} serial).` : "Version chosen. Now pick the parallel on your card." };
-    data.versionPicker = null;
-    document.getElementById("parallelSlot").innerHTML = parallelPickerHtml(data);
-  } catch (e) {
-    status.textContent = e.message || "Could not load this version.";
-  }
+  if (status) status.textContent = "Prices are shown only for the exact card the scan verified.";
 }
 
 // Narrow the parallel menu to one print run (the number after the slash on the serial).
@@ -519,46 +495,14 @@ function filterParallelRun() {
   const label = (o) => `${o.name}${Number(o.numberedTo) === 1 ? " 1/1 (one of one)" : o.numberedTo ? ` /${o.numberedTo}` : ""}`;
   sel.innerHTML = `<option value="" disabled ${hits.length === 1 ? "" : "selected"}>${hits.length ? "Choose the parallel on your card..." : "No parallel numbered to /" + n}</option>`
     + hits.map((o) => `<option value="${escHtml(o.id)}" ${hits.length === 1 ? "selected" : ""}>${escHtml(label(o))}</option>`).join("");
-  if (note) note.textContent = hits.length === 1 ? `Only one /${n} version: ${hits[0].name}. Tap the button to load prices.`
+  if (note) note.textContent = hits.length === 1 ? `Only one /${n} version: ${hits[0].name}.`
     : hits.length ? `${hits.length} versions are numbered to /${n}.` : `This card has no version numbered to /${n}. Check the number, or clear the box to see every version.`;
 }
 
-async function pickParallel() {
-  const data = window.gvLast;
-  const sel = document.getElementById("parallelPick");
+function pickParallel() {
+  // Retired by pricing safety v3: choosing a parallel never loads prices or makes a request.
   const status = document.getElementById("parallelPickStatus");
-  if (!data?.parallelPicker || !sel?.value) { if (status) status.textContent = "Choose a parallel first."; return; }
-  const pk = data.parallelPicker;
-  const choice = pk.options.find((o) => o.id === sel.value);
-  status.textContent = "Loading sold prices...";
-  try {
-    const r = await fetch(`/api/parallel-comps?cardId=${encodeURIComponent(pk.cardId)}&parallelId=${encodeURIComponent(sel.value)}${data.scanLogId ? `&logId=${encodeURIComponent(data.scanLogId)}` : ""}`, { headers: gvMemberToken ? { Authorization: "Bearer " + gvMemberToken } : {} });
-    const c = await r.json();
-    if (!r.ok) throw new Error(c.error || "Could not load sold prices.");
-    // The user confirmed the parallel: it now counts as confirmed for prices and listings.
-    const isBase = choice.id === "null";
-    data.scan = { ...(data.scan || {}), parallel: isBase ? null : choice.name };
-    if (data.pipeline?.fields) {
-      data.pipeline.fields.parallel = { value: choice.name, status: "confirmed", basis: "Chosen by you for sold-price matching; physical numbering is verified separately." };
-      data.pipeline.unconfirmed = (data.pipeline.unconfirmed || []).filter((k) => k !== "parallel");
-    }
-    data.comps = { ...(data.comps || {}), count: c.count, min: c.min, max: c.max, median: c.median, mean: c.mean, coverageNote: c.coverageNote, warnings: c.warnings, fetchedAt: c.fetchedAt, latestSaleDate: c.latestSaleDate, items: c.items, source: c.source,
-      status: c.count ? "comps_found" : "no_sales", error: c.count ? null : `No sold auction sales found for the ${choice.name} parallel in CardSight data (checked up to all time).` };
-    if (data.soldComps) {
-      // Rebuild the title from the original: drop the scanner's parallel, add the picked one (without "Rated Rookie").
-      if (pk.origQuery === undefined) { pk.origQuery = String(data.soldComps.query || ""); pk.origParallel = pk.origParallel ?? (window.gvOrigParallel || ""); }
-      let q = pk.origQuery;
-      if (pk.origParallel) q = q.replace(new RegExp(`\\s*${pk.origParallel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"), "");
-      const short = choice.name.replace(/^rated rookies?\s+/i, "");
-      const hasRc = /\bRC\b/.test(q);
-      q = q.replace(/\s+RC\b/, "").trim();
-      data.soldComps.query = `${q}${isBase ? "" : ` ${short}`}${hasRc ? " RC" : ""}`.replace(/\s+/g, " ").trim();
-    }
-    pk.selectedId = choice.id; pk.needsPick = false; pk.reason = null;
-    renderScan(data);
-  } catch (e) {
-    status.textContent = e.message;
-  }
+  if (status) status.textContent = "Prices are shown only for the exact card the scan verified.";
 }
 
 // Field-by-field verification from the server pipeline. Unresolved fields say "Unconfirmed".
