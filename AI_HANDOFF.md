@@ -252,3 +252,36 @@ Gary approved at 01:28 ET (TEST branch only; ChatGPT's conditions: keep the unli
 - The new TEST preview build for `b4c3682` has not been exercised at runtime.
 
 Approval status: code change approved 01:28 ET for TEST only. Gary approved committing this report to `test/pricing-gate` at 01:37 ET, plus read-only checks (server.js, test-preview runtime, what would reach production). No production changes approved.
+
+## 2026-11-29 — Claude: test-preview runtime checks, file exposure fix, production block (TEST branch)
+Gary approved at 01:48–01:49 ET, TEST branch only, including saving this report. Commit `b250b20` on `test/pricing-gate`. No production changes; unlimited TEST entitlement untouched; no paid API calls.
+
+### Runtime checks on TEST preview `dpl_2qTohm4DNij8BaaCwYCsLYLGarMr` (`b4c3682`), run by Gary in his browser
+- `/api/generate` → 404 NOT_FOUND. PASS.
+- `/api/parallel-comps?cardId=<made-up>&options=1` → "Sold-price lookups are off during the TEST dry run." (reason: active). PASS. Both on the TEST preview domain.
+- `/server.js` → full source shown as a plain file. No key values in it (Claude also searched the file: no keys, tokens or passwords). It is not compiled or run: the Vercel build creates functions only from `api/`.
+
+### Finding: internal files served as plain files
+- Without a framework, every file not in `.vercelignore` is served. On `main` (production) that includes `server.js`, `SUBSCRIPTIONS.md`, `database/*.sql`, `tests/*` and `.github/`. `AI_HANDOFF.md` is not on `main`; on previews it sits behind Vercel Authentication. No secrets found in these files.
+
+### Changes in `b250b20`
+- Deleted `server.js` (repo search: nothing references or starts it).
+- `.vercelignore` now also excludes `tests/`, `database/`, `.github/`, `AI_HANDOFF.md`, `SUBSCRIPTIONS.md`, `server.js`.
+- `api/parallel-comps.js`: refused in production (503 "temporarily unavailable") unless `GV_PRICE_LOOKUPS=1` is set. Inactive on previews. Prepared, not deployed.
+- 2 new tests (8 in `tests/endpoint-safety.test.mjs`).
+
+### Verification
+- CI run 46235225032 on `b250b20`: success on every step; module step 21/21, offline step 39→41/41, both Chromium tests pass.
+- TEST preview `dpl_FLyyVAeGAqWDGU1NMEiTjn3MMsgg` (`b250b20`): READY. Build log "Removed 78 ignored files" lists `.github/workflows/offline-tests.yml`, `AI_HANDOFF.md`, `database/scan-log.sql`, `database/subscription-foundation.sql`, `SUBSCRIPTIONS.md` and the `test/` files; `server.js` no longer in the repo. Not browser-checked.
+
+### Proposed production security update (NOT pushed; needs Gary's separate approval)
+- Prepared locally as a branch off `main` @ `4c29e89` with only: delete `api/generate.js` and `server.js`; `.vercelignore` additions; `parallel-comps` production block + sign-in check; index.html member token on price requests; `tests/endpoint-safety.test.mjs` (dry-run cases removed) in CI. No dry-run code, no scanner changes. Local tests 33/33. Can be recreated from `b4c3682` + `b250b20` minus the dry-run lines.
+- Effect on live users: the version/parallel sold-price picker stops loading prices until `GV_PRICE_LOOKUPS=1` is set (only after proper protection). Scanning itself is unchanged.
+- Path if approved: push that branch (preview build only), CI + browser checks on its preview, then Gary decides on merge to `main` (= production deploy).
+
+### Still open
+- Production is exposed until that update deploys: `/api/generate` (Production OpenAI key) and `/api/parallel-comps` (Production CardSight key).
+- Recent production traffic to `/api/generate` not checked (production reads off-limits). Gary could check OpenAI and CardSight usage pages himself.
+- Long-term `parallel-comps` protection in production (sign-in for price lookups or rate limit) not decided.
+
+Approval status: changes and this report approved for TEST branch 2026-11-29 01:48–01:49 ET. Production update awaiting Gary's separate approval.
