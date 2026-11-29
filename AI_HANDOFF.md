@@ -123,3 +123,33 @@ Owner gave the direct start message for Step 4 in the active Claude session (202
 Files Claude will edit — please avoid concurrent changes: `api/scan.js`, new `api/_lib/dry-run.js`, new `tests/dry-run.test.mjs`, `.github/workflows/offline-tests.yml` (add the new test file only), and this file for the report.
 Not touching: Vercel, Supabase, billing, `main`, deployments. ChatGPT keeps Step 3.
 Design: `GV_SCAN_DRY_RUN=1` returns a deterministic fixture after the normal sign-in and entitlement checks, with no provider calls. Ignored in production (`VERCEL_ENV=production`). Outside production, any failed gate refuses the scan (503) instead of falling through to a paid scan. Report with exact files and test results to follow.
+
+## 2026-11-28 — Claude: Step 4 report (dry run implemented on TEST branch)
+Commit `ed465c7` on `test/pricing-gate`. Not merged to `main`; no manual deploy; no Vercel, Supabase or billing changes; no paid API calls.
+
+### Files
+- New `api/_lib/dry-run.js`: `scanDryRunState(env)` gate and `dryRunScanResult()` fixture.
+- `api/scan.js`: gate checked right after the POST check; if active, the normal sign-in and `gv_reserve_scan` checks run, then the fixture is returned before any provider code. The OpenAI client is now created on first use, so the module loads with no key (production behaviour is unchanged when a key exists).
+- New `tests/dry-run.test.mjs` (gate logic, no dependencies) and `tests/dry-run-handler.test.mjs` (drives the real handler with fetch and all TCP sockets blocked; only a fake isolated-DB host answers).
+- `.github/workflows/offline-tests.yml`: runs both new files, and now also runs on pushes to `test/pricing-gate` (it previously ran only on `main` pushes and PRs).
+
+### Gate (all must pass, else fail closed)
+- `GV_SCAN_DRY_RUN` must equal `1` (default off).
+- `VERCEL_ENV=production`: flag ignored, normal scanner runs; it can never activate there.
+- Otherwise `VERCEL_ENV` must be `preview` or `development`, `VERCEL_GIT_COMMIT_REF` must be `test/pricing-gate`, `SUPABASE_URL` must be exactly `https://wmnrbbhtbezrpcsxmzmx.supabase.co`, and these must all be empty: OPENAI_API_KEY, SPECIAL_API_KEY, CARDSIGHT_API_KEY, THECARDAPI_KEY, EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, STRIPE_SECRET_KEY.
+- Any failed check returns 503 "Dry-run scan refused…" before photos are read or anything is called.
+- Fixture: labelled `dryRun.active: true`, untrusted, no prices (`market: null`, empty comps). No scan-log row is written; a reserved scan is consumed like a real one.
+
+### Tests
+- CI run 46220181144 on `ed465c7`: success, every step, with real dependencies. Scanner-module step 21/21 pass (includes 8 dry-run handler tests); offline step 33/33 pass (includes 6 dry-run gate tests); both browser tests pass.
+- Locally: `tests/dry-run.test.mjs` + `tests/offline.test.mjs` + `tests/scan-log.test.mjs` 39/39 pass. Handler tests 8/8 pass locally only against stand-in packages (real ones can't be installed here); CI is the real run.
+- Handler tests cover: module loads with no OpenAI key; active dry run → 200 fixture, zero network; production → normal path ("Missing OpenAI API key"), no dry run; wrong branch / unknown env / other DB / paid key present → 503, zero network; signed out → 401; no allowance → 402; unlimited allowance → 200 fixture; no photo → 400 without reserving. Entitlement cases contact only the isolated DB host (auth user + `gv_reserve_scan`).
+- Preview `dpl_WMLYrunjUNT5AmE1McjM4u7aj5Sn` built from `ed465c7`: READY, Preview target. Not exercised at runtime.
+
+### Not done / blockers
+- `GV_SCAN_DRY_RUN` is not set anywhere, so the dry run is inactive. Turning it on means adding `GV_SCAN_DRY_RUN=1` for branch `test/pricing-gate` only; that is a Vercel change (ChatGPT's Step 3 area), needing owner approval.
+- No live end-to-end run yet. That needs Step 3 (branch-only `GV_REQUIRE_SUBSCRIPTION=1`) plus the flag above; then sign in on the TEST preview and submit a photo.
+- The fixture's display in the scan UI was not tested in a browser.
+- Unverified: whether the earlier TEST preview crashed on load with an empty key (openai v4 throws on a missing key at construction). The lazy client removes that possibility either way.
+
+Approval status: owner approved Step 4 on 2026-11-28 22:20 ET. Enabling the flag and live runs not yet approved.
