@@ -466,3 +466,15 @@ Approval status: Gary approved this documentation-only commit with its automatic
 - Next: ChatGPT independently reviews v3 and the exclusion fix; then Gary decides on implementing v3 on `test/pricing-safety-v1`.
 
 Approval status: Gary approved v3, the TEST-only exclusion fix with its test, and documenting results (17:35 ET). No pricing implementation, new secrets, paid calls or production changes.
+
+## 2026-11-29 — Claude: pricing safety v3, stage 1 (IMPLEMENTED + TESTED on TEST)
+- ChatGPT reviewed `b45247e` (17:40 ET): all four v2 issues addressed; recommended TEST-only implementation with three safeguards: (1) atomic spend counters so simultaneous scans can't bypass limits; (2) every sold record must match the exact card and parallel; (3) production pricing stays blocked until authentication and spending protections are verified. Gary approved TEST-only implementation and offline testing at 17:46 ET. Not approved: paid calls, database changes, new secrets, production changes.
+- Branch `test/pricing-safety-v1` from `main` @ `b311e74`. No branch-specific Vercel settings needed: read-back before the first push showed no branch-scoped variables and no paid keys in general Preview (39 variables; Supabase → isolated DB, no service-role key; sign-in on).
+- Stage 1 commit `d6efb02` (pure modules only; `api/scan.js`, `api/parallel-comps.js`, `index.html` unchanged):
+  - `api/_lib/exact-pricing-gate.js` (single ESM gate + `serial_missed` / `serial_on_unnumbered_parallel` checks), `catalog-exact-comps-gate.js` (wrapper), `scan-audit-advisory.js` (copied unchanged), `pricing-eligibility.js` (E1–E7; `localPricingChecks` before any network), `request-budget.js` (per-scan caps: V findByDetails 2, cardInfo 1; P CardSight sold 1, TheCardAPI 1, eBay 0; daily ceiling fails closed without an atomic store), `exact-sold-records.js` (safeguard 2), `scan-response-policy.js` (backstop; prices only with `pricingDecision.allowed` and clean identity).
+  - Tests: 16 ported (import paths only) + 15 new in `tests/pricing-safety.test.mjs`. For review: the three `safeSoldResponse` tests from `phase3-pricing-negative-paths` were replaced by equivalent backstop tests (safe-sold-response not adopted); the policy's picker now sets `needsPick: false` (original `true`), not covered by the original tests.
+  - CI run 46319965741: success; module step 13/13, offline step 64/64; Vercel preview success. Local: same 64/64.
+- Safeguard 1 status: per-scan caps are atomic within a request; the cross-scan daily ceiling needs a shared atomic store (database function) → separate approval; until then paid pricing is disabled (fail closed) once stage 2 wires it in.
+- Next (stage 2): wire into `api/scan.js` (new order, eligibility, budgets, exact records, backstop), retire `/api/parallel-comps` pricing/options (410), picker names-only in `index.html`, pathway/handler test matrix.
+
+Approval status: TEST-only implementation approved 2026-11-29 17:46 ET. Documentation recorded per the no-loss rule.
