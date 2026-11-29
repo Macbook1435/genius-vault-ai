@@ -182,7 +182,9 @@ async function soldCompsFor(cardId, { parallelId = "null", gradeId = "null", par
     autoTitled: autoTitled.map(r => ({ title: r.title || null, price: r.price, date: r.date || null, url: r.url, parallel: r.parallel_name || null })),
     min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
     median: prices.length ? Math.round(median(prices) * 100) / 100 : null,
-    items: records.map(r => ({ title: r.title || null, price: r.price, date: r.date || null, source: r.source || null, listing_type: r.listing_type || "auction", url: r.url, image: r.image_url || null })),
+    // card_id / parallel_id are kept (when the provider sends them) so the exact-record filter can check them.
+    items: records.map(r => ({ title: r.title || null, price: r.price, date: r.date || null, source: r.source || null, listing_type: r.listing_type || "auction", url: r.url, image: r.image_url || null,
+      card_id: r.card_id ?? null, parallel_id: r.parallel_id ?? null })),
     catalogCard: body?.card ? { name: body.card.name, number: body.card.number, set: body.card.set, parallel: body.card.parallel || null } : null
   };
 }

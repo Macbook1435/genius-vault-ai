@@ -2154,8 +2154,12 @@ Strict rules:
           parallelName: catalog.parallelComps?.catalogParallel?.name || plan.name || null,
           base: {
             noFinishSeen: !cleanPart(scanResult.parallel) || /^(base|none)$/i.test(cleanPart(scanResult.parallel)),
+            // The checklist resolvers report a proven base card as status "base" (no serial, colour or special
+            // finish against the product's checklist). Any parallel-like status from either resolver contradicts it.
             checkSaysBase: !String(combinedCheck?.parallelColor || "").trim()
-              && [verification.parallelId?.status, v2?.parallel?.status].includes("confirmed"),
+              && [verification.parallelId?.status, v2?.parallel?.status].includes("base")
+              && ![verification.parallelId?.status, v2?.parallel?.status].some((st) =>
+                ["confirmed", "confirmed_by_tiebreak", "probable", "ambiguous", "single_source", "unconfirmed"].includes(st)),
             catalogHasBaseLookalike: shinyLookalikes.length > 0 || colorVersions.length > 0,
           },
         };
@@ -2298,6 +2302,12 @@ Strict rules:
         }
         catalog.soldLookup = { cardId: pricingCtx.cardId, parallelId: pricingCtx.parallelId, count: catalogSold?.count || 0,
           error: catalogSold?.error || null, decision: pricingDecision.reason };
+      }
+      // Always state why pricing did not run (a decision left "not_evaluated" means the catalog step stopped it).
+      if (pricingLocal.pass && pricingDecision.reason === "not_evaluated") {
+        const why = !pricingCtx ? "catalog_card_not_unique" : pricingCtx.mode === "blocked" ? "parallel_not_confirmed" : "not_evaluated";
+        pricingDecision = { allowed: false, reason: why };
+        if (!pricingEligible.reasons.length) pricingEligible = { eligible: false, reasons: [why] };
       }
       catalog.pricing = { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, decision: pricingDecision, budget: budget.snapshot() };
       if (!pricingDecision.allowed) {

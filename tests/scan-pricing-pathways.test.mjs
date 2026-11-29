@@ -1,0 +1,367 @@
+// Pricing safety v3, stage 2b: handler-level tests of the real api/scan.js for every pricing pathway
+// (v2 cases 1–20 as kept by v3, and v3 cases 25–32). Offline:
+// - the AI, upload parser and image library are fakes (tests/helpers), so no OpenAI request exists;
+// - every socket is blocked and fetch() answers only from fake routes, recording every request;
+// - provider keys are placeholders, and the database host is a fake name answered by a test route.
+// Each ineligible case asserts: no sold statistics, a stated reason, zero pricing (class P) requests,
+// zero catalog-verification (class V) requests, and no eBay or TheCardAPI host contacted.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setup, scan, requests, sockets, fakes, hostCalls, FAKE_DB_HOST } from "./helpers/scan-harness.mjs";
+import { setDailyPricingStoreForTests } from "../api/_lib/request-budget.js";
+
+const CS = "api.cardsight.ai";
+const PAID_HOSTS = ["api.cardsight.ai", "www.thecardapi.com", "www.ebay.com", "api.ebay.com", "api.openai.com"];
+const CS_KEY = { CARDSIGHT_API_KEY: "cs-placeholder" };
+
+// ---------- Vision answers (what the fake AI "reads" on the card) ----------
+function card({ player = "Mason Graham", printedName = "MASON GRAHAM", number = "BCP-1", printedNumber = number,
+  checkNumber = printedNumber, strongNumber = checkNumber, parallel = "Red Refractor", parallelText = parallel, color = "red", finish = "plain_refractor",
+  serial = "3/5", numberedTo = 5, checkSerials = [serial, serial], yearText = "2025", copyright = "© 2025 The Topps Company, Inc.",
+  setText = "Bowman Chrome", autograph = false, tiebreak = null } = {}) {
+  const slash = (s) => (s ? [{ text: s, location: "front bottom right", kind: "stamped_serial" }] : []);
+  const serialRead = (s) => ({ slashTexts: slash(s), stampedSerial: s, stampedSerialSide: s ? "front" : null, stampedSerialAppearance: s ? "foil" : null });
+  const answers = {
+    sports_card_identification: { player, year: 2025, brand: "Bowman", set: "Bowman Chrome Prospects", cardNumber: number,
+      parallel, serialNumber: serial, numberedTo: serial ? numberedTo : null, autograph, notes: "", matchScore: 0.95,
+      evidence: { playerNameText: printedName, cardNumberText: printedNumber, setOrBrandText: setText, yearText,
+        copyrightLineText: copyright, serialNumberText: serial, parallelText } },
+    combined_check: { cardNumberText: checkNumber, productName: "Bowman Chrome", parallelName: parallelText, playerNameText: printedName,
+      brandNameText: "Bowman", parallelColor: color, parallelFinish: finish, ...serialRead(checkSerials[0]) },
+    strong_check: { cardNumberText: strongNumber, copyrightYearText: yearText, playerNameText: printedName, ...serialRead(checkSerials[1]) },
+  };
+  if (tiebreak) answers.parallel_tiebreak = tiebreak;
+  return answers;
+}
+const baseCard = (over = {}) => card({ parallel: null, parallelText: null, color: null, finish: "no_shine", serial: null, ...over });
+
+// ---------- Fake CardSight (catalog + pricing), answered offline ----------
+const CARD1 = { id: "card-1", name: "Mason Graham", number: "BCP-1", releaseYear: 2025, releaseName: "Bowman Chrome", setName: "Prospects", attributes: [] };
+const RED = { id: "red-id", name: "Red Refractor", numberedTo: 5 };
+const GOLD = { id: "gold-id", name: "Gold Refractor", numberedTo: 50 };
+const ORANGE = { id: "orange-id", name: "Orange Refractor", numberedTo: 25 };
+const day = (n) => new Date(Date.UTC(2026, 10, 20 - n)).toISOString();
+const sale = (n, title, price, parallel_id, card_id = "card-1") =>
+  ({ title, price, parallel_id, card_id, listing_type: "auction", url: `https://www.ebay.com/itm/${100000 + n}`, date: day(n) });
+const T = "2025 Bowman Chrome Mason Graham BCP-1";
+// Sales the fake catalog holds for card-1. Only the exact parallel's raw sales may ever be priced.
+const SALES = {
+  "red-id": [sale(1, `${T} Red Refractor 3/5`, 500, "red-id"), sale(2, `${T} Red Refractor 1/5`, 520, "red-id"),
+    sale(3, `${T} Gold Refractor /50`, 80, "red-id") /* tag says red, title says gold: must be excluded */],
+  untagged: [sale(4, `${T} Red Refractor /5`, 480, null), sale(5, `${T} Gold Refractor 12/50`, 90, null),
+    sale(6, `${T} Orange Refractor /25`, 150, null), sale(7, `${T}`, 12, null), sale(8, `${T} Red Refractor /5`, 9999, "red-id", "card-2")],
+  "null": [sale(9, `${T}`, 10, "null"), sale(10, `${T} Prospect`, 14, "null"), sale(11, `${T} Gold Refractor 7/50`, 30, "null") /* tagged base, title names a catalog parallel: not base */],
+};
+function catalog({ identify = null, cards = [CARD1], parallels = [RED, GOLD, ORANGE], info = null, sales = SALES, fail = {} } = {}) {
+  return async (url) => {
+    const p = url.pathname;
+    if (fail[p]) return new Response("{}", { status: 500 });
+    if (p === "/v1/identify/card") return { detections: identify ? [{ card: identify }] : [] };
+    if (p === "/v1/catalog/cards") return { cards };
+    if (p.startsWith("/v1/catalog/cards/")) {
+      const c = cards.find((x) => x.id === decodeURIComponent(p.split("/").pop())) || {};
+      return info || { releaseName: c.releaseName, setName: c.setName, attributes: c.attributes || [], parallels };
+    }
+    if (p === "/v1/pricing/search") return { results: [] };
+    if (p.startsWith("/v1/pricing/")) {
+      const pid = url.searchParams.get("parallel_id");
+      const records = pid === null ? [...sales.untagged, ...sales["null"], ...sales["red-id"]] : sales[pid] || [];
+      return { card: { name: CARD1.name, number: CARD1.number, set: { year: 2025, release: "Bowman Chrome" } }, raw: { records } };
+    }
+    return new Response("{}", { status: 404 });
+  };
+}
+
+// A correct atomic daily store (stands in for the database function that is not approved yet).
+function dailyStore(limit = 200) { let used = 0; return { take: async (_k, n, max) => (used + n <= Math.min(max, limit) ? ((used += n), true) : false), used: () => used }; }
+
+// ---------- Shared assertions ----------
+const pricingCalls = () => hostCalls(CS, "/v1/pricing");
+const catalogVerifyCalls = () => hostCalls(CS, "/v1/catalog");
+function assertNoPrices(res, reasonPattern) {
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body).slice(0, 400));
+  const b = res.body;
+  assert.equal(b.comps.count, 0); assert.equal(b.comps.median, null); assert.deepEqual(b.comps.items, []);
+  assert.equal(b.market?.sold?.count ?? 0, 0); assert.equal(b.market?.sold?.median ?? null, null);
+  assert.notEqual(b.pricingDecision?.allowed, true);
+  const reasons = [b.pricingDecision?.reason, ...(b.pricing?.reasons || [])].filter(Boolean).join(" ");
+  assert.ok(reasons.length > 0, "a reason is stated");
+  if (reasonPattern) assert.match(reasons, reasonPattern);
+  assert.equal(b.verification.approvalAllowed, false); assert.equal(b.verification.autoApproved, false);
+}
+function assertNoPaidPricingRequests() {
+  assert.deepEqual(pricingCalls(), [], "no CardSight pricing request");
+  for (const h of ["www.thecardapi.com", "www.ebay.com", "api.ebay.com", "api.openai.com"]) assert.deepEqual(hostCalls(h), [], `no request to ${h}`);
+  assert.equal(sockets.length, 0);
+}
+function assertIneligible(res, reasonPattern) {
+  assertNoPrices(res, reasonPattern);
+  assertNoPaidPricingRequests();
+  assert.deepEqual(catalogVerifyCalls(), [], "no catalog-verification request (case 30)");
+  assert.deepEqual(res.body.pricing.requests.used, {}, "no V or P budget used");
+}
+
+test.afterEach(() => setDailyPricingStoreForTests(null));
+
+// ---------- Cases 1–5: identity not verified, or visible evidence missing/conflicting ----------
+test("case 1: needs_review identity → no prices, zero V and P requests", async () => {
+  setup({ env: CS_KEY, answers: card({ yearText: null, copyright: null, setText: null }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res, /identity_(needs_review|likely)/);
+  assert.equal(res.body.verification.status, "needs_review");
+});
+
+test("case 2: likely identity (3 of 4 identifiers) → no prices, zero V and P requests", async () => {
+  setup({ env: CS_KEY, answers: card({ setText: null }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res, /identity_likely/);
+});
+
+test("case 3: rejected scan (year contradicts the printed copyright line) → no prices, zero V and P requests", async () => {
+  setup({ env: CS_KEY, answers: card({ copyright: "© 2019 The Topps Company, Inc." }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res, /identity_rejected/);
+  assert.equal(res.body.verification.status, "rejected");
+});
+
+test("case 4: printed player name not readable → never verified, no prices, zero V and P requests", async () => {
+  setup({ env: CS_KEY, answers: card({ printedName: null }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res);
+  assert.notEqual(res.body.verification.identityStatus, "verified");
+});
+
+test("case 5: the card-number reads conflict (BCP-1 vs BCP-11) → no prices, zero V and P requests", async () => {
+  setup({ env: CS_KEY, answers: card({ strongNumber: "BCP-11" }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res);
+});
+
+// ---------- Cases 6–10: verified identity, catalog or parallel evidence insufficient ----------
+test("case 6: catalog lookup ambiguous (2 versions) → no prices, no parallel list or pricing request; reference-only version list", async () => {
+  // Two catalog cards that the printed details cannot tell apart (same player, number, year, release and set).
+  const chrome = { ...CARD1, id: "card-1" }, twin = { ...CARD1, id: "card-3" };
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ cards: [chrome, twin] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /catalog_card_not_unique/);
+  assertNoPaidPricingRequests();
+  assert.ok(catalogVerifyCalls().length <= 2 && catalogVerifyCalls().every((r) => r.path === "/v1/catalog/cards"), JSON.stringify(catalogVerifyCalls()));
+  const vp = res.body.versionPicker;
+  if (vp) for (const c of vp.candidates) assert.deepEqual(Object.keys(c).sort(), ["id", "name", "number", "release", "set", "year"]);
+});
+
+test("case 7: catalog card number differs from the printed number → no prices, no pricing request", async () => {
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ identify: { ...CARD1, number: "BCP-10" }, cards: [{ ...CARD1, number: "BCP-10" }] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res);
+  assertNoPaidPricingRequests();
+  assert.ok(!hostCalls(CS, "/v1/catalog/cards/").length, "no parallel list for an unmatched card");
+});
+
+test("case 8: photo match and details lookup disagree → no prices, no pricing request", async () => {
+  // Photo match is an autograph version (card-2); the scan saw no autograph, so the details lookup finds card-1.
+  const auto = { ...CARD1, id: "card-2", setName: "Prospect Autographs", attributes: ["AU"] };
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ identify: auto, cards: [CARD1] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /photo_match_disagrees|catalog|parallel/);
+  assertNoPaidPricingRequests();
+});
+
+test("case 9: parallel colour only guessed (no printed name, closer looks disagree) → no prices, no pricing request", async () => {
+  let n = 0;
+  const tiebreak = (base) => ({ ...base, answer: ++n % 2 ? "Red Refractor" : "Orange Refractor", reason: "colour" });
+  setup({ env: CS_KEY, answers: card({ parallel: "Red Refractor", parallelText: null, serial: null, tiebreak }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /parallel/);
+  assertNoPaidPricingRequests();
+});
+
+test("case 10: base claimed but the catalog lists an unnumbered Refractor lookalike → no prices, no pricing request", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ parallels: [{ id: "ref-id", name: "Refractor", numberedTo: null }, GOLD] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /base|parallel/);
+  assertNoPaidPricingRequests();
+});
+
+// ---------- Cases 11–13: numbered cards and serial stamps ----------
+test("case 11: numbered parallel but no serial read → blocked, no pricing request", async () => {
+  setup({ env: CS_KEY, answers: card({ serial: null }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /serial|parallel/);
+  assertNoPaidPricingRequests();
+});
+
+test("case 12: serial 12/50 but the catalog's parallel is numbered /99 → blocked, no pricing request", async () => {
+  setup({ env: CS_KEY, answers: card({ parallel: "Gold Refractor", color: "gold", serial: "12/50", numberedTo: 50 }),
+    cardsight: catalog({ parallels: [{ ...GOLD, numberedTo: 99 }, RED] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /serial|parallel/);
+  assertNoPaidPricingRequests();
+});
+
+test("case 13: a serial read on a card whose catalog parallel is unnumbered → blocked, no pricing request", async () => {
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ parallels: [{ ...RED, numberedTo: null }, GOLD] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /serial|parallel/);
+  assertNoPaidPricingRequests();
+});
+
+// ---------- Cases 14–17: fallbacks and removed paths ----------
+test("case 14: TheCardAPI not configured and scan ineligible → no TheCardAPI or eBay request (eBay fallback removed)", async () => {
+  setup({ env: CS_KEY, answers: card({ setText: null }), cardsight: catalog() });
+  const res = await scan();
+  assertIneligible(res);
+});
+
+test("case 15: catalog lookups failing → no retry and no request for an ineligible scan; failure for an eligible scan makes no pricing request", async () => {
+  setup({ env: CS_KEY, answers: card({ setText: null }), cardsight: catalog({ fail: { "/v1/catalog/cards": true } }) });
+  assertIneligible(await scan());
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ fail: { "/v1/catalog/cards": true } }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /catalog_card_not_unique/);
+  assertNoPaidPricingRequests();
+  assert.equal(hostCalls(CS, "/v1/catalog/cards").length, 2, "one lookup plus one retry, then stop (cap V:findByDetails = 2)");
+});
+
+test("cases 16, 17, 31: no title-search or eBay request for any ineligible scan, even with eBay and TheCardAPI keys set", async () => {
+  for (const answers of [card({ setText: null }), card({ printedName: "JACKSON HOLLIDAY" }), card({ serial: null })]) {
+    setup({ env: { ...CS_KEY, THECARDAPI_KEY: "tca_placeholder", EBAY_CLIENT_ID: "x", EBAY_CLIENT_SECRET: "y" }, answers,
+      cardsight: catalog(), cardapi: async () => ({ data: [] }) });
+    setDailyPricingStoreForTests(dailyStore());
+    const res = await scan();
+    assertNoPrices(res);
+    assertNoPaidPricingRequests();
+    assert.deepEqual(hostCalls(CS, "/v1/pricing/search"), []);
+    assert.ok(res.body.pricing.requests.refused.includes("P:ebayActive"), "eBay active listings refused by the budget (cap 0)");
+  }
+});
+
+// ---------- Case 18 and 32: sign-in and scan allowance ----------
+const DB_ENV = { SUPABASE_URL: `https://${FAKE_DB_HOST}`, SUPABASE_ANON_KEY: "test-anon-placeholder",
+  SUPABASE_SERVICE_ROLE_KEY: "test-service-placeholder", GV_REQUIRE_SUBSCRIPTION: "1", GV_SCAN_LOG: "0" };
+test("case 18: signed out with enforcement on → 401 before any AI, catalog or pricing request", async () => {
+  setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase: async () => ({}) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assert.equal(res.statusCode, 401);
+  assert.deepEqual(requests, []); assert.deepEqual(fakes.visionCalls, []); assert.equal(sockets.length, 0);
+});
+
+test("case 32: replaying an eligible scan consumes an allowance each time; with none left → 402 and zero AI or paid requests", async () => {
+  let allowance = 2; const reserved = [];
+  const supabase = async (url, init) => {
+    if (url.pathname === "/auth/v1/user") return { id: "00000000-0000-4000-8000-000000000001" };
+    if (url.pathname === "/rest/v1/rpc/gv_reserve_scan") { const b = JSON.parse(init.body); reserved.push(b.p_request_id); return allowance-- > 0; }
+    return new Response("{}", { status: 404 });
+  };
+  const store = dailyStore();
+  setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase });
+  setDailyPricingStoreForTests(store);
+  for (let i = 0; i < 2; i++) assert.equal((await scan({ token: "test-session" })).statusCode, 200);
+  assert.equal(reserved.length, 2); assert.equal(new Set(reserved).size, 2, "each replay reserves its own allowance");
+  const pricedSoFar = pricingCalls().length; const visionSoFar = fakes.visionCalls.length;
+  const res = await scan({ token: "test-session" });
+  assert.equal(res.statusCode, 402);
+  assert.equal(pricingCalls().length, pricedSoFar, "no pricing without an allowance");
+  assert.equal(fakes.visionCalls.length, visionSoFar, "no AI call without an allowance");
+});
+
+// ---------- Cases 19, 20, 25–29: eligible scans (positive controls) ----------
+test("case 20 + 25 + 26 + 27: fully evidenced numbered parallel → priced from the exact parallel's sales only", async () => {
+  const store = dailyStore();
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  setDailyPricingStoreForTests(store);
+  const res = await scan();
+  const b = res.body;
+  assert.equal(res.statusCode, 200);
+  assert.equal(b.pricingDecision.allowed, true, JSON.stringify({ d: b.pricingDecision, r: b.pricing }));
+  // Case 25: only Red Refractor sales of card-1 count (500, 520, 480); the gold-titled, other-card, other-parallel and base sales are excluded.
+  assert.deepEqual(b.comps.items.map((i) => i.price).sort((x, y) => x - y), [480, 500, 520]);
+  assert.equal(b.comps.median, 500); assert.equal(b.comps.count, 3);
+  assert.equal(b.market.sold.count, 3);
+  for (const i of b.comps.items) assert.match(i.title, /Red Refractor/);
+  // Case 26: the picker carries names only, no selection and nothing priced.
+  if (b.parallelPicker) {
+    assert.equal(b.parallelPicker.selectedId, null); assert.equal(b.parallelPicker.needsPick, false);
+    for (const o of b.parallelPicker.options) assert.deepEqual(Object.keys(o).sort(), ["id", "name", "numberedTo"]);
+  }
+  // Case 27: per-class counts (logical lookups) and the real HTTP requests behind them.
+  const used = b.pricing.requests.used;
+  assert.ok((used["V:findByDetails"] || 0) <= 2 && (used["V:cardInfo"] || 0) <= 1, JSON.stringify(used));
+  assert.equal(used["P:cardsightSold"], 1); assert.equal(used["P:thecardapiSold"], undefined);
+  assert.equal(store.used(), 1, "one daily-ceiling unit for one sold lookup");
+  assert.ok(pricingCalls().every((r) => !r.path.startsWith("/v1/pricing/") || r.path === "/v1/pricing/card-1" || r.path === "/v1/pricing/search"));
+  assert.ok(pricingCalls().every((r) => r.path !== "/v1/pricing/card-1" || [undefined, "red-id"].includes(r.query.parallel_id)),
+    "only the exact parallel (or the untagged pool, then filtered) is requested");
+  assertNoOtherPaidHosts();
+});
+function assertNoOtherPaidHosts() {
+  for (const h of ["www.thecardapi.com", "www.ebay.com", "api.ebay.com", "api.openai.com"]) assert.deepEqual(hostCalls(h), [], h);
+  assert.equal(sockets.length, 0);
+}
+
+test("case 19: fully evidenced base card with no lookalike → priced from base sales only", async () => {
+  const store = dailyStore();
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ parallels: [GOLD, RED] }) });
+  setDailyPricingStoreForTests(store);
+  const res = await scan();
+  const b = res.body;
+  assert.equal(b.pricingDecision.allowed, true, JSON.stringify({ d: b.pricingDecision, r: b.pricing }));
+  // Base sales tagged for card-1 (10, 14); the Gold-Refractor-titled sale filed under the base tag (30) is excluded.
+  assert.deepEqual(b.comps.items.map((i) => i.price).sort((x, y) => x - y), [10, 14]);
+  for (const i of b.comps.items) assert.doesNotMatch(i.title, /Refractor|\/\d+/);
+  assertNoOtherPaidHosts();
+});
+
+test("case 29: daily paid-pricing ceiling reached → zero pricing requests; identification still returned", async () => {
+  const store = dailyStore(0);
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  setDailyPricingStoreForTests(store);
+  const res = await scan();
+  assertNoPrices(res, /daily_budget_reached/);
+  assertNoPaidPricingRequests();
+  assert.match(res.body.scan.player, /^mason graham$/i);
+});
+
+test("case 28 (no atomic store configured, as on this branch today) → fails closed: zero pricing requests", async () => {
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  const res = await scan();
+  assertNoPrices(res, /daily_budget_unavailable/);
+  assertNoPaidPricingRequests();
+  assert.equal(res.body.scan.cardNumber, "BCP-1");
+});
+
+test("second source: TheCardAPI is asked at most once, only when the catalog has no exact sales, and only exact titles count", async () => {
+  const store = dailyStore();
+  const rows = [
+    { title: "2025 Bowman Chrome Mason Graham BCP-1 Red Refractor 2/5", price: 610, listing_type: "auction", sale_date: day(1), listing_url: "https://www.ebay.com/itm/9001", currency: "USD" },
+    { title: "2025 Bowman Chrome Mason Graham BCP-1 Gold Refractor 9/50", price: 70, listing_type: "auction", sale_date: day(2), listing_url: "https://www.ebay.com/itm/9002", currency: "USD" },
+  ];
+  setup({ env: { ...CS_KEY, THECARDAPI_KEY: "tca_placeholder" }, answers: card(),
+    cardsight: catalog({ sales: { "red-id": [], untagged: [], "null": [] } }), cardapi: async () => ({ data: rows }) });
+  setDailyPricingStoreForTests(store);
+  const res = await scan();
+  const b = res.body;
+  assert.equal(hostCalls("www.thecardapi.com").length, 1);
+  assert.equal(b.pricing.requests.used["P:thecardapiSold"], 1);
+  assert.equal(store.used(), 2, "both paid lookups count against the daily ceiling");
+  for (const i of b.comps.items) assert.match(i.title, /Red Refractor/);
+  assert.ok(!b.comps.items.some((i) => i.price === 70), "a different parallel's sale never counts");
+  for (const h of ["www.ebay.com", "api.ebay.com", "api.openai.com"]) assert.deepEqual(hostCalls(h), [], h);
+});
+
+test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });

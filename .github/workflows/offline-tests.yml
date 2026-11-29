@@ -24,6 +24,8 @@ jobs:
         run: node --test tests/scan-import.test.mjs tests/scan-log.test.mjs tests/cardapi-sales.test.mjs
       - name: Run offline regression tests (no API keys)
         run: node --test tests/offline.test.mjs tests/endpoint-safety.test.mjs tests/pricing-safety.test.mjs tests/exact-pricing-gate.test.mjs tests/phase3-serial-stamp-integrity.test.mjs tests/phase3-pricing-negative-paths.test.mjs tests/catalog-exact-comps-gate.test.mjs tests/scan-response-policy.test.mjs
+      - name: Scan handler pricing pathways (fake AI/catalog, network blocked)
+        run: node --test tests/scan-pricing-pathways.test.mjs
       - name: Install browser test runner and Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
