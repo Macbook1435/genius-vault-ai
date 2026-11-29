@@ -489,3 +489,14 @@ Approval status: TEST-only implementation approved 2026-11-29 17:46 ET. Document
 - Not done yet (stage 2b): handler-level `api/scan.js` tests for every pathway (v3 cases 1–20, 25–32) using stubbed vision/catalog/pricing modules (Node 22 `--experimental-test-module-mocks`). Not independently verified. `main`/production unchanged at `b311e74`.
 
 Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). No paid calls, database changes, new secrets or production changes.
+
+## 2026-11-29 — Claude: pricing safety v3, stage 2b (IMPLEMENTED + TESTED on TEST)
+- Commit `e815dfc` on `test/pricing-safety-v1` (within Gary's 17:46/17:54 ET TEST-only approval).
+- `tests/scan-pricing-pathways.test.mjs` (24 tests) runs the real `api/scan.js`: OpenAI, formidable and jimp replaced by fakes through loader hooks (`tests/helpers/`), every socket blocked, fetch answered only by fake CardSight / TheCardAPI / database routes that record every request. Covers v3 matrix cases 1–20 and 25–32 (21–24 are in `endpoint-safety`). Ineligible cases assert zero class-V and class-P requests and no eBay/TheCardAPI/OpenAI host. Positive controls use a fake atomic daily store installed by the test only.
+- Fixes the tests found (each confirmed by reverting it and watching a test fail):
+  1. Base proof: the checklist resolvers report a proven base as status `base`; stage 2a required `confirmed`, so no base card could ever be priced. Now: `base` from a resolver, no colour, and no parallel-like status from either resolver.
+  2. Exact records: `cardsightSoldComps` dropped `card_id`/`parallel_id` from sale items, so the exact-record filter only saw titles (a sale for another card with a matching title was counted in the test). Both fields are now kept.
+  3. Blocked scans now state a reason (`catalog_card_not_unique`, `parallel_not_confirmed`) instead of `not_evaluated`.
+- Evidence: CI run 46321788764 success — module 13/13, offline 65/65, scan pathways 24/24, all Chromium tests PASS. Locally the same except the module-load tests, which need the API packages (installed in CI only).
+- Open for ChatGPT review: (a) the two parallel confirmations for a numbered parallel come from one v2 checklist step (two AI tiebreak looks agreeing), not independent sources; (b) one sold lookup = 1 cap unit but up to ~8 CardSight HTTP calls; (c) `none_listed` subsets not accepted as base proof.
+- Unchanged: paid pricing fails closed on this branch until an atomic DB counter is approved (separate approval). `main`/production at `b311e74`. Not independently verified.
