@@ -478,3 +478,14 @@ Approval status: Gary approved v3, the TEST-only exclusion fix with its test, an
 - Next (stage 2): wire into `api/scan.js` (new order, eligibility, budgets, exact records, backstop), retire `/api/parallel-comps` pricing/options (410), picker names-only in `index.html`, pathway/handler test matrix.
 
 Approval status: TEST-only implementation approved 2026-11-29 17:46 ET. Documentation recorded per the no-loss rule.
+
+## 2026-11-29 — Claude: pricing safety v3, stage 2a (IMPLEMENTED + TESTED on TEST)
+- Gary said "Proceed" for stage 2 at 17:54 ET (within the 17:46 TEST-only approval). Commit `8927f55` on `test/pricing-safety-v1`.
+- `api/scan.js`: `localPricingChecks` before any catalog/pricing request (only `verified` with agreeing printed name/number); `findByDetails` ≤2 and `cardInfo` ≤1 per scan; eBay active listings removed (cap 0); sold requests no longer start early; one gated request after serial confirmation through `pricingEligibility` (parallel field status captured BEFORE catalog promotion, so derived confirmation can't count) + `requestExactSales`; daily ceiling fails closed (no atomic store configured → no paid pricing on this branch); CardSight records filtered to the exact card + parallel; TheCardAPI only as a second source when CardSight has no exact sales (same gate, own cap, daily ceiling, exact-title filter); title-match fallback removed; final safety net uses the gate decision; response wrapped in `reconcileScanResponse` with `pricingDecision` and reasons. `identityTrusted` (verified or likely) kept for display only (titles, pickers, alternates).
+- `api/parallel-comps.js`: retired, returns 410 after the production block and sign-in check; no catalog or pricing request; previous code in git history (`main` @ `b311e74`). An env-switch escape hatch was considered and removed (would be a backdoor).
+- `index.html`: version and parallel pickers are reference only (no fetch, no "load prices" button).
+- Tests changed (for review): `endpoint-safety` "signed in with no CardSight key stops at 503" → two 410 tests (with and without a key, enforcement on/off), no paid host contacted; `version-picker.browser.mjs` now asserts zero `/api/parallel-comps` requests, no price buttons, no pricing from picks (print-run filter still tested).
+- Evidence: CI run 46320742626 success — module 13/13, offline 65/65, collection and version-picker Chromium PASS; Vercel preview success. Locally the same, browser tests run via a temporary module link (removed).
+- Not done yet (stage 2b): handler-level `api/scan.js` tests for every pathway (v3 cases 1–20, 25–32) using stubbed vision/catalog/pricing modules (Node 22 `--experimental-test-module-mocks`). Not independently verified. `main`/production unchanged at `b311e74`.
+
+Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). No paid calls, database changes, new secrets or production changes.
