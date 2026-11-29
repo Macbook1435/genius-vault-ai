@@ -229,3 +229,26 @@ Gary approved one signed-in dry run at 01:14 ET (ChatGPT recommended it). Run by
 - Signed-out check 1 (subscription status) PASSED; signed-out check 2 (empty scan) PASSED; signed-in dry run PASSED. Two usage entries recorded in the isolated TEST DB.
 
 Approval status: check 3 run with Gary's approval 2026-11-29 ~01:22 ET. Gary approved committing this entry to `test/pricing-gate` only at 01:25 ET, following ChatGPT's recommendation. Next (approved as review only, no code changes): review `/api/generate` and propose a fix.
+
+## 2026-11-29 — Claude: endpoint security fix on TEST branch
+Gary approved at 01:28 ET (TEST branch only; ChatGPT's conditions: keep the unlimited TEST entitlement, require sign-in, block paid calls during dry runs, confirm nothing uses generate before deleting it). Commit `b4c3682` on `test/pricing-gate`. Not merged to `main`; no deploy; no Vercel, Supabase or billing changes; unlimited TEST entitlement untouched.
+
+### Changes
+- Deleted `api/generate.js`: no sign-in, no limits, forwarded any input to OpenAI with the deployment's key. Repo search: nothing calls `/api/generate` (index.html, tests, tools). `server.js` has its own separate Express `/generate` route; not changed (see below).
+- `api/parallel-comps.js` (paid CardSight lookup): refused with 503 while the TEST dry run is active or misconfigured; requires sign-in (401) when `GV_REQUIRE_SUBSCRIPTION=1`. Both checks run before any CardSight request. No allowance is consumed.
+- `index.html`: the two parallel-comps requests send the member token.
+- New `tests/endpoint-safety.test.mjs` (6 tests, all network blocked) added to the offline CI step.
+
+### Tests
+- CI run 46233775512 on `b4c3682`: success on every step. Module step 21/21; offline step 39/39 (includes the 6 new tests); both Chromium browser tests pass (version picker included).
+- Locally (Node 22): new file 6/6; offline + dry-run + endpoint-safety 39/39.
+
+### Still open / not verified
+- PRODUCTION STILL EXPOSED: live `/api/generate` (Production OpenAI key) and unauthenticated `/api/parallel-comps` (Production CardSight key) until this reaches `main` and deploys. Needs Gary's separate approval; ChatGPT asked for prompt attention.
+- Production has no `GV_REQUIRE_SUBSCRIPTION`, so the parallel-comps sign-in check is inactive there until enforcement is enabled; the generate removal takes effect on deploy regardless.
+- Recent production traffic to `/api/generate` was not checked (production log read was blocked; production is off-limits).
+- `server.js` (legacy Express server, also calls OpenAI) is not in `.vercelignore`; whether Vercel serves or runs it is unverified.
+- `recordScanCorrection` via `logId` lets any signed-in member annotate any scan log (minor; not changed).
+- The new TEST preview build for `b4c3682` has not been exercised at runtime.
+
+Approval status: code change approved 01:28 ET for TEST only. Gary approved committing this report to `test/pricing-gate` at 01:37 ET, plus read-only checks (server.js, test-preview runtime, what would reach production). No production changes approved.
