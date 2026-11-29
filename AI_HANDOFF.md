@@ -188,3 +188,25 @@ Branch/SHA: `test/pricing-gate` @ `549e086` (no newer commits on GitHub at 00:30
 3. Gary signs in on the TEST preview (first sign-in), checks `/api/subscription-status` shows `unlimitedScans: true`, then submits one photo. Expect the dry-run fixture (`dryRun.active: true`, no prices), one `gv_scan_usage` row, zero `gv_scan_log` rows, and no provider logs. I re-check DB and logs within the hour.
 
 Approval status: Gary and ChatGPT asked for this read-only review on 2026-11-29 00:28 ET. Gary approved committing this entry to `test/pricing-gate` on 2026-11-29 00:34 ET, with ChatGPT in agreement. Checks 1–3 not yet approved.
+
+## 2026-11-29 — Claude: signed-out runtime checks and billing/pricing recheck
+Preview `dpl_7hGQM28s95S8HD1vebRqiMhy1pdR`, run by Gary in his own browser while logged into Vercel (no share link, no settings change). Read-only otherwise.
+
+### VERIFIED
+- Check 1: signed-out GET `/api/subscription-status` → `{"error":"Sign in required"}`, so sign-in enforcement is on at runtime.
+- Check 2: signed-out empty POST `/api/scan` → 401 "Sign in to scan cards" (screenshot reviewed by ChatGPT). The dry-run gate passed at runtime (a failed gate returns 503 first), and the request stopped before photo handling, allowance or any provider.
+- Isolated DB after both checks: 0 `gv_scan_usage`, 0 `gv_scan_log`, 1 entitlement, no sign-ins yet.
+- Production env unchanged: Gary's attempted production `SUPABASE_SERVICE_ROLE_KEY` save was rejected (duplicate name) and discarded; that variable's last edit is still Oct 2026. The test branch already has its own service-role key.
+- Billing (stored config + code): no STRIPE_* variables in any environment; `create-checkout` and `stripe-webhook` return 503 before any Stripe request when keys are missing.
+- Pricing (stored config + code): no EBAY_* or SPECIAL_API_KEY anywhere; THECARDAPI_KEY Production-only; OpenAI/CardSight branch overrides empty. The dry-run fixture returns before any identification, comps or pricing code, with `market: null` and no comps.
+
+### UNVERIFIED
+- Signed-in dry-run path at runtime (check 3).
+- `/api/generate` still has no sign-in check and is outside the dry-run gate (separate concern).
+
+### Signed-in dry run (check 3): what it can reach (code review, not yet run)
+- Server: the runtime 401 in check 2 proves the gate passed on this deployment, i.e. at runtime SUPABASE_URL is the isolated host and all seven paid keys are empty. Signed in, `/api/scan` contacts only SUPABASE_URL (`/auth/v1/user`, then `gv_reserve_scan`) and returns the fixture.
+- Browser page: after a scan, `index.html` calls `/api/parallel-comps` only when the result has a `versionPicker` or `parallelPicker`; the fixture sets both to null. Sign-in goes to the Supabase URL from `/api/public-config` (same branch variable). Checkout is only on a button press and returns 503 (no Stripe keys).
+- ChatGPT has confirmed checks 1–2 but has not independently confirmed the billing safeguards.
+
+Approval status: checks 1–2 run by Gary 2026-11-29 ~01:05 ET. Gary approved committing this entry to `test/pricing-gate` only on 2026-11-29 01:12 ET, following ChatGPT's recommendation (no production changes, no merge to main). Check 3 not yet approved.
