@@ -46,3 +46,9 @@ Branch / HEAD checked: `test/pricing-gate` @ `d752195` (ChatGPT's handoff doc co
 3. ChatGPT's steps 1–4 above remain open; Claude has not touched them.
 
 Approval status: owner approved this entry and its commit to `test/pricing-gate` on 2026-11-28 21:27 ET.
+
+### 2026-11-28 — Claude correction (verified via GitHub REST API after the entry above)
+- PR #37 base branch was `main` (head `claude/project-thread-ga8dsk`), merged by Macbook1435 at 2026-11-25T23:04:07Z; merge SHA `4c29e89`. It was not merged into `test/pricing-gate`. `test/pricing-gate` is 2 commits ahead of `main` and 0 behind; both extra commits are handoff docs, so its code matches `main`.
+- CI for `4c29e89` passed: "Offline regression tests" (push to `main`) succeeded, including the `offline` job; Vercel build/deploy checks succeeded; "Supabase Preview" was skipped.
+- Unverified: whether `main` feeds production.
+- Approval status: owner approved this correction on 2026-11-28 21:28 ET.
