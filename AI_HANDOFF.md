@@ -324,3 +324,105 @@ Gary approved at 01:53–01:56 ET: branch-only safe Vercel settings, push, CI an
 - Then: scanner speed (measure each stage first), then visual design.
 
 Approval status: branch, settings, push and checks approved 2026-11-29 01:53–01:56 ET. Gary approved committing this entry at 02:06 ET, and approved merging `security/endpoint-lockdown` to `main` on condition that the live site is still serving the exposed files, with production target verified first and live checks (no scan) afterwards.
+
+## 2026-11-29 — Claude: production security update deployed (#38)
+
+Merged by Claude with Gary's approval (02:06 ET), after confirming the live site was still serving `server.js` and `SUBSCRIPTIONS.md` and that every production deployment is built from `main`.
+
+- Merge commit: `b311e74` on `main`. PR checks green (offline CI, Vercel).
+- Production deployment: `dpl_8pbsR1c7M1kUEr7NpRSUgcbPmpj1`, READY; `ai.koollicksvault.com` now points to it (was `dpl_GE8e4wGXVAFjdtGU5FnBb2tqBYq7`).
+- Build log: `.vercelignore` removed `.github/`, `database/*.sql`, `SUBSCRIPTIONS.md`, `test/` files.
+
+### Live checks (no scan, no sign-in, nothing paid)
+- `/api/generate` → client error (consistent with 404). PASS
+- `/api/parallel-comps?cardId=<made-up>&options=1` → server error (consistent with the 503 production block, which runs before any network call). PASS
+- `/database/scan-log.sql`, `/tests/offline.test.mjs`, `/test/catalog-lookup.mjs`, `/api/scan.js` → not found. PASS
+- Home page shows the scanner (front/back photo, Identify card). PASS
+- `/server.js`, `/SUBSCRIPTIONS.md`: Claude's fetch tool returned its own pre-merge cached copies, so not confirmed by Claude. Gary's first check of `/SUBSCRIPTIONS.md` redirected with no heading shown. Gary confirmed both 404 NOT_FOUND in a private Chrome window at 02:28 ET. PASS.
+
+### Rollback
+- Preferred: revert this merge on `main`. Vercel Instant Rollback to `dpl_GE8e4w…` is faster but reopens the exposure.
+
+### Still open
+- Check OpenAI and CardSight usage dashboards for charges before the fix.
+- Price picker shows "temporarily unavailable" until proper protection; `GV_PRICE_LOOKUPS=1` re-enables it.
+- Follow-ups: "Forgot password?" link; stop general Preview variables sharing Production paid keys; long-term price-lookup protection; then scanner speed, then design.
+
+No further deployments were made after this merge.
+
+Recorded first as a comment on PR #38 (no deployment). Approval status: Gary asked to document without another deployment (02:25 ET); this handoff entry waits for his next approved commit.
+
+### Gary's priority list (2026-11-29 02:30 ET; replaces the follow-up order above)
+1. Audit OpenAI and CardSight usage for unexpected charges (Gary checks the provider dashboards; Claude cannot see them).
+2. Stop new preview branches inheriting Production paid keys (make the shared OPENAI_API_KEY / CARDSIGHT_API_KEY Production-only; Vercel change, needs approval).
+3. Protect price lookups with BOTH mandatory sign-in and server-side rate limits.
+4. Restore the price picker (`GV_PRICE_LOOKUPS=1`) only after security and verified-only pricing tests pass.
+5. Add the "Forgot password?" link.
+6. Improve scanning speed, then design.
+
+### Usage audit (read-only, Gary's screenshots of the OpenAI dashboard, 2026-11-29 ~02:35–02:38 ET)
+- OpenAI, Oct 30 – Nov 29 (30 days): total spend $3.25; 297 requests; ~16.0M tokens. Flat all month except one short spike around Nov 23–24 (same day as 89 API errors). No steady background traffic. Nov 23–29 view: $3.09, 285 requests.
+- Spend limits seen: Default project $3.25 / $5.00 cap; Personal $3.25 / $100.
+- Reading: consistent with Gary's own testing; no sign of abuse of `/api/generate`. Gary believes the spike was his own scan testing with Claude (consistent with the scanner fixes merged in PR #37 on Nov 25). Which API key made it: not checked.
+- CardSight (Gary's account check, 02:49 ET): October 0 API calls; November 61 calls (14 billable, 47 free). Free subscription, $0/month, 736 calls remaining. No obvious excessive usage.
+- Audit conclusion: no sign of unexpected usage or charges on OpenAI or CardSight.
+
+### Preview keys locked down (Gary approved 02:51 ET; Vercel settings only, no build or deploy)
+- `OPENAI_API_KEY` (DZMTIylun7hVx55K) and `CARDSIGHT_API_KEY` (Z2bsEyv9NbJS5EqA): target changed from Production+Preview to Production only. Values not sent or changed (sensitive values are never displayed, so not re-read).
+- Read-back of all variables: no paid key (OPENAI, SPECIAL, CARDSIGHT, THECARDAPI, EBAY_*, STRIPE_SECRET) reaches general previews. Branch-only empty overrides remain on `test/pricing-gate` and `security/endpoint-lockdown`.
+- Live production unaffected (deployments keep the settings they were built with); future production deploys still receive both keys.
+- Rollback: set each target back to Production+Preview.
+- Still open: general Preview Supabase variables (62wUPB9M17yGiiBd, 8qvRS0I2xpZ8bX0C, XJSgL0QfFQQUEk0p, last edited Oct 2026, so not the isolated DB) — Gary to decide whether to point them at the isolated TEST DB. Old preview builds still carry the old keys (behind Vercel login); deleting them is optional and irreversible.
+
+### Step 3 verification (read-only, 02:55 ET) and proposal — NOT applied
+- Production keys: `OPENAI_API_KEY` and `CARDSIGHT_API_KEY` exist with target Production only. Sensitive values cannot be read back by design; the edit sent no value, so they were not changed. Live production deployment unaffected.
+- Isolated TEST DB verified: project `wmnrbbhtbezrpcsxmzmx` "Genius Vault Isolated Test", ACTIVE_HEALTHY, created 2026-11-26. Its public anon key's claims: ref `wmnrbbhtbezrpcsxmzmx`, role `anon` (matches the URL). Service-role key cannot be obtained through the connector.
+- Supabase projects in the org: the isolated TEST project and the older "Genuis Vault Test" (`upvklqpoekudqifydmwr`, created 2026-10-11).
+- General Preview variables today: `SUPABASE_URL` (62wUPB9M17yGiiBd), `SUPABASE_ANON_KEY` (8qvRS0I2xpZ8bX0C), `SUPABASE_SERVICE_ROLE_KEY` (XJSgL0QfFQQUEk0p), all sensitive, so their targets cannot be read; URL last edited ~2026-10-21 (likely the older test project; not confirmed). `GV_REQUIRE_SUBSCRIPTION` (G0HnFv6PXmgGf1QM) = 1 for all previews.
+- Proposed (needs approval): edit values only, no deletes: 62wU → `https://wmnrbbhtbezrpcsxmzmx.supabase.co`; 8qvR → isolated anon key; XJSg → empty (or Gary pastes the isolated service-role key himself). Old values cannot be restored by Claude afterwards (unreadable); they remain retrievable from the Supabase dashboard of whichever project they point to.
+
+### Remaining risk: existing preview deployments (documented, untouched)
+- Deployments keep the settings they were built with. At least 75 READY preview deployments exist from 2026-11-11 to 2026-11-29 (more pages older): 29 `claude/project-thread-ga8dsk`, 23 `test/visual-audit-guards-20261025`, 22 `test/pricing-gate`, 1 `security/endpoint-lockdown`. Those built before 2026-11-26 (and every non-test branch) likely contain the real OpenAI and CardSight keys and the old preview database settings, plus the old `/api/generate`.
+- Mitigation in place: Vercel Authentication on all non-custom-domain deployments, so only logged-in team members can reach them.
+- Options for later (each needs approval): delete old previews (irreversible), or rotate the OpenAI and CardSight keys so the copies inside old previews stop working (production would need the new keys first).
+
+### Step 3 applied (Gary approved 02:58 ET; general Preview only)
+- Edited values (no deletes, types and targets unchanged): `SUPABASE_URL` (62wUPB9M17yGiiBd) → `https://wmnrbbhtbezrpcsxmzmx.supabase.co`; `SUPABASE_ANON_KEY` (8qvRS0I2xpZ8bX0C) → isolated project's public anon key (claims verified: ref wmnrbbhtbezrpcsxmzmx, role anon); `SUPABASE_SERVICE_ROLE_KEY` (XJSgL0QfFQQUEk0p) → empty. All three succeeded with no errors.
+- Verification: all three show target Preview, no branch, updated at ~03:00 ET with the new comments. Values are "sensitive", so Vercel will not display them; content verified only by what was sent. Compared with the 02:54 read: 39 variables before and after; no other variable changed (production settings and both branch-only overrides untouched). OpenAI and CardSight keys still Production only.
+- Not done (per Gary): no builds, deploys, commits, database changes or key rotations. The new settings take effect only for future preview builds.
+- Rollback: re-enter the previous values from the Supabase dashboard of the project they pointed to (likely `upvklqpoekudqifydmwr`, unconfirmed).
+
+### Proposed next security test: new preview branch with general Preview defaults (PLAN ONLY, not started)
+Purpose: prove at runtime that a brand-new preview branch (no branch overrides) gets the isolated TEST DB, no admin DB key, no paid keys, and mandatory sign-in. Gary: no branch, commit, build, deploy or key rotation until approved; price picker stays disabled.
+- Branch: `test/preview-defaults-check` created at `main` @ `b311e74`, no code changes and no branch overrides.
+- Pre-checks (read-only): settings read-back shows no variables scoped to the new branch name; record isolated DB baseline (usage, scan log, entitlements, last sign-in); production alias still `dpl_8pbsR1c7M1kUEr7NpRSUgcbPmpj1`.
+- After build READY: confirm it was built after the 03:00 ET settings change; build log excludes internal files.
+- Signed out (Gary's browser, logged into Vercel only):
+  1. `/api/public-config` → `enabled: true`, `supabaseUrl` = `https://wmnrbbhtbezrpcsxmzmx.supabase.co`, anon key whose `ref` is `wmnrbbhtbezrpcsxmzmx` (Claude decodes it). Proves DB isolation and sign-in enforcement at runtime.
+  2. `/api/subscription-status` → "Sign in required".
+  3. `/api/parallel-comps?cardId=<made-up>&options=1` → "Sign in to load sold prices." (before any CardSight request).
+- Signed in with the TEST account (exists only in the isolated DB):
+  4. Sign-in succeeds → second proof of isolation.
+  5. Membership status on the page → expected "Subscription status unavailable" (503): proves no admin DB key.
+  6. One photo, Identify card → expected "Missing OpenAI API key in Vercel." (checked before sign-in or allowance): proves no OpenAI key; nothing reserved or paid.
+- Post-checks: isolated DB unchanged except the new last sign-in (0 usage, 0 scan log); runtime logs for that preview show no provider calls; production alias unchanged.
+- Stop conditions (stop and report, change nothing): any other Supabase URL; scan or price lookup gets past the key/sign-in checks; any price shown; any production change.
+- Not covered: TheCardAPI/eBay/Stripe at runtime (not reachable in this flow; settings read-back shows none for previews). Old preview builds keep old credentials (separate, planned key rotation).
+- Afterwards: keep or delete the branch (Gary's choice); its preview is behind Vercel login and holds no paid keys.
+
+### New-branch preview test — results so far (approved 03:04 ET)
+- Branch `test/preview-defaults-check` @ `32c6a82` (one empty commit on `main` @ `b311e74`, needed because Vercel does not rebuild an already-deployed commit). No branch-specific variables (read-back empty). One preview: `dpl_73Xns8E3NpmWvnqRgM5tGEJpYsLG`, READY, built after the 03:00 ET settings change. Production alias unchanged (`dpl_8pbsR1c7M1kUEr7NpRSUgcbPmpj1`). DB baseline 08:05 UTC: usage 2, scan log 0, entitlements 1, last sign-in 06:19 UTC.
+- Signed out (Gary's browser): `/api/public-config` → enabled, supabaseUrl starting `https://wmnrbbht…` (photo consistent with the isolated DB; text too small to verify every character), anon key present, checkoutReady false. PASS. `/api/subscription-status` → "Sign in required". PASS. `/api/parallel-comps?...` → "Sign in to load sold prices." PASS.
+- Signed in: NOT RUN. TEST-account login returned "invalid login" (likely wrong saved password); stopped to avoid lockout. Password not changed. Remaining: sign-in, membership status "unavailable" (no admin key), one-photo scan → "Missing OpenAI API key", DB/log post-checks.
+- Temporary branch and its preview still exist (behind Vercel login, no paid keys).
+
+### Tomorrow (Gary, 03:17 ET)
+1. Approve committing this handoff entry (starts one test preview build).
+2. Finish the signed-in checks on `test/preview-defaults-check`, then decide whether to delete that branch.
+3. Build one master document covering every repository/branch: what each holds that is worth keeping, verified vs unverified, so the best pieces can go into one scanner.
+4. Then the priority list: price-lookup protection (sign-in + rate limits), key rotation plan for old previews, forgot-password link, speed, design. Price picker stays disabled until approved.
+
+### New standing rule from Gary (2026-11-29 03:17 ET)
+- Nothing we research, build or change gets lost. Claude is the builder. At the end of every session, all findings, changes and test results go into this handoff (committed to `test/pricing-gate` with Gary's approval), and if a commit is held back, the full file is sent to Gary so a copy always exists outside the workspace.
+
+Approval status: Gary approved committing this full entry (including the standing no-loss rule) to `test/pricing-gate` on 2026-11-29 16:18 ET, following ChatGPT's recommendation. One test preview build authorized; no merge to `main`, no production deployment, no paid API calls.
