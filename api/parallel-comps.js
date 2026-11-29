@@ -11,6 +11,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req, res) {
   try {
     if (req.method !== "GET") return res.status(405).json({ error: "Use GET." });
+    // Temporary security block: production has no sign-in enforcement yet, so this paid
+    // CardSight lookup is refused there unless GV_PRICE_LOOKUPS=1 is set deliberately.
+    if (process.env.VERCEL_ENV === "production" && process.env.GV_PRICE_LOOKUPS !== "1") {
+      return res.status(503).json({ error: "Sold-price lookups are temporarily unavailable." });
+    }
     // Sold prices are a paid lookup: never during the TEST dry run (on or misconfigured).
     const dryRun = scanDryRunState(process.env);
     if (dryRun.active || dryRun.refused) {

@@ -1,2 +1,9 @@
 tools/
 test/
+# Never deploy internal docs, database setup, tests, CI config or the old Express server.
+tests/
+database/
+.github/
+AI_HANDOFF.md
+SUBSCRIPTIONS.md
+server.js

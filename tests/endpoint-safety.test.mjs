@@ -24,7 +24,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 
 const MANAGED = ['GV_SCAN_DRY_RUN', 'VERCEL_ENV', 'VERCEL_GIT_COMMIT_REF', 'SUPABASE_URL', 'SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY', 'GV_REQUIRE_SUBSCRIPTION', ...PAID_PROVIDER_KEYS];
+  'SUPABASE_SERVICE_ROLE_KEY', 'GV_REQUIRE_SUBSCRIPTION', 'GV_PRICE_LOOKUPS', ...PAID_PROVIDER_KEYS];
 function useEnv(values) {
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, values);
@@ -93,9 +93,25 @@ test('parallel-comps: signed in with no CardSight key stops at 503, no paid requ
   assert.ok(noPaidHost(), JSON.stringify(fetches));
 });
 
-test('parallel-comps: production dry-run flag is ignored (no refusal), sign-in still applies', async () => {
-  useEnv({ ...DRY_RUN_ENV, VERCEL_ENV: 'production', CARDSIGHT_API_KEY: 'cs-placeholder' });
+test('parallel-comps: production dry-run flag is ignored (no dry-run refusal); production block applies', async () => {
+  useEnv({ ...DRY_RUN_ENV, VERCEL_ENV: 'production', CARDSIGHT_API_KEY: 'cs-placeholder', GV_PRICE_LOOKUPS: '1' });
   const res = await comps();
-  assert.equal(res.statusCode, 401);
+  assert.equal(res.statusCode, 401, 'with lookups re-enabled, sign-in still applies');
   assert.equal(fetches.length + sockets.length, 0);
+});
+
+test('parallel-comps: blocked in production unless GV_PRICE_LOOKUPS=1, before any network use', async () => {
+  useEnv({ ...DB, VERCEL_ENV: 'production', CARDSIGHT_API_KEY: 'cs-placeholder' });
+  const res = await comps({ token: 'test-session' });
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /temporarily unavailable/);
+  assert.equal(fetches.length + sockets.length, 0);
+});
+
+test('deploy excludes internal files and the old Express server', () => {
+  assert.equal(existsSync(new URL('../server.js', import.meta.url)), false, 'server.js removed');
+  const ignore = readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8').split('\n').map((l) => l.trim());
+  for (const entry of ['tests/', 'database/', '.github/', 'AI_HANDOFF.md', 'SUBSCRIPTIONS.md', 'server.js', 'tools/', 'test/']) {
+    assert.ok(ignore.includes(entry), `.vercelignore must list ${entry}`);
+  }
 });
