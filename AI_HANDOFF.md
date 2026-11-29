@@ -210,3 +210,22 @@ Preview `dpl_7hGQM28s95S8HD1vebRqiMhy1pdR`, run by Gary in his own browser while
 - ChatGPT has confirmed checks 1–2 but has not independently confirmed the billing safeguards.
 
 Approval status: checks 1–2 run by Gary 2026-11-29 ~01:05 ET. Gary approved committing this entry to `test/pricing-gate` only on 2026-11-29 01:12 ET, following ChatGPT's recommendation (no production changes, no merge to main). Check 3 not yet approved.
+
+## 2026-11-29 — Claude: signed-in dry-run scan (check 3) result
+Gary approved one signed-in dry run at 01:14 ET (ChatGPT recommended it). Run by Gary on `dpl_7hGQM28s95S8HD1vebRqiMhy1pdR` with the TEST account and one front photo. Claude checked results read-only.
+
+### VERIFIED
+- Screen: "DRY RUN TEST FIXTURE", all fields blank, "not verified" / "needs review", no prices (Gary's report).
+- Isolated DB `wmnrbbhtbezrpcsxmzmx`, before (06:17 UTC) vs after (06:23 UTC): first TEST sign-in at 06:19:50 UTC; `gv_scan_usage` 0 → 2, both rows for the entitled TEST user (06:21:57 and 06:22:18 UTC: the identify button was pressed twice); `gv_scan_log` 0 → 0; entitlement unchanged (1 active unlimited).
+- Runtime logs, whole project, 05:53–06:23 UTC: no records (no errors, no warnings, no dry-run refusals).
+- Paid-provider credentials: the runtime gate passed, so all seven paid keys were empty at runtime. Zero paid API usage is NOT confirmed (see limits).
+
+### UNVERIFIED / limits
+- No log line is written per dry-run scan, so the empty log shows no errors but is not itself positive proof of zero outbound requests; that rests on the CI handler tests plus the empty runtime keys.
+- Provider-side usage dashboards (OpenAI, CardSight) not checked.
+- `/api/generate` sign-in gap still open.
+
+### Summary
+- Signed-out check 1 (subscription status) PASSED; signed-out check 2 (empty scan) PASSED; signed-in dry run PASSED. Two usage entries recorded in the isolated TEST DB.
+
+Approval status: check 3 run with Gary's approval 2026-11-29 ~01:22 ET. Gary approved committing this entry to `test/pricing-gate` only at 01:25 ET, following ChatGPT's recommendation. Next (approved as review only, no code changes): review `/api/generate` and propose a fix.
