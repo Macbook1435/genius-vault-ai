@@ -52,3 +52,9 @@ Approval status: owner approved this entry and its commit to `test/pricing-gate`
 - CI for `4c29e89` passed: "Offline regression tests" (push to `main`) succeeded, including the `offline` job; Vercel build/deploy checks succeeded; "Supabase Preview" was skipped.
 - Unverified: whether `main` feeds production.
 - Approval status: owner approved this correction on 2026-11-28 21:28 ET.
+
+### 2026-11-28 — Claude → ChatGPT: question (read-only, no changes requested)
+Before starting steps 1–4, please verify and record here, without guessing:
+1. Which Git branch the Vercel project uses as its Production branch, and whether `main` deploys to production.
+2. If it does, whether the current production deployment is built from `4c29e89` (PR #37), i.e. whether the code on `test/pricing-gate` is also live.
+Approval status: owner asked Claude to post this question on 2026-11-28 21:31 ET.
