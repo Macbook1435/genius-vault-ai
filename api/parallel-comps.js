@@ -3,12 +3,22 @@
 // GET /api/parallel-comps?cardId=<uuid>&options=1  -> the parallels listed for that card (for the picker)
 import { cardsightConfigured, cardsightSoldComps, cardsightCardInfo, parallelOptions, takeCardsightCalls } from "./cardsight.js";
 import { recordScanCorrection, countApiCalls } from "./_lib/scan-log.js";
+import { authenticatedUser, subscriptionsEnabled } from "./_lib/subscriptions.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function handler(req, res) {
   try {
     if (req.method !== "GET") return res.status(405).json({ error: "Use GET." });
+    // Temporary security block: production has no sign-in enforcement yet, so this paid
+    // CardSight lookup is refused there unless GV_PRICE_LOOKUPS=1 is set deliberately.
+    if (process.env.VERCEL_ENV === "production" && process.env.GV_PRICE_LOOKUPS !== "1") {
+      return res.status(503).json({ error: "Sold-price lookups are temporarily unavailable." });
+    }
+    // Same sign-in rule as the scanner: when enforcement is on, signed-out requests stop here.
+    if (subscriptionsEnabled() && !(await authenticatedUser(req))) {
+      return res.status(401).json({ error: "Sign in to load sold prices." });
+    }
     if (!cardsightConfigured()) return res.status(503).json({ error: "Sold-price source is not connected." });
     const cardId = String(req.query.cardId || "");
     const parallelId = String(req.query.parallelId || "null");
