@@ -17,14 +17,18 @@ import { ebayConfigured, ebaySearch } from "./ebay-browse.js";
 import { PARALLEL_CHECKLISTS } from "./_data/parallel-checklists.js";
 import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
+import { scanDryRunState, dryRunScanResult } from "./_lib/dry-run.js";
 
 export const config = {
   api: { bodyParser: false },
 };
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY,
-});
+// Created on first use, so the module still loads when no key is set (TEST dry run).
+let openaiInstance = null;
+function openaiClient() {
+  openaiInstance ||= new OpenAI({ apiKey: process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY });
+  return openaiInstance;
+}
 
 const CARD_SCHEMA = {
   type: "object",
@@ -874,7 +878,7 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
   for (const url of extraImages || []) content.push({ type: "image_url", image_url: { url, detail: "high" } });
 
   const call = () =>
-    openai.chat.completions.create({
+    openaiClient().chat.completions.create({
       model,
       messages: [{ role: "user", content }],
       response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
@@ -1532,7 +1536,20 @@ export default async function handler(req, res) {
       });
     }
 
+    // TEST-only dry run (see api/_lib/dry-run.js). A misconfigured dry run is
+    // refused outright so it can never fall through to a paid scan.
+    const dryRun = scanDryRunState(process.env);
+    if (dryRun.refused) {
+      console.warn("scan dry run refused:", dryRun.reason);
+      return res.status(503).json({
+        error: "Dry-run scan refused because the TEST safety checks did not pass. No scan was run.",
+        dryRun: { refused: true, reason: dryRun.reason },
+      });
+    }
+    if (dryRun.reason === "ignored_in_production") console.warn("GV_SCAN_DRY_RUN is ignored in production.");
+
     if (
+      !dryRun.active &&
       !process.env.OPENAI_API_KEY &&
       !process.env.SPECIAL_API_KEY
     ) {
@@ -1586,6 +1603,12 @@ export default async function handler(req, res) {
       const allowed = await reserveScan(member.id, requestId);
       if (!allowed) return res.status(402).json({ error: "No scans available on your current plan." });
       scanReservation = { userId: member.id, requestId };
+    }
+
+    // Dry run: sign-in and allowance were checked above; return the fixture without calling any provider.
+    if (dryRun.active) {
+      scanReservation = null; // A completed dry run consumes its reserved scan, like a real one.
+      return res.status(200).json(dryRunScanResult());
     }
 
     const content = [
