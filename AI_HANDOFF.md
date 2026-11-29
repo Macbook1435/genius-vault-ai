@@ -285,3 +285,42 @@ Gary approved at 01:48–01:49 ET, TEST branch only, including saving this repor
 - Long-term `parallel-comps` protection in production (sign-in for price lookups or rate limit) not decided.
 
 Approval status: changes and this report approved for TEST branch 2026-11-29 01:48–01:49 ET. Production update awaiting Gary's separate approval.
+
+## 2026-11-29 — Claude: security-only branch for production, preview-verified
+Gary approved at 01:53–01:56 ET: branch-only safe Vercel settings, push, CI and preview checks. No merge to `main`, no production deploy, no paid API calls.
+
+### Branch and settings
+- `security/endpoint-lockdown` @ `85d87dc`, one commit on top of `main` @ `4c29e89` (= current production). The branch was first created at `4c29e89` so branch-scoped settings could exist before any new code built; that push produced no deployment.
+- Branch-only Preview variables created by Claude (01:57 ET), read back: OPENAI_API_KEY empty (verified), CARDSIGHT_API_KEY empty (verified), SUPABASE_URL = isolated `wmnrbbhtbezrpcsxmzmx` (verified), SUPABASE_ANON_KEY = isolated project's public anon key, SUPABASE_SERVICE_ROLE_KEY empty, GV_REQUIRE_SUBSCRIPTION=1. IDs: ccJms3cGJoNjPv5j, NoiT1hvkwZLsybb3, Gd8phFp5PL8tU7Rq, NYWmp9NEUmrGFqsC, z0eqSAMMNdltOT9Q, lHOjw8a7pTtL33Mu.
+- Note: general Preview variables OPENAI_API_KEY and CARDSIGHT_API_KEY are shared with Production, so any new branch without overrides gets real paid keys.
+
+### Exact changes proposed for production (`85d87dc`)
+- Delete `api/generate.js` and `server.js`.
+- `.vercelignore`: add `tests/`, `database/`, `.github/`, `AI_HANDOFF.md`, `SUBSCRIPTIONS.md`, `server.js`.
+- `api/parallel-comps.js`: 503 in production unless `GV_PRICE_LOOKUPS=1`; 401 when `GV_REQUIRE_SUBSCRIPTION=1` and signed out.
+- `index.html`: member token on the two price requests.
+- `tests/endpoint-safety.test.mjs` in offline CI; workflow also runs on pushes to this branch.
+- No dry-run or scanner changes. Live effect: version/parallel price picker shows "temporarily unavailable"; scanning unchanged.
+
+### Verification
+- CI run 46235797576 on `85d87dc`: success on every step; module 13/13, offline 33/33, both Chromium tests pass.
+- Preview `dpl_83ZxM4gVzyKLEVUWcrSkSNf5hVcS` (built after the settings): READY; build log excludes `.github`, `database/*.sql`, `SUBSCRIPTIONS.md`, `test/`.
+- Gary's browser checks (logged into Vercel, not into the app): `/api/generate` 404; `/server.js` 404; `/SUBSCRIPTIONS.md` 404; `/api/parallel-comps?...` "Sign in to load sold prices."; home page loads the scanner (front photo, back photo, Identify Card). All PASS. No scan run.
+
+### Rollback plan
+1. Fastest: Vercel Instant Rollback to current production `dpl_GE8e4wGXVAFjdtGU5FnBb2tqBYq7`.
+2. Code: revert the merge commit on `main` (redeploys previous code).
+3. Prices only: set `GV_PRICE_LOOKUPS=1` in Production (reopens the CardSight exposure).
+
+### Still open
+- Production stays exposed until this is merged to `main` and deployed (needs Gary's separate approval).
+- OpenAI and CardSight usage dashboards not yet checked for unexpected charges.
+- Long-term price-lookup protection in production undecided.
+
+### Follow-up list (not started)
+- Add a "Forgot password?" link to the member sign-in form (Gary, 02:03 ET).
+- Tighten general Preview variables so new branches do not inherit Production paid keys.
+- Long-term price-lookup protection in production (sign-in or rate limit), then decide on `GV_PRICE_LOOKUPS`.
+- Then: scanner speed (measure each stage first), then visual design.
+
+Approval status: branch, settings, push and checks approved 2026-11-29 01:53–01:56 ET. Gary approved committing this entry at 02:06 ET, and approved merging `security/endpoint-lockdown` to `main` on condition that the live site is still serving the exposed files, with production target verified first and live checks (no scan) afterwards.
