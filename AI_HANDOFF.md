@@ -439,3 +439,12 @@ Approval status: inventory commit approved 2026-11-29 16:33 ET (one test preview
 ## 2026-11-29 — Claude: component inventory and permanent security checklist
 - Gary approved at 16:39 ET (ChatGPT recommended): preserve all three research branches, document their valuable components, add a permanent security checklist, commit the updated master document to `test/pricing-gate` (one preview build), send Gary a copy. Code integrations to be reviewed before any implementation. No deletions, merges, production changes or paid calls.
 - `MASTER_INVENTORY.md` sections 8 (component inventory, priorities A–E) and 9 (security checklist) added; CI failure causes on the fix-async and cardlists branches recorded from their logs (read-only).
+
+## 2026-11-29 — Claude: pricing safety proposal (PROPOSED, read-only) and status board
+- ChatGPT asked (17:15 ET) for a read-only proposal on the exact pricing gate, catalog exact comps gate and scan response policy; early broad pricing search excluded. Written to `PRICING_SAFETY_PROPOSAL.md`; no code changes, no paid calls.
+- Key finding (VERIFIED by reading `main` @ `b311e74`): `api/scan.js` treats `likely` identities as trusted, so they trigger pricing requests (TheCardAPI/eBay sold search, CardSight lookups and sold comps) and can show prices; `/api/parallel-comps` prices any user-picked version/parallel; pricing requests start before the final block; a title-matching path prices from TheCardAPI titles.
+- Recommendation: one ESM gate (`exactPricingGate` + `requestExactSales`), comps gate as a thin wrapper, adapted response policy as the final safety net, only `verified` identities priced, picker comparison-only, 9 new offline regression tests including the security checklist.
+- `MASTER_INVENTORY.md` now starts with a status board separating PROPOSED / IMPLEMENTED / TESTED / INDEPENDENTLY VERIFIED (ChatGPT's request, 17:19 ET).
+- Next: ChatGPT reviews the proposal; Gary decides whether to implement on `test/pricing-safety-v1`.
+
+Approval status: Gary said "I'm ready" (17:19 ET) after ChatGPT asked for every completed stage to be documented on GitHub; committed as documentation only to `test/pricing-gate` (one test preview build). No code, production or paid-API changes.

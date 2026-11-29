@@ -1,6 +1,6 @@
 # Genius Vault AI — Master Inventory of Repositories and Work
 
-Created: 2026-11-29 (16:40 ET); updated 16:50 ET with the component inventory (section 8) and permanent security checklist (section 9). Builder: Claude. Reviewer: ChatGPT. Final decision maker: Gary (owner).
+Created: 2026-11-29 (16:40 ET); updated 17:25 ET with the status board (section 0); 16:50 ET with the component inventory (section 8) and permanent security checklist (section 9). Builder: Claude. Reviewer: ChatGPT. Final decision maker: Gary (owner).
 Source of truth: this file on GitHub branch `test/pricing-gate`. A backup copy is also kept in the chat.
 Method: read-only inspection of GitHub (branches, commits, pull requests, CI checks), Vercel and Supabase metadata, and `AI_HANDOFF.md`. No code, configuration, database or production changes were made to build it.
 
@@ -11,6 +11,25 @@ Labels used: **VERIFIED** = checked directly (command output, CI result, read-ba
 - TEST only unless Gary explicitly approves a production change. No paid API calls without approval. No merging to `main` (which deploys production) without approval.
 - Never guess card identity, prices, configuration or test results. Verified-only pricing.
 - Accuracy first, reliability second, speed third.
+
+---
+
+## 0. Status board (keep current; one line per work item)
+
+Stages: **PROPOSED** (written down, not built) → **IMPLEMENTED** (code committed on a TEST branch) → **TESTED** (CI and/or runtime checks passed, evidence linked) → **INDEPENDENTLY VERIFIED** (checked by ChatGPT or Gary, not only by the builder). Talking about a fix is not completing it.
+
+| Work item | Stage | Evidence | Remaining problems | Exact next step |
+|---|---|---|---|---|
+| TEST dry-run scanner (`test/pricing-gate`) | INDEPENDENTLY VERIFIED | CI 46220181144; Gary's signed-in dry run 2026-11-29 01:22 ET; ChatGPT reviewed checks 1–2 | Dry run writes no per-scan log line | None |
+| Production security lockdown (#38: generate/server.js removed, internal files hidden, price lookups blocked) | INDEPENDENTLY VERIFIED | CI on `b311e74`; Gary's live checks incl. private-window 404s 02:28 ET; PR #38 comments | Old branches still contain the removed files | Enforce via security checklist tests (pricing proposal item 9) |
+| Paid keys Production-only; general previews on isolated DB with no admin key | TESTED | Settings read-back 02:54 and 03:00 ET; new-branch preview signed-out checks; Supabase auth logs show requests reached `wmnrbbht…` | Signed-in checks on a new preview not finished (TEST password); old previews keep old keys | Gary changes TEST password in Supabase; finish signed-in checks |
+| OpenAI / CardSight usage audit | INDEPENDENTLY VERIFIED | Gary's dashboard screenshots and account check (02:35–02:49 ET) | Which OpenAI key made the Nov 23–24 spike not checked | Optional |
+| Master inventory + security checklist | TESTED (documented, CI green on `ca09548`) | `MASTER_INVENTORY.md` | Checklist mostly manual; tests pending | Pricing proposal item 9 |
+| Pricing safety v1 (only verified identities priced; selections never verify) | PROPOSED | `PRICING_SAFETY_PROPOSAL.md` | Not reviewed yet | ChatGPT review, then Gary's decision to implement on `test/pricing-safety-v1` |
+| Chrome "Dangerous" flag on temporary preview | PROPOSED (investigation) | Gary's screenshot; live site not flagged | Cause unconfirmed | Do not use that preview; decide later whether to delete it |
+| Key rotation for old previews | PROPOSED | Section 7 | Needs a careful plan | Plan after pricing work |
+| Forgot-password link | PROPOSED | — | — | After pricing work |
+| Scanner speed, then design | PROPOSED | — | Not measured yet | Measure each stage first |
 
 ---
 
