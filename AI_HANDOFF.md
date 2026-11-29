@@ -426,3 +426,12 @@ Purpose: prove at runtime that a brand-new preview branch (no branch overrides) 
 - Nothing we research, build or change gets lost. Claude is the builder. At the end of every session, all findings, changes and test results go into this handoff (committed to `test/pricing-gate` with Gary's approval), and if a commit is held back, the full file is sent to Gary so a copy always exists outside the workspace.
 
 Approval status: Gary approved committing this full entry (including the standing no-loss rule) to `test/pricing-gate` on 2026-11-29 16:18 ET, following ChatGPT's recommendation. One test preview build authorized; no merge to `main`, no production deployment, no paid API calls.
+
+## 2026-11-29 — Claude: master inventory and login investigation
+- Gary approved (16:33 ET, following ChatGPT) committing `MASTER_INVENTORY.md` to `test/pricing-gate` with a backup copy in the chat; temporary branch `test/preview-defaults-check` and its evidence preserved; flagged preview not to be used.
+- `MASTER_INVENTORY.md` covers both repositories, all 23 branches, 38 PRs, research and evidence locations, failed experiments, outstanding risks. Built read-only. Added to `.vercelignore` so it is never served publicly.
+- Login investigation (read-only, isolated project `wmnrbbhtbezrpcsxmzmx`, ID compared character by character with ChatGPT's record: identical): 1 TEST user, email confirmed, password set, not banned. Supabase auth logs: attempts at 08:12–08:13 UTC and 21:20–21:21 UTC reached the isolated DB and returned `invalid_credentials` (wrong email or password). This also proves at runtime that the new preview uses the isolated DB. No password reset or account change made.
+- Chrome flagged `genius-vault-eoed9qr4x-…vercel.app` "Dangerous — deceptive site" after the password was typed; the live site is not flagged (Gary's check). Cause unconfirmed. Gary to change the TEST password via the Supabase dashboard once understood; signed-in preview checks remain suspended.
+- New finding: old branches (visual, fix-async, cardlists, claude/project-thread) still contain `api/generate.js` and `server.js`; any future merge must drop them.
+
+Approval status: inventory commit approved 2026-11-29 16:33 ET (one test preview build; no merge, no production change, no paid calls).

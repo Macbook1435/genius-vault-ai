@@ -1,0 +1,168 @@
+# Genius Vault AI — Master Inventory of Repositories and Work
+
+Created: 2026-11-29 (16:40 ET) by Claude (builder). Reviewer: ChatGPT. Final decision maker: Gary (owner).
+Source of truth: this file on GitHub branch `test/pricing-gate`. A backup copy is also kept in the chat.
+Method: read-only inspection of GitHub (branches, commits, pull requests, CI checks), Vercel and Supabase metadata, and `AI_HANDOFF.md`. No code, configuration, database or production changes were made to build it.
+
+Labels used: **VERIFIED** = checked directly (command output, CI result, read-back or owner's browser check). **UNVERIFIED** = stated in a commit, doc or handoff but not re-checked here. **CLAIM** = taken from the text of a branch's own docs.
+
+## Standing rules (from the owner)
+- Nothing we research, build or change gets lost. Every session ends with findings, changes and test results recorded here or in `AI_HANDOFF.md`, committed with Gary's approval; if a commit is held back, the full file is sent to Gary.
+- TEST only unless Gary explicitly approves a production change. No paid API calls without approval. No merging to `main` (which deploys production) without approval.
+- Never guess card identity, prices, configuration or test results. Verified-only pricing.
+- Accuracy first, reliability second, speed third.
+
+---
+
+## 1. Where everything lives
+
+| Place | What it is | Status |
+|---|---|---|
+| GitHub `Macbook1435/genius-vault-ai` (public) | Main scanner app: `index.html` web app + Vercel serverless functions in `api/` | 23 branches, 38 pull requests (37 merged, #14 open) — VERIFIED |
+| GitHub `Macbook1435/genius-vault-ai-scratch-test` (private) | Isolated copy of the scanner for sandbox audits | 1 branch (`main`), 8 commits, 26 files — VERIFIED |
+| Vercel project `genius-vault-ai` (`prj_3nV8NC90Yfwyu7oV0HZQhFHwgTw7`) | Hosts production (`ai.koollicksvault.com`) and every branch preview | Production = `main` @ `b311e74`, deployment `dpl_8pbsR1c7M1kUEr7NpRSUgcbPmpj1` — VERIFIED 2026-11-29 |
+| Supabase "Genius Vault Isolated Test" (`wmnrbbhtbezrpcsxmzmx`) | TEST database: auth, entitlements, scan usage, scan log, catalog tables | Healthy; 1 TEST user, 1 unlimited entitlement, 2 usage rows — VERIFIED |
+| Supabase "Genuis Vault Test" (`upvklqpoekudqifydmwr`, Oct 11) | Older test database | Not inspected; general previews pointed here until 2026-11-29 03:00 ET (likely, UNVERIFIED) |
+| Production database | Connected through the Vercel Supabase integration (Production-only variables) | Not inspected (production off-limits) |
+| Paid providers | OpenAI (identification), CardSight (catalog + sold prices), TheCardAPI (second sold-price source), eBay (not configured), Stripe (not configured) | Keys Production-only since 2026-11-29 — VERIFIED |
+
+---
+
+## 2. Production (`main`) — what is live today
+
+VERIFIED from git history and PR list. Everything below is on `main` @ `b311e74`.
+
+### Features (by merged pull request)
+- #1 OpenAI card identification with error handling.
+- #2 Per-corner photo-quality checks.
+- #3, #4, #8 "Phase 6" evidence rules: no confirmed serial numbers, parallels or autographs without real evidence; uncertain rookie/autograph flags cannot pick base products.
+- #5 Product-scoped variant reference catalog foundation; #6 searchable checklist coverage with safe release/subset filters; #7 exact release and rookie/autograph subsets linked to parallels.
+- #9, #10 Number patch, logo patch and jersey swatch recognition.
+- #11 Real-card accuracy benchmark (Mason Graham Red Pandora).
+- #15 Fix for the `scan.js` stray `async` crash.
+- #16, #17, #23 Switchable per-scan summary log with per-phase timings (`GV_SCAN_DEBUG_LOG`; still set to 1 in Production and Preview, marked "temporary").
+- #18 Autograph matching in all-autograph releases (Topps Signature Class).
+- #19, #20, #21, #28, #31 Version and parallel picker (several catalog versions, thin sold data flagged, print-run filter, 1/1 labels).
+- #22, #25, #33 Sold-price hygiene: die-cut and Refractor sales kept out of base prices; colored-border confirmation.
+- #24 Skip the slow serial-photo retry when no serial was seen (speed).
+- #26 Every scan and user correction saved to Supabase (`gv_scan_log`).
+- #27, #29 Catalog diagnostics; CardSight free-plan daily call counter.
+- #30 Patch/relic detection in results and listing drafts.
+- #32 Card year read from the product line.
+- #34–#37 TheCardAPI as a second sold-price source (key never logged; search widened to player + set).
+- #38 (2026-11-29) Security lockdown: `/api/generate` and `server.js` removed; internal files no longer deployed; `/api/parallel-comps` blocked in production unless `GV_PRICE_LOOKUPS=1` (price picker shows "temporarily unavailable").
+
+### Known limits of production
+- No sign-in enforcement on the live site (`GV_REQUIRE_SUBSCRIPTION` is set only for previews). "Unlimited plan — coming soon" shown; no sign-in button (owner observation; consistent with enforcement off).
+- Price picker disabled until price lookups have sign-in + rate limits and verified-only pricing tests pass.
+- CI on `b311e74`: offline, build and deploy all succeeded — VERIFIED.
+
+---
+
+## 3. Branches in `genius-vault-ai`
+
+Ahead/behind counts are against `main` @ `b311e74` (VERIFIED 2026-11-29). Branches merged through a squash PR still show "ahead" commits; their content is already in `main`.
+
+### 3a. Branches with substantial work NOT in `main` (the important ones)
+
+#### `test/visual-audit-guards-20261025` — the most advanced research branch
+- 250 commits ahead, 24 behind; 121 files differ. Last commit 2026-11-10. Contains all of `test/fix-async-reference-scan-20261021` (VERIFIED). PR #14 open into that branch, marked "TEST ONLY — do not merge or deploy yet".
+- CI on head `6b74acf`: offline, checklist-offline, pure-module-tests all succeeded — VERIFIED.
+- Useful components (file list VERIFIED; behaviour CLAIM unless noted):
+  - Catalog identification engine: `api/_lib/catalog-lookup.js`, `catalog-identify-candidates.js`, `catalog-choice-shortlist.js`, `catalog-feature-evidence.js`, `catalog-scan-adapter.js`, `catalog-scan-response-review.js`, `catalog-parallel-review.js`, `catalog-optic-subset-candidates.js`, `catalog-optic-subset-resolver.js`, `api/_data/exact-card-references.js`.
+  - Pricing safety: `catalog-exact-comps-gate.js`, `lib/verified-sold-comps.mjs`, `scan-response-policy.js`, `scan-audit-advisory.js`.
+  - Visual audit guardrails (TypeScript): `lib/verification/visual-audit-guards.ts`, `review-scan-candidate.ts` + tests.
+  - OCR and camera: `lib/card-ocr-evidence.mjs`, `checklist-ocr-match.mjs`, `ocr-fallback-router.mjs`, `browser-card-reticle.mjs`, `scan-quality-cache-hints.mjs`, `experiments/card-perspective-warp.py` (OpenCV, not connected).
+  - Checklist import pipeline: `api/_lib/catalog-import-*.js`, `api/import/dry-run.js`, `scripts/catalog-import.mjs`, `checklist-dry-run.mjs`, `checklist-stage-validator.mjs`, `lib/checklist-import-validation.mjs`, new checklist `2025-panini-absolute-football`.
+  - Bulk/collection import: `cdp-test-import.html`, `scripts/cdp-test-collection-import.mjs`, `prepare-cdp-collection-import.mjs`, `validate-cdp-export.mjs`, `test-batch-admission.mjs`, `test-batch-dry-run.mjs`, `prepare-accuracy-batch.py`, `accuracy-preflight.mjs`, `api/_lib/test-preflight.js`.
+  - 5 extra CI workflows (catalog safety, catalog regression, checklist import validation, scanner pricing, pure modules, Absolute rookie).
+  - 34+ test files.
+- Research and plans (all marked unverified/candidate by their own text — CLAIM):
+  - `data/research/*.candidates.json` (13 files): football parallel ladders and product profiles for Bowman, Panini (Prizm, Donruss, Optic, Mosaic, Absolute, Select, Prestige, National Treasures, Certified, Crown Royale, Contenders, Spectra, Obsidian, Phoenix, Elements, Score, Illusions, Zenith, Immaculate), Leaf Wild Card, booklet geometry, scanner spatial anchors, a football master product index. `import_enabled: false` throughout.
+  - `docs/`: bulk scan import plan (Fujitsu fi-7160 duplex scans), card catalog expansion plan, local OCR (PaddleOCR) checklist intake, optional OCR service + mobile camera design, physical collection import schema, image preprocessing evaluation, TEST confirmation policy and accuracy batch readiness.
+- Lessons recorded in commits (CLAIM): a single-source reference (Tyler Shough #163) must not be promoted to "independently verified"; a blanket scan lock was replaced with a batch-only guard.
+- Outstanding (from PR #14, CLAIM): wire the review adapter into the real scan entry point, run against the 110-card audit, confirm preview behaviour.
+- RISK (VERIFIED): this branch still contains `api/generate.js` and `server.js` (it predates #38). Merging it as-is would bring the removed security holes back.
+
+#### `test/fix-async-reference-scan-20261021`
+- 157 commits ahead; 60 files. Last commit 2026-10-24. Fully contained in `test/visual-audit-guards-20261025` (VERIFIED), so nothing unique.
+- Content (CLAIM): provenance-gated catalog identity lookup independent of OCR set; read-only verified catalog identity evidence attached to scan responses; OCR variant normalization (e.g. Golladay RTTM-KG).
+- CI on head `75a79b7`: `catalog-regression` FAILED; sold-price-buckets and verify succeeded — VERIFIED. Failure cause not investigated.
+- Contains `api/generate.js` and `server.js` — VERIFIED.
+
+#### `test/cardlists-license-coverage-audit-20261010` — separate line of work, NOT inside the visual branch
+- 122 commits ahead, 24 behind; 65 files. Last commit 2026-10-21. 122 of its commits are not in the visual branch (VERIFIED).
+- Unique components (file list VERIFIED, behaviour CLAIM):
+  - Pricing gates: `early-comps-gate`, `exact-pricing-gate`, `safe-sold-response`, `parallel-comps.mjs`, `partial-scan-readout.mjs`.
+  - Provider-neutral data layer: `provider-adapter.js`, `checklist-adapter.mjs`, `external-observation-adapter.mjs`, `catalog-observation.js` (opt-in pending catalog observation capture that does not block scans).
+  - Trials and accounts: `trial-policy.js/.mjs`, `account.html`, `database/step3-lifetime-trial-review.sql`, `database/binder-relational-proposal.sql`, changes to `subscription-foundation.sql`, `tools/step3-concurrent-scan-test.mjs`.
+  - Checklist `2025-donruss-football` with source notes (breakninja, tcdb).
+  - Vision prompt work: back-first identity with front parallel evidence; Pandora/Velocity/Cracked Ice/Wave pattern recognition with rejection tests; memorabilia window detection.
+- Research docs (CLAIM): `docs/provider-api-evaluation.md`; `docs/research/` — CardLists license coverage audit, football checklist source assessment, football dataset discovery, Hugging Face football metadata inspection, Hugging Face/TCDB manufacturer source verification, offline observation test results, pricing regression check results (all 2026-10-11); `tools/accuracy/cardlists-coverage-snapshot.json`.
+- CI on head `4317dce`: `offline` FAILED — VERIFIED. Cause not investigated.
+- Contains `api/generate.js` and `server.js` — VERIFIED.
+
+#### `test/pricing-gate` — current TEST branch (this file lives here)
+- 21+ commits ahead, 1 behind (the #38 merge). Dry-run scanner, endpoint safety tests, and every handoff report.
+- Unique code (VERIFIED, CI green): fail-closed TEST-only dry run (`api/_lib/dry-run.js`, `GV_SCAN_DRY_RUN`), handler tests with all network blocked, `/api/parallel-comps` refusal during dry runs.
+- Runtime evidence (VERIFIED 2026-11-29): signed-out checks passed; signed-in dry-run scan returned the labelled fixture with no prices; isolated DB recorded 2 usage rows, 0 scan logs.
+- Latest CI on `f859c0e`: offline succeeded — VERIFIED.
+
+#### `claude/project-thread-ga8dsk`
+- Source of PRs #15–#37 (all merged). Vs `main` it differs only in that it still has `api/generate.js`, `server.js`, the old `.vercelignore` and lacks the #38 safety test — VERIFIED. No unique work; merging it again would undo #38.
+
+### 3b. Finished branches (work already in `main` via merged PRs)
+`feature/cardlists-offline-import`, `feature/catalog-research-audit` (#6), `feature/corner-quality-warnings` (#2), `feature/number-patch-terminology`, `feature/number-patch-vocabulary` (#9), `feature/phase6-accuracy-audit` (#3), `feature/phase6-catalog-foundation` (#5), `feature/phase6-parallel-autograph-evidence` (#4), `feature/phase6-patch-evidence` (#10), `feature/phase6-scanner-checklist-evidence` (#7), `feature/phase6-subset-ambiguity-guards` (#8), `feature/real-card-accuracy-benchmark` (#11), `fix/sold-comps-lookup`, `security/scan-upload-limits-20261107` (0 ahead). `fix/honest-scan-results` (Sept–Oct 2026 honest scan validation, manual sold comps, TikTok/eBay drafts): its changes are already in `main`'s history (three-dot diff empty) — VERIFIED.
+
+### 3c. Security and temporary branches (2026-11-29)
+- `security/endpoint-lockdown` @ `85d87dc`: the source of #38 (merged). Has its own safe branch-only Vercel settings.
+- `test/preview-defaults-check` @ `32c6a82`: one empty commit, used to prove new previews get safe defaults. Preserved as evidence (owner, 16:33 ET). Its preview is flagged "Dangerous — deceptive site" by Chrome; do not use it or enter passwords there.
+
+---
+
+## 4. `genius-vault-ai-scratch-test` (private sandbox)
+- Purpose (CLAIM, from its `AUDIT_HANDOFF.md`): audit the scanner in isolation from a pinned source commit (`2bdbd11…`), with no Vercel, Supabase, billing or paid calls.
+- Contents (VERIFIED): `isolated/api/` — `scan.js`, `cardsight.js`, `ebay-browse.js`, 12 `_lib` helpers (pipeline-v2, verification, serial-photo, parallel-match, card-number, player-name, sold-records, memorabilia-evidence, copyright-closeup, checklist-registry, prompt-examples, subscriptions) and 7 checklists; `AUDIT_HANDOFF.md`; `README.md`.
+- Work done (commit messages, CLAIM): one-token fix of the stray `async`; dependency lists; server-controlled batch lock checked before parsing (HTTP 423); pricing gated for LIKELY identifications.
+- Not done (its own handoff): file inventory with hashes, confirming the repo cannot trigger Vercel deployments, and the network-blocked mocked tests. No test files exist in the repo — VERIFIED.
+- Relationship: its fixes (async crash, gating) are superseded by `main` and `test/pricing-gate`; keep it as the audit record.
+
+---
+
+## 5. Research and evidence index (where to find it)
+| Topic | Location |
+|---|---|
+| Nightly security work, audits, runtime evidence | `AI_HANDOFF.md` on `test/pricing-gate`; PR #38 comments |
+| Football product/parallel research (unverified) | `data/research/` on `test/visual-audit-guards-20261025` |
+| Checklist source and licensing research | `docs/research/` on `test/cardlists-license-coverage-audit-20261010` |
+| Provider API evaluation | `docs/provider-api-evaluation.md` (cardlists branch) |
+| OCR, camera, preprocessing, bulk import designs | `docs/` on the visual branch |
+| Real-card accuracy benchmark | `main` (#11) and `feature/real-card-accuracy-benchmark` |
+| Sandbox audit record | `genius-vault-ai-scratch-test/AUDIT_HANDOFF.md` |
+| Usage audit (OpenAI $3.25 / 30 days; CardSight 61 calls in Nov, $0 plan) | `AI_HANDOFF.md` |
+
+## 6. Experiments that did not work or were reversed (lessons)
+- Blanket scan lock → replaced by a batch-only guard (visual branch).
+- Single-source Tyler Shough reference promoted to "verified" → reverted; one source is not verification.
+- `/api/generate` (listing drafts via OpenAI) → removed for security (#38); listing drafts now built without it.
+- `server.js` legacy Express server → never ran on Vercel, but its code was publicly readable; removed (#38).
+- General previews inherited production paid keys and an old database → fixed 2026-11-29 (keys Production-only; previews on the isolated DB, no admin key).
+- Temporary preview flagged by Chrome as "deceptive" when its sign-in page was used → cause unconfirmed (likely false positive on a new `vercel.app` sign-in page); live site not flagged (owner check).
+- CI failures left unresolved: `catalog-regression` on the fix-async branch, `offline` on the cardlists branch.
+
+## 7. Outstanding problems and risks
+1. Old branches (visual, fix-async, cardlists, claude/project-thread) still contain `api/generate.js` and `server.js`. Any future merge must drop them and keep #38's protections.
+2. At least 75 older preview deployments still carry the old paid keys (behind Vercel login). Planned fix: rotate the OpenAI and CardSight keys (needs a careful plan and approval).
+3. Price lookups in production need sign-in + rate limits before the price picker returns.
+4. TEST-account sign-in failing with "invalid credentials" (account is fine; password likely mistyped). Password should be changed via the Supabase dashboard after the Chrome warning is understood; signed-in checks on new previews remain unfinished.
+5. Chrome "Dangerous" flag on `genius-vault-eoed9qr4x-…vercel.app`; cause unconfirmed.
+6. No "Forgot password?" link.
+7. Two unexplained CI failures on research branches.
+8. The large research branches have never been merged or reconciled with each other or with `main`; `main` has moved on (24 commits behind).
+
+## 8. Suggested path to "one scanner" (proposal, not approved)
+1. Keep `main` as the base (it is live and secured).
+2. Bring research branches in piece by piece, each through a TEST branch with CI, starting with self-contained, already-tested modules: pricing gates (cardlists), catalog lookup and exact-comps gate (visual), visual audit guardrails (PR #14).
+3. For every piece: confirm it doesn't reintroduce `generate.js`/`server.js`, re-run its tests, record VERIFIED/UNVERIFIED here.
+4. Promote research `candidates.json` data to the catalog only with independent verification, per the verified-only rule.
+5. Then speed (measure each stage), then design.
