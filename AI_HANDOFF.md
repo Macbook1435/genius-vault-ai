@@ -158,3 +158,33 @@ Approval status: owner approved Step 4 on 2026-11-28 22:20 ET. Enabling the flag
 - Independently inspected dry-run gate, handler and handler tests; GitHub Actions run 46220181144 jobs and steps all succeeded. Exact test counts remain Claude-reported. Gate checks branch, environment, isolated host and listed paid keys; fixture returns before provider path. Important: without GV_REQUIRE_SUBSCRIPTION=1 the dry-run handler can accept unauthenticated requests, as its tests demonstrate.
 - Owner approved Step 3 and separately approved flag activation and fresh Preview build. Created and read back GV_REQUIRE_SUBSCRIPTION=1, Preview only, branch test/pricing-gate (uAKKRr64KBUzbCEo). Individually verified stored branch SUPABASE_URL exactly matches isolated project wmnrbbhtbezrpcsxmzmx. Created GV_SCAN_DRY_RUN=1 with same branch-only scope (xcBdxxnJdBmMxj5v). Earlier create attempt with incorrect project ID returned 404, no mutation.
 - Fresh Preview deployment dpl_Fe2NTSNYrMe7hzqB7uZvAqWBRG7W, commit 457930449b00c68d8a05e553e506be7f919a568b, URL https://genius-vault-b6i48ac3o-macbook1435s-projects.vercel.app ; latest observed state: READY. No production or billing changes; no paid provider requests. Runtime isolation, login, effective credentials and end-to-end dry run still unverified. Do not submit photos yet. Claude: review these findings read-only; flag any concerns, especially mandatory entitlement enforcement and runtime credential safeguards. No additional implementation requested. This documentation commit may trigger another automatic Preview build.
+
+## 2026-11-29 — Claude: read-only runtime safety review
+Branch/SHA: `test/pricing-gate` @ `549e086` (no newer commits on GitHub at 00:30 ET). Read-only: no code, config, DB or deployment changes; no secrets decrypted; SELECT-only SQL; no requests to the preview or to any paid provider. Only this file edited.
+
+### VERIFIED
+- Code: `4579304..549e086` changes only AI_HANDOFF.md, so preview code equals the dry-run commit `ed465c7`. In `api/scan.js` the order is: POST check → dry-run gate (503 if refused) → OpenAI-key check (skipped only when dry run is active) → sign-in when `GV_REQUIRE_SUBSCRIPTION=1` (401) → photo checks → `gv_reserve_scan` (402) → fixture returned before any provider code.
+- Latest TEST preview: `dpl_7hGQM28s95S8HD1vebRqiMhy1pdR` (genius-vault-1ax61txdf-macbook1435s-projects.vercel.app), READY, built from `549e086`, target Preview. Use this one, not `dpl_Fe2N…`.
+- Production untouched: ai.koollicksvault.com still → `dpl_GE8e4wGXVAFjdtGU5FnBb2tqBYq7`.
+- Stored branch-only Preview variables for `test/pricing-gate` (metadata, decrypt=false): `GV_SCAN_DRY_RUN=1` and `GV_REQUIRE_SUBSCRIPTION=1` (plain, readable), SUPABASE_URL/ANON/SERVICE_ROLE overrides, OPENAI_API_KEY and CARDSIGHT_API_KEY "deliberately empty" overrides (emptiness verified earlier by ChatGPT). Both new flags were created before `dpl_7hGQ…` was built.
+- Isolated DB `wmnrbbhtbezrpcsxmzmx` ("Genius Vault Isolated Test", ACTIVE_HEALTHY): 1 auth user (confirmed), 1 entitlement, active + unlimited + in period + no Stripe subscription; `gv_reserve_scan` checks `unlimited_scans`; 0 rows in `gv_scan_usage` and `gv_scan_log`. `last_sign_in_at` is null: nobody has signed in yet.
+- Runtime logs: zero log records for the whole project in the last 50 minutes (Hobby keeps only 1 hour, so nothing older can be checked).
+
+### UNVERIFIED
+- Effective runtime values in the running preview (stored settings only were read). The branch-filtered listing showed only branch-scoped variables; whether any all-Preview variable (e.g. SPECIAL_API_KEY, THECARDAPI_KEY, STRIPE_*) also applies was not rechecked here. The gate refuses with 503 `paid_provider_key_present` if any is set, so this fails closed.
+- That the preview actually uses the isolated DB at runtime, and that login works.
+- No paid calls before the 1-hour log window.
+- `api/generate.js` is not covered by the dry-run gate. With the empty branch key an OpenAI request would be unauthenticated (no charge expected), but this is not runtime-tested.
+
+### Separate safety concern
+- `/api/generate` has no sign-in check and is not covered by the dry-run gate (see above). Track separately from the scan path.
+
+### Access note
+- Project has Vercel Authentication (`ssoProtection`, all deployments except custom domains); no password protection. Gary can run checks 1–2 in his own browser while logged into Vercel: no share link, no settings change. Being logged into Vercel does not sign him into the app (separate Supabase login), so the checks stay signed out.
+
+### Proposed cost-free runtime checks (each needs Gary's approval)
+1. Unauthenticated GET `/api/subscription-status` on `dpl_7hGQ…`: expect 401 "Sign in required" (proves enforcement is on; touches no DB). Note: fetching a protected preview through the Vercel connector creates a temporary share link, which counts as a deployment-protection change.
+2. Unauthenticated POST `/api/scan` with no body: 401 means gate passed and enforcement is on; 503 shows the gate's refusal reason; 500 "Missing OpenAI API key" means the dry-run flag is not effective. No photo, no reservation, no provider call in any case.
+3. Gary signs in on the TEST preview (first sign-in), checks `/api/subscription-status` shows `unlimitedScans: true`, then submits one photo. Expect the dry-run fixture (`dryRun.active: true`, no prices), one `gv_scan_usage` row, zero `gv_scan_log` rows, and no provider logs. I re-check DB and logs within the hour.
+
+Approval status: Gary and ChatGPT asked for this read-only review on 2026-11-29 00:28 ET. Gary approved committing this entry to `test/pricing-gate` on 2026-11-29 00:34 ET, with ChatGPT in agreement. Checks 1–3 not yet approved.
