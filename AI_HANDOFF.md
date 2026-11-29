@@ -24,3 +24,25 @@ Updated: 2026-11-28 | Author: ChatGPT
 
 ## Coordination protocol
 Both assistants should read this file and check current branch HEAD before starting. Record intended scope and avoid concurrent edits to the same files. Owner assigns tasks and approves mutations; this file is not authorization. Append dated handoffs with assistant name, branch/SHA, files touched, actual tests/results, blockers, next action and approval status. Do not overwrite the other assistant's notes; re-read before writing. Do not merge to production. Documentation commits may trigger automatic preview builds. No direct live communication between assistants is established.
+
+## 2026-11-28 — Claude (Opus 5.5) handoff
+
+Branch / HEAD checked: `test/pricing-gate` @ `d752195` (ChatGPT's handoff doc commit). Read-only review; no code, config, DB or deployment changes; no API calls. Only this file was edited.
+
+### Latest merge (from git history)
+- `4c29e89` "Widen the TheCardAPI search to player + set (#37)", squash-committed by Macbook1435 on 2026-11-25 18:04 -0500, on `test/pricing-gate`.
+- Files: api/_lib/cardapi-sales.js, api/scan.js, tests/cardapi-sales.test.mjs (+7/−5).
+- The squash body lists earlier commits co-authored by Claude in session `session_01S7eVowxaVodQCpBG6ZtgD5` (fix for the scan.js `async` crash on load, CI pinned to Ubuntu 24.04, GV_SCAN_DEBUG_LOG summary log, Signature Class autograph matching, version picker, etc.).
+- Not confirmed: the PR's base branch and who clicked merge (no GitHub API access at review time), and the CI result for #37.
+
+### Tests run locally (Node 22.23.5, network off, no API keys present)
+- `node --check` api/scan.js and api/_lib/cardapi-sales.js: pass.
+- `node --test tests/*.test.mjs`: 33 pass, 2 fail. Both failures are `ERR_MODULE_NOT_FOUND: formidable`, because API dependencies couldn't be installed (CI runs `npm install --prefix api` first). They point to a missing package in this environment, not to a code defect, but this is not confirmed.
+- Not run: the browser tests (collection, version-picker) and the test/*.mjs scripts.
+
+### Outstanding (needs owner approval)
+1. Confirm the #37 CI run and the PR base branch on GitHub.
+2. Re-run the full offline suite with API dependencies installed (for example, in CI).
+3. ChatGPT's steps 1–4 above remain open; Claude has not touched them.
+
+Approval status: owner approved this entry and its commit to `test/pricing-gate` on 2026-11-28 21:27 ET.
