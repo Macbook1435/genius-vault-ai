@@ -1,6 +1,6 @@
 # Genius Vault AI — Master Inventory of Repositories and Work
 
-Created: 2026-11-29 (16:40 ET) by Claude (builder). Reviewer: ChatGPT. Final decision maker: Gary (owner).
+Created: 2026-11-29 (16:40 ET); updated 16:50 ET with the component inventory (section 8) and permanent security checklist (section 9). Builder: Claude. Reviewer: ChatGPT. Final decision maker: Gary (owner).
 Source of truth: this file on GitHub branch `test/pricing-gate`. A backup copy is also kept in the chat.
 Method: read-only inspection of GitHub (branches, commits, pull requests, CI checks), Vercel and Supabase metadata, and `AI_HANDOFF.md`. No code, configuration, database or production changes were made to build it.
 
@@ -148,7 +148,9 @@ Ahead/behind counts are against `main` @ `b311e74` (VERIFIED 2026-11-29). Branch
 - `server.js` legacy Express server → never ran on Vercel, but its code was publicly readable; removed (#38).
 - General previews inherited production paid keys and an old database → fixed 2026-11-29 (keys Production-only; previews on the isolated DB, no admin key).
 - Temporary preview flagged by Chrome as "deceptive" when its sign-in page was used → cause unconfirmed (likely false positive on a new `vercel.app` sign-in page); live site not flagged (owner check).
-- CI failures left unresolved: `catalog-regression` on the fix-async branch, `offline` on the cardlists branch.
+- CI failures left unresolved (logs read 2026-11-29, causes UNVERIFIED beyond the failing lines):
+  - fix-async `catalog-regression`: test 26 "completed scan response passes through fail-closed review decorator" fails because the decorator is not found in `api/scan.js`, i.e. the review decorator was never wired into the scanner.
+  - cardlists `offline`: test 71 expects 7 reference products but finds 8 (likely the added 2025 Donruss checklist, test not updated); test 85 "gold color and cracked ice pattern are independent parallel attributes" fails on the "Cracked Ice pattern without color cannot resolve colored variants" assertion.
 
 ## 7. Outstanding problems and risks
 1. Old branches (visual, fix-async, cardlists, claude/project-thread) still contain `api/generate.js` and `server.js`. Any future merge must drop them and keep #38's protections.
@@ -157,10 +159,85 @@ Ahead/behind counts are against `main` @ `b311e74` (VERIFIED 2026-11-29). Branch
 4. TEST-account sign-in failing with "invalid credentials" (account is fine; password likely mistyped). Password should be changed via the Supabase dashboard after the Chrome warning is understood; signed-in checks on new previews remain unfinished.
 5. Chrome "Dangerous" flag on `genius-vault-eoed9qr4x-…vercel.app`; cause unconfirmed.
 6. No "Forgot password?" link.
-7. Two unexplained CI failures on research branches.
+7. Two CI failures on research branches (details in section 6; not fixed).
 8. The large research branches have never been merged or reconciled with each other or with `main`; `main` has moved on (24 commits behind).
 
-## 8. Suggested path to "one scanner" (proposal, not approved)
+## 8. Component inventory: candidates for the one scanner (research only, nothing integrated)
+
+Owner decision 2026-11-29 16:39 ET: preserve all three research branches; never merge a whole branch; integrate selected components into a secure TEST baseline, each reviewed by Gary before implementation and passing the security and accuracy tests.
+
+Sizes, headers and matching test files VERIFIED by reading each branch (line counts are approximate file lengths). "Tests" = test files in that branch naming the module. Behaviour is CLAIM until re-tested on the baseline.
+
+### Priority A — small, pure, already tested, directly serve verified-only pricing
+| Component | Branch | Size | Tests | What it does (from its header) |
+|---|---|---|---|---|
+| `api/_lib/exact-pricing-gate.js` (+ `.mjs`) | cardlists | 32 lines | yes | Pure pricing decision with an offline harness; no external requests |
+| `api/_lib/early-comps-gate.js` (+ `.mjs`) | cardlists | 13 lines | yes | Early broad sold searches only for unnumbered, explicitly confirmed non-base variants |
+| `api/_lib/catalog-exact-comps-gate.js` | visual | 8 lines | yes | Fail closed on sold-price estimates unless the exact catalog parallel is confirmed |
+| `api/_lib/scan-response-policy.js` | visual | 42 lines | yes | Final policy: suggestions and user choices never verify a physical copy |
+| `api/_lib/safe-sold-response.js` (+ `.mjs`) | cardlists | 16 lines | no | Final-response safety net, no API calls |
+| `api/_lib/partial-scan-readout.mjs` | cardlists | 19 lines | yes | Partial identification readout; never invents missing data |
+| `lib/verification/visual-audit-guards.ts`, `review-scan-candidate.ts` | visual (PR #14) | 30 + 15 lines | yes | Never promote a card from a photo-based suggestion alone (TypeScript; needs a build step decision) |
+
+### Priority B — catalog identification engine (larger; needs wiring and the 110-card audit)
+| Component | Branch | Size | Tests |
+|---|---|---|---|
+| `catalog-lookup.js` (server-only, no inferred verification) | visual | 68 | yes |
+| `catalog-scan-adapter.js` (scanner fields → catalog lookup) | visual | 73 | yes |
+| `catalog-optic-subset-resolver.js`, `catalog-optic-subset-candidates.js` (evidence-gated subsets) | visual | 33 + 13 | yes |
+| `catalog-choice-shortlist.js`, `catalog-parallel-review.js`, `catalog-identify-candidates.js`, `catalog-feature-evidence.js` | visual | 14–29 each | partly |
+| `catalog-scan-response-review.js` (opt-in review decorator; never wired in — see fix-async CI failure) | visual | 18 | yes |
+| `api/_data/exact-card-references.js` (only independently corroborated cards) | visual | 24 | no |
+| Modified `verification.js` (field-level verification), `pipeline-v2.js`, `serial-photo.js` | visual | 242 / 308 / 59 | yes (7 / 2 / 1) — compare carefully with `main`'s versions |
+
+### Priority C — data intake and import tooling (offline, no database writes)
+- Checklist import: `catalog-import-csv.js`, `-validation.js`, `-match.js`, `-prepare.js`, `api/import/dry-run.js`, `lib/checklist-import-validation.mjs`, `scripts/checklist-*.mjs`, `scripts/catalog-import.mjs` (visual).
+- Provider-neutral adapters: `provider-adapter.js`, `checklist-adapter.mjs`, `external-observation-adapter.mjs`, `parallel-comps.mjs` (cardlists).
+- Opt-in observation capture: `catalog-observation.js` (cardlists).
+- New checklists: `2025-panini-absolute-football` (visual), `2025-donruss-football` (cardlists).
+- Bulk/collection import for Card Dealer Pro exports and batch admission: `cdp-test-import.html`, `scripts/*cdp*`, `test-batch-*` (visual).
+
+### Priority D — OCR, camera and speed experiments (design stage)
+- `lib/card-ocr-evidence.mjs`, `checklist-ocr-match.mjs`, `ocr-fallback-router.mjs`, `scan-quality-cache-hints.mjs`, `browser-card-reticle.mjs`; `experiments/card-perspective-warp.py`; PaddleOCR service design docs (visual). Relevant to the speed goal later.
+
+### Priority E — accounts and trials (needs product decisions first)
+- `trial-policy.js` (lifetime free trial; database RPC must enforce atomically), `account.html`, `database/step3-lifetime-trial-review.sql`, `database/binder-relational-proposal.sql`, `tools/step3-concurrent-scan-test.mjs` (cardlists).
+
+### Research data (keep; promote only with independent verification)
+- 13 `data/research/*.candidates.json` files (visual) and 7 `docs/research/*.md` reports plus `docs/provider-api-evaluation.md` (cardlists). All marked unverified / `import_enabled: false`.
+
+### Not to integrate
+- `api/generate.js`, `server.js` (removed for security in #38) — present on all four older branches.
+- Anything from `claude/project-thread-ga8dsk` (no unique work).
+
+## 9. Permanent security checklist (run before ANY integration, merge or deploy)
+
+Every item must pass and be recorded (VERIFIED, with evidence) in `AI_HANDOFF.md` before Gary is asked to approve.
+
+**Code**
+- [ ] `api/generate.js` and `server.js` do not exist; nothing calls `/api/generate`.
+- [ ] Every endpoint that can reach a paid provider (OpenAI, CardSight, TheCardAPI, eBay, Stripe) checks sign-in when `GV_REQUIRE_SUBSCRIPTION=1`, and is refused during the TEST dry run.
+- [ ] `/api/parallel-comps` keeps its production block (`GV_PRICE_LOOKUPS`) until sign-in + rate limits are approved.
+- [ ] No pricing call or estimate for LIKELY/unverified identities; numbered cards need exact parallel and serial evidence.
+- [ ] No secrets, keys or passwords in code, logs or docs; TheCardAPI key never logged.
+- [ ] `tests/endpoint-safety.test.mjs` and the dry-run tests are present and in CI.
+
+**Deploy contents**
+- [ ] `.vercelignore` still excludes `tests/`, `test/`, `tools/`, `database/`, `.github/`, `AI_HANDOFF.md`, `SUBSCRIPTIONS.md`, `MASTER_INVENTORY.md`, `server.js`; the build log's "Removed … ignored files" list confirms it.
+
+**Configuration**
+- [ ] Paid keys (`OPENAI_API_KEY`, `CARDSIGHT_API_KEY`, `THECARDAPI_KEY`, any eBay/Stripe) target Production only; no general Preview copy.
+- [ ] General Preview Supabase points to the isolated TEST DB (`wmnrbbhtbezrpcsxmzmx`) with no service-role key; any new TEST branch that needs admin access gets its own branch-only settings first.
+- [ ] Before pushing a new branch, read back its effective variables; push only after paid keys are confirmed absent.
+
+**Process**
+- [ ] Work happens on a TEST branch, never directly on `main`; no whole-branch merges from old research branches.
+- [ ] CI green on the exact commit; preview checks run in Gary's browser (no share links); production checks never trigger paid calls.
+- [ ] Explicit owner approval for each commit, build, settings change, merge and deploy; ChatGPT reviews.
+- [ ] Rollback path written down before any production change (prefer reverting the merge; Instant Rollback can reopen old holes).
+- [ ] Results recorded here or in `AI_HANDOFF.md`, committed, with a copy sent to Gary.
+
+## 10. Suggested path to "one scanner" (proposal, not approved)
 1. Keep `main` as the base (it is live and secured).
 2. Bring research branches in piece by piece, each through a TEST branch with CI, starting with self-contained, already-tested modules: pricing gates (cardlists), catalog lookup and exact-comps gate (visual), visual audit guardrails (PR #14).
 3. For every piece: confirm it doesn't reintroduce `generate.js`/`server.js`, re-run its tests, record VERIFIED/UNVERIFIED here.

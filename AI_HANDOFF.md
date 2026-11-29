@@ -435,3 +435,7 @@ Approval status: Gary approved committing this full entry (including the standin
 - New finding: old branches (visual, fix-async, cardlists, claude/project-thread) still contain `api/generate.js` and `server.js`; any future merge must drop them.
 
 Approval status: inventory commit approved 2026-11-29 16:33 ET (one test preview build; no merge, no production change, no paid calls).
+
+## 2026-11-29 — Claude: component inventory and permanent security checklist
+- Gary approved at 16:39 ET (ChatGPT recommended): preserve all three research branches, document their valuable components, add a permanent security checklist, commit the updated master document to `test/pricing-gate` (one preview build), send Gary a copy. Code integrations to be reviewed before any implementation. No deletions, merges, production changes or paid calls.
+- `MASTER_INVENTORY.md` sections 8 (component inventory, priorities A–E) and 9 (security checklist) added; CI failure causes on the fix-async and cardlists branches recorded from their logs (read-only).
