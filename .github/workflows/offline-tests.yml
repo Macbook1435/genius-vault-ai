@@ -1,7 +1,7 @@
 name: Offline regression tests
 on:
   push:
-    branches: [main, security/endpoint-lockdown]
+    branches: [main, security/endpoint-lockdown, test/pricing-safety-v1]
   pull_request:
 jobs:
   offline:
@@ -23,7 +23,7 @@ jobs:
       - name: Load scanner module (catches top-level runtime errors)
         run: node --test tests/scan-import.test.mjs tests/scan-log.test.mjs tests/cardapi-sales.test.mjs
       - name: Run offline regression tests (no API keys)
-        run: node --test tests/offline.test.mjs tests/endpoint-safety.test.mjs
+        run: node --test tests/offline.test.mjs tests/endpoint-safety.test.mjs tests/pricing-safety.test.mjs tests/exact-pricing-gate.test.mjs tests/phase3-serial-stamp-integrity.test.mjs tests/phase3-pricing-negative-paths.test.mjs tests/catalog-exact-comps-gate.test.mjs tests/scan-response-policy.test.mjs
       - name: Install browser test runner and Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
