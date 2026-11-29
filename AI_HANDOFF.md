@@ -448,3 +448,11 @@ Approval status: inventory commit approved 2026-11-29 16:33 ET (one test preview
 - Next: ChatGPT reviews the proposal; Gary decides whether to implement on `test/pricing-safety-v1`.
 
 Approval status: Gary said "I'm ready" (17:19 ET) after ChatGPT asked for every completed stage to be documented on GitHub; committed as documentation only to `test/pricing-gate` (one test preview build). No code, production or paid-API changes.
+
+## 2026-11-29 — Claude: pricing safety proposal v2 (PROPOSED)
+- ChatGPT design-reviewed v1 (commit `04c0b81`) at 17:25 ET, not code testing, and raised four issues: (1) the parallel picker must not trigger paid requests for unverified cards; (2) four AI-read identifiers do not prove the exact physical card and parallel; (3) identity conflicts must be resolved before any paid request; (4) handler-level tests for every pricing pathway incl. fallbacks, missing evidence, missed serial stamps and unauthorized requests.
+- v2 (`PRICING_SAFETY_PROPOSAL_v2.md`, v1 kept unchanged): maps all 9 pricing pathways in `main` (new: P6 eBay active-listing search runs before the identity decision; eBay not configured anywhere); conflict audit before any pricing or catalog request; pricing eligibility E1–E7; HMAC pricing tickets required by `/api/parallel-comps` before any CardSight call; 30-case handler test matrix plus unit, policy and security-checklist tests.
+- Not done: implementation, new secret, any configuration change, paid calls. `PRICING_SAFETY_PROPOSAL*.md` still to be added to `.vercelignore` (needs approval as a repo config change; files only visible on login-protected previews meanwhile).
+- Next: ChatGPT reviews v2 (ticket lifecycle, secret protection, all 30 tests); then Gary decides on implementation on `test/pricing-safety-v1`.
+
+Approval status: Gary approved this documentation-only commit with its automatic preview build at 17:31 ET, following ChatGPT's recommendation. Implementation, new secrets, configuration changes and paid calls not authorized.
