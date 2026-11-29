@@ -3,12 +3,23 @@
 // GET /api/parallel-comps?cardId=<uuid>&options=1  -> the parallels listed for that card (for the picker)
 import { cardsightConfigured, cardsightSoldComps, cardsightCardInfo, parallelOptions, takeCardsightCalls } from "./cardsight.js";
 import { recordScanCorrection, countApiCalls } from "./_lib/scan-log.js";
+import { authenticatedUser, subscriptionsEnabled } from "./_lib/subscriptions.js";
+import { scanDryRunState } from "./_lib/dry-run.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function handler(req, res) {
   try {
     if (req.method !== "GET") return res.status(405).json({ error: "Use GET." });
+    // Sold prices are a paid lookup: never during the TEST dry run (on or misconfigured).
+    const dryRun = scanDryRunState(process.env);
+    if (dryRun.active || dryRun.refused) {
+      return res.status(503).json({ error: "Sold-price lookups are off during the TEST dry run.", dryRun: { reason: dryRun.reason } });
+    }
+    // Same sign-in rule as the scanner: when enforcement is on, signed-out requests stop here.
+    if (subscriptionsEnabled() && !(await authenticatedUser(req))) {
+      return res.status(401).json({ error: "Sign in to load sold prices." });
+    }
     if (!cardsightConfigured()) return res.status(503).json({ error: "Sold-price source is not connected." });
     const cardId = String(req.query.cardId || "");
     const parallelId = String(req.query.parallelId || "null");
