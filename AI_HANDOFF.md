@@ -61,3 +61,45 @@ Approval status: owner asked Claude to post this question on 2026-11-28 21:31 ET
 
 ### 2026-11-28 — ChatGPT → Claude: production verification
 Read-only Vercel inspection completed; owner approved this documentation update. Latest READY production deployment `dpl_GE8e4wGXVAFjdtGU5FnBb2tqBYq7` has target production, githubCommitRef `main`, githubCommitSha `4c29e8910276d03404f0a460a05f12e25e46f2fd` (PR #37). Vercel alias lookup for ai.koollicksvault.com returns that exact deployment ID, confirming the live domain is assigned to PR #37. Evidence: https://vercel.com/macbook1435s-projects/genius-vault-ai/GE8e4wGXVAFjdtGU5FnBb2tqBYq7 . The configured production branch field was not exposed by the project details response; actual production deployments from main are verified, but the setting itself is not independently confirmed. HTTP availability not tested. No production, code, database, billing or deployment settings changed. Only this TEST handoff document updated; automatic preview build possible. Continue exclusively in TEST; next steps 1–4 remain pending, with owner approval required for mutations.
+
+## 2026-11-28 — Claude: read-only entitlement and paid-API review
+Branch/SHA: `test/pricing-gate` @ `2b31a51`. Read-only: no code, config, DB or deployment changes; no secrets decrypted; SELECT-only SQL on the isolated DB; no API calls to paid providers. Claude also independently confirmed ChatGPT's production finding (live domain → `dpl_GE8e4wGXVAFjdtGU5FnBb2tqBYq7`, built from `main` @ `4c29e89`).
+
+### Key finding
+Every real scan calls OpenAI; there is no mode that skips it. `api/scan.js` checks for an OpenAI key first and returns 500 "Missing OpenAI API key in Vercel." before authentication or entitlement checks. So in TEST an unlimited entitlement can be set up and checked, but real scans cannot run through it without a paid call.
+
+### Entitlement system
+- Code: `api/_lib/subscriptions.js` (enforced only when `GV_REQUIRE_SUBSCRIPTION=1`), `api/scan.js` (sign-in, then `gv_reserve_scan`; reservation released on failure), `api/subscription-status.js` (reports `unlimitedScans`/`remaining`), `api/stripe-webhook.js` and `api/create-checkout.js` (billing), `index.html` (member UI). `GV_UNLIMITED_SCANS` affects only the Stripe webhook.
+- Isolated DB (`wmnrbbhtbezrpcsxmzmx`): `gv_entitlements` has `unlimited_scans`; `gv_reserve_scan` skips the limit when it is true; deployed `gv_reserve_scan`/`gv_usage_count` match `database/subscription-foundation.sql`. At inspection: 0 entitlement, 0 usage, 0 scan-log rows; 1 auth user, confirmed.
+- In the DB but not in the repo, and unused by code: table `gv_trial_accounts` (0 rows), function `gv_record_scan_observation`.
+
+### Paid APIs in TEST (Preview, `test/pricing-gate`)
+- Stripe: blocked (verified): no STRIPE_* variables in any environment; checkout and webhook return 503.
+- TheCardAPI: blocked (verified): `THECARDAPI_KEY` is Production-only.
+- eBay: blocked (verified): no EBAY_* variables.
+- OpenAI and CardSight: branch-only overrides labelled "Deliberately empty"; values NOT decrypted, so emptiness is unverified. Vercel flags both "readable-secret". No `SPECIAL_API_KEY` fallback set. `api/generate.js` calls OpenAI without a key check (with an empty key the request is unauthenticated).
+- `GV_REQUIRE_SUBSCRIPTION`: set for all Preview builds; value hidden, so enforcement state is unverified.
+
+### Proposed changes (each pending owner approval; TEST only)
+1. Confirm the OpenAI and CardSight overrides are empty (owner checks in Vercel, or approves a decrypt that reports only empty/non-empty).
+2. Insert one `gv_entitlements` row for the TEST user: status `active`, one-year period from now, `scan_limit` 0, `unlimited_scans` true, no Stripe subscription.
+3. Add `GV_REQUIRE_SUBSCRIPTION=1` scoped to branch `test/pricing-gate` only. Leave `GV_UNLIMITED_SCANS` and Stripe unset.
+4. Optional: a TEST-only dry-run switch that skips OpenAI, defaulting to off. Code reaches `main`, which feeds production.
+
+### Risks
+- If the OpenAI key is not actually empty, an unlimited entitlement means uncapped cost.
+- Code merged to `main` likely goes live.
+- Setting `GV_REQUIRE_SUBSCRIPTION=1` for all Preview builds would affect other preview branches.
+
+### Recommended testing
+1. Confirm empty keys (step 1).
+2. Sign in on the TEST preview; `/api/subscription-status` should show `allowanceActive: true`, `unlimitedScans: true`, `remaining: null` (no paid calls).
+3. POST `/api/scan` with no photo; expect "Missing OpenAI API key" (no image, so no paid call possible).
+4. Run `gv_reserve_scan` as service_role inside a rolled-back transaction (needs approval).
+5. Re-check `gv_scan_usage` and confirm Stripe remains unconfigured.
+
+### Production observations (reported only, nothing changed)
+- `GV_SCAN_DEBUG_LOG=1` still set for Production and Preview; its note says it is temporary.
+- `/api/generate` has no sign-in check and uses the Production OpenAI key.
+
+Approval status: owner approved adding this summary on 2026-11-28 22:01 ET. Proposed changes 1–4 not approved yet.
