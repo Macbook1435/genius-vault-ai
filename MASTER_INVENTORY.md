@@ -25,8 +25,9 @@ Stages: **PROPOSED** (written down, not built) → **IMPLEMENTED** (code committ
 | Paid keys Production-only; general previews on isolated DB with no admin key | TESTED | Settings read-back 02:54 and 03:00 ET; new-branch preview signed-out checks; Supabase auth logs show requests reached `wmnrbbht…` | Signed-in checks on a new preview not finished (TEST password); old previews keep old keys | Gary changes TEST password in Supabase; finish signed-in checks |
 | OpenAI / CardSight usage audit | INDEPENDENTLY VERIFIED | Gary's dashboard screenshots and account check (02:35–02:49 ET) | Which OpenAI key made the Nov 23–24 spike not checked | Optional |
 | Master inventory + security checklist | TESTED (documented, CI green on `ca09548`) | `MASTER_INVENTORY.md` | Checklist mostly manual; tests pending | Pricing proposal item 9 |
-| Pricing safety (only eligible identities priced; selections never verify) | PROPOSED (v2) | v1 `PRICING_SAFETY_PROPOSAL.md` (design-reviewed by ChatGPT 17:25 ET: 4 issues); v2 `PRICING_SAFETY_PROPOSAL_v2.md` addresses them | v2 not yet reviewed; needs a new server secret if implemented | ChatGPT reviews v2 (ticket issue/validate/expiry, secret protection, 30 tests); then Gary decides on implementation |
+| Pricing safety (only the exact verified parallel priced; picker never prices; no new secret) | PROPOSED (v3) | v1 `PRICING_SAFETY_PROPOSAL.md`; v2 `_v2.md` (reviewed 17:35 ET: 4 issues); v3 `_v3.md` addresses them | v3 not yet reviewed; daily ceiling may need a small DB counter (separate approval) | ChatGPT reviews v3; then Gary decides on implementation |
 | Chrome "Dangerous" flag on temporary preview | PROPOSED (investigation) | Gary's screenshot; live site not flagged | Cause unconfirmed | Do not use that preview; decide later whether to delete it |
+| Proposal files excluded from deploys (`PRICING_SAFETY_PROPOSAL*.md` in `.vercelignore`) + test | TESTED (locally; CI pending) | `tests/endpoint-safety.test.mjs` test 9 passes; negative check fails when the entry is removed | Not yet checked in a preview build log / browser | CI on this commit; optional browser 404 check |
 | Key rotation for old previews | PROPOSED | Section 7 | Needs a careful plan | Plan after pricing work |
 | Forgot-password link | PROPOSED | — | — | After pricing work |
 | Scanner speed, then design | PROPOSED | — | Not measured yet | Measure each stage first |
@@ -242,7 +243,7 @@ Every item must pass and be recorded (VERIFIED, with evidence) in `AI_HANDOFF.md
 - [ ] `tests/endpoint-safety.test.mjs` and the dry-run tests are present and in CI.
 
 **Deploy contents**
-- [ ] `.vercelignore` still excludes `tests/`, `test/`, `tools/`, `database/`, `.github/`, `AI_HANDOFF.md`, `SUBSCRIPTIONS.md`, `MASTER_INVENTORY.md`, `server.js`; the build log's "Removed … ignored files" list confirms it.
+- [ ] `.vercelignore` still excludes `tests/`, `test/`, `tools/`, `database/`, `.github/`, `AI_HANDOFF.md`, `SUBSCRIPTIONS.md`, `MASTER_INVENTORY.md`, `PRICING_SAFETY_PROPOSAL*.md`, `server.js` (and any new root planning `.md`, enforced by `tests/endpoint-safety.test.mjs`); the build log's "Removed … ignored files" list confirms it.
 
 **Configuration**
 - [ ] Paid keys (`OPENAI_API_KEY`, `CARDSIGHT_API_KEY`, `THECARDAPI_KEY`, any eBay/Stripe) target Production only; no general Preview copy.

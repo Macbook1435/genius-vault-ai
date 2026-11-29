@@ -115,3 +115,17 @@ test('deploy excludes internal files and the old Express server', () => {
     assert.ok(ignore.includes(entry), `.vercelignore must list ${entry}`);
   }
 });
+
+test('every internal planning document in the repo root is excluded from deploys', async () => {
+  const { readdirSync } = await import('node:fs');
+  const ignore = readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+  // .vercelignore uses gitignore-style patterns; only exact names and a trailing "*" + suffix are used here.
+  const excluded = (name) => ignore.some((p) => p === name
+    || (p.includes('*') && name.startsWith(p.slice(0, p.indexOf('*'))) && name.endsWith(p.slice(p.indexOf('*') + 1))));
+  const internal = readdirSync(new URL('..', import.meta.url)).filter((f) => /\.md$/i.test(f) && f !== 'README.md');
+  assert.ok(internal.includes('MASTER_INVENTORY.md'), 'sanity: planning docs found');
+  for (const f of internal) assert.ok(excluded(f), `${f} must be listed in .vercelignore so it is never served`);
+  for (const f of ['PRICING_SAFETY_PROPOSAL.md', 'PRICING_SAFETY_PROPOSAL_v2.md', 'PRICING_SAFETY_PROPOSAL_v3.md']) {
+    assert.ok(excluded(f), `${f} must be excluded`);
+  }
+});
