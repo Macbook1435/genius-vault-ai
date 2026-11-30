@@ -40,6 +40,11 @@ Notes:
 3. Keep every pass/fail rule from `MASTER_INVENTORY.md` section 11. Add one measure: **how often the two readers are wrong together** (shared mistakes). That's the real test of independence.
 4. Rough benchmark cost (upper bounds, assumptions not checked): each new option is about $0.01–0.05 per scan at the listed prices, so 90 scans per option is a few dollars. That fits the proposed $15 cap if no more than three options are tested; otherwise the cap needs raising, which is Gary's call.
 
+## 4a. ChatGPT's direction (2026-11-30 18:28 ET, recorded; no model approved)
+- **Accuracy over cost.** An inexpensive model may do the initial scan; a **stronger, genuinely different** model does the verification, and **both must pass the benchmark**.
+- If either model cannot confirm the exact card, parallel, or serial number where applicable, **withhold pricing. No guessing.**
+- So the M2-b / M2-c (different company) verifier is the preferred target. M2-a (gpt-6.1-terra) stays as the deadline fallback if a different-company verifier isn't approved and proven before Jan 14, 2027. No replacement model is approved yet.
+
 ## 5. Still to check before choosing (read-only unless stated)
 - Google's and Anthropic's retirement schedules for the chosen models, and their image sizing and token rules.
 - `gpt-6-luna` and `gpt-6.1-terra`: the token-limit parameter and reasoning-effort behaviour on short answers.
