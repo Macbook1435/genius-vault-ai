@@ -28,6 +28,8 @@ jobs:
         run: node --test tests/scan-pricing-pathways.test.mjs
       - name: Replay saved live readings and model-safety tests (offline)
         run: node --test tests/replay-fixtures.test.mjs tests/ai-model-safety.test.mjs
+      - name: Benchmark spend meter (simulated providers only)
+        run: node --test tests/bench-spend-meter.test.mjs
       - name: Install browser test runner and Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1

@@ -1,0 +1,196 @@
+// The 9 offline spending-control tests required before any paid benchmark key is created
+// (benchmark plan section 6a; approved by Gary 2026-11-30 18:42 ET). Simulated providers only:
+// no network, no keys, no real AI. Tests 3 and 7 are ALSO run against real PostgreSQL locking and
+// persistence in tests/db/run-bench-spend-sql-tests.sh (throwaway local database).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { memoryStore, createSpendMeter } from "../tools/benchmark/spend-meter.mjs";
+import { worstCaseMicroUsd, reservationPrice, actualMicroUsd, MODELS } from "../tools/benchmark/prices.mjs";
+import { runBenchmark } from "../tools/benchmark/run.mjs";
+
+const USD = 1_000_000; // micro-USD per dollar
+const ALL_ON = { openai: true, google: true, anthropic: true, total: true };
+const ROUND1_CAPS = { openai: 5 * USD, google: 3 * USD, anthropic: 6 * USD, total: 15 * USD };
+const meterWith = (caps, enabled = ALL_ON) => { const store = memoryStore({ caps, enabled }); return { store, meter: createSpendMeter(store) }; };
+
+// Simulated providers: count every request that would have been sent, return the usage we choose.
+const realistic = (p, req) => ({ inputTokens: Math.ceil(req.photos.length * MODELS[req.model].imageMax * 0.5 + req.task.length / 4), outputTokens: Math.ceil(req.maxOutputTokens * 0.7) });
+function fakeProviders(usageFor = realistic, behave = {}) {
+  const sent = { openai: 0, google: 0, anthropic: 0 };
+  const make = (p) => async (req) => {
+    sent[p]++;
+    if (behave[p] === "throw") throw new Error("provider error after send");
+    if (behave[p] === "timeout") throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+    return { answer: { ok: true, card: req.card }, usage: usageFor(p, req) };
+  };
+  return { sent, providers: { openai: make("openai"), google: make("google"), anthropic: make("anthropic") } };
+}
+const call = (model, over = {}) => ({ name: "identification", model, images: 2, prompt: "x".repeat(2000), maxOutputTokens: 1200, reasoningAllowance: 1000, ...over });
+const cards = (n) => Array.from({ length: n }, (_, i) => ({ id: `card-${i + 1}`, photos: ["front", "back"] }));
+
+// ---------- 1. Cap reached → refused, zero further requests ----------
+test("1. provider cap reached: the next request is refused and never sent (and the $15 total cap blocks too)", async () => {
+  const worst = worstCaseMicroUsd({ model: "gemini-3.8-flash", images: 2, promptChars: 2000, maxOutputTokens: 1200, reasoningAllowance: 1000, when: "2026-12-05" });
+  const { meter, store } = meterWith({ ...ROUND1_CAPS, google: worst * 3 }); // room for exactly 3 worst-case charges
+  const fake = fakeProviders(() => undefined); // no usage reported → each request charged its full worst case
+  const out = await runBenchmark({ cards: cards(10), arms: [{ id: "A3", calls: [call("gemini-3.8-flash")] }], providers: fake.providers, meter, when: "2026-12-05" });
+  assert.equal(fake.sent.google, 3, "exactly 3 sent, the 4th refused before sending");
+  assert.equal(out.incomplete.A3, "cap");
+  assert.equal(store.rows.google.spent, store.rows.google.cap);
+  assert.equal(out.log.filter((l) => !l.sent).length, 1);
+
+  // total cap: each provider under its own cap, but the shared total blocks the request that would cross it
+  const w = worstCaseMicroUsd({ model: "claude-sonnet-5-5", images: 2, promptChars: 2000, maxOutputTokens: 1200, reasoningAllowance: 1000 });
+  const t = meterWith({ openai: 100 * USD, google: 100 * USD, anthropic: 100 * USD, total: w * 2 });
+  const f2 = fakeProviders(() => undefined);
+  const out2 = await runBenchmark({ cards: cards(5), arms: [{ id: "A4", calls: [call("claude-sonnet-5-5")] }], providers: f2.providers, meter: t.meter });
+  assert.equal(f2.sent.anthropic, 2);
+  assert.equal(out2.incomplete.A4, "cap");
+  assert.ok(t.store.rows.total.spent + t.store.rows.total.reserved <= t.store.rows.total.cap);
+});
+
+test("1b. an actual cost ABOVE its worst case (bad estimate) is charged only up to the reservation, recorded as overage, and switches that provider OFF", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  const fake = fakeProviders(() => ({ inputTokens: 100_000_000, outputTokens: 0 }));
+  const out = await runBenchmark({ cards: cards(10), arms: [{ id: "A3", calls: [call("gemini-3.8-flash")] }, { id: "A1", calls: [call("gpt-6-luna")] }], providers: fake.providers, meter, when: "2026-12-05" });
+  assert.equal(fake.sent.google, 1, "nothing more is sent after the overage");
+  assert.equal(out.incomplete.A3, "disabled");
+  assert.ok(store.rows.google.overage > 0);
+  assert.equal(store.rows.google.enabled, false);
+  assert.ok(store.rows.google.spent <= store.rows.google.cap);
+  assert.ok(store.rows.total.spent + store.rows.total.reserved <= store.rows.total.cap);
+});
+
+// ---------- 2. Reservation prevents overshoot ----------
+test("2. a request whose WORST case would cross the cap is refused even though spent is still under the cap", async () => {
+  const worst = worstCaseMicroUsd({ model: "claude-sonnet-5-5", images: 2, promptChars: 2000, maxOutputTokens: 1200, reasoningAllowance: 1000 });
+  const { meter, store } = meterWith({ ...ROUND1_CAPS, anthropic: worst * 2 });
+  const first = await meter.reserve("anthropic", worst + worst / 2); await meter.settle(first, worst + worst / 2); // spent = 1.5 × worst
+  assert.ok(store.rows.anthropic.spent < store.rows.anthropic.cap, "still under the cap");
+  const fake = fakeProviders();
+  const out = await runBenchmark({ cards: cards(1), arms: [{ id: "A4", calls: [call("claude-sonnet-5-5")] }], providers: fake.providers, meter });
+  assert.equal(fake.sent.anthropic, 0, "refused before sending: its worst case would pass the cap");
+  assert.equal(out.incomplete.A4, "cap");
+  assert.equal(store.rows.anthropic.reserved, 0);
+});
+
+// ---------- 3. Simultaneous requests near the cap ----------
+test("3. 50 simultaneous reservations near the cap never exceed it (memory store; PostgreSQL version in tests/db)", async () => {
+  const { meter, store } = meterWith({ ...ROUND1_CAPS, openai: 20 * 1000 });
+  const results = await Promise.all(Array.from({ length: 50 }, () => meter.reserve("openai", 1000)));
+  assert.equal(results.filter((r) => r.ok).length, 20);
+  assert.ok(store.rows.openai.spent + store.rows.openai.reserved <= store.rows.openai.cap);
+  assert.ok(results.filter((r) => !r.ok).every((r) => r.reason === "cap"));
+});
+
+// ---------- 4. Unknown cost = full reservation ----------
+test("4. missing usage, malformed usage, error after sending, or timeout → charged the full reservation", async () => {
+  for (const [label, usageFor, behave] of [
+    ["missing usage", () => undefined, {}],
+    ["malformed usage", () => ({ inputTokens: "lots", outputTokens: -5 }), {}],
+    ["error after send", undefined, { openai: "throw" }],
+    ["timeout", undefined, { openai: "timeout" }],
+  ]) {
+    const { meter, store } = meterWith(ROUND1_CAPS);
+    const fake = fakeProviders(usageFor, behave);
+    const out = await runBenchmark({ cards: cards(1), arms: [{ id: "A1", calls: [call("gpt-6-luna")] }], providers: fake.providers, meter });
+    const sentLogs = out.log.filter((l) => l.sent);
+    assert.ok(sentLogs.length >= 1, label);
+    for (const l of sentLogs) { assert.equal(l.actual, null, label); assert.equal(l.charged, l.worst, label); }
+    assert.equal(store.rows.openai.spent, sentLogs.reduce((s, l) => s + l.worst, 0), label);
+    assert.equal(store.rows.openai.reserved, 0, label);
+  }
+});
+
+// ---------- 5. Meter unavailable → nothing sent ----------
+test("5. meter unavailable (store throws) → zero requests sent, arm stopped with meter_unavailable", async () => {
+  const broken = { reserve: async () => { throw new Error("database down"); }, settle: async () => { throw new Error("database down"); } };
+  const meter = createSpendMeter(broken);
+  const fake = fakeProviders();
+  const out = await runBenchmark({ cards: cards(5), arms: [{ id: "A0", calls: [call("gpt-4o-mini")] }, { id: "A3", calls: [call("gemini-3.8-flash")] }], providers: fake.providers, meter });
+  assert.deepEqual(fake.sent, { openai: 0, google: 0, anthropic: 0 });
+  assert.deepEqual(out.incomplete, { A0: "meter_unavailable", A3: "meter_unavailable" });
+});
+
+// ---------- 6. Kill switches ----------
+test("6. kill switch: one provider off → zero requests to it, others unaffected; all off → zero requests", async () => {
+  const arms = [{ id: "A1", calls: [call("gpt-6-luna")] }, { id: "A3", calls: [call("gemini-3.8-flash")] }, { id: "A4", calls: [call("claude-sonnet-5-5")] }];
+  const one = meterWith(ROUND1_CAPS, { ...ALL_ON, google: false });
+  const f1 = fakeProviders();
+  const o1 = await runBenchmark({ cards: cards(2), arms, providers: f1.providers, meter: one.meter });
+  assert.equal(f1.sent.google, 0);
+  assert.ok(f1.sent.openai > 0 && f1.sent.anthropic > 0);
+  assert.equal(o1.incomplete.A3, "disabled");
+
+  const all = meterWith(ROUND1_CAPS, { openai: true, google: true, anthropic: true, total: false });
+  const f2 = fakeProviders();
+  await runBenchmark({ cards: cards(2), arms, providers: f2.providers, meter: all.meter });
+  assert.deepEqual(f2.sent, { openai: 0, google: 0, anthropic: 0 });
+
+  const def = meterWith(ROUND1_CAPS, {}); // defaults: everything OFF
+  const f3 = fakeProviders();
+  await runBenchmark({ cards: cards(2), arms, providers: f3.providers, meter: def.meter });
+  assert.deepEqual(f3.sent, { openai: 0, google: 0, anthropic: 0 }, "switches start OFF");
+
+  // switching off mid-run stops further requests at once
+  const mid = meterWith(ROUND1_CAPS);
+  let n = 0;
+  const f4 = fakeProviders(() => { if (++n === 3) mid.store.setEnabled("openai", false); return { inputTokens: 10, outputTokens: 10 }; });
+  await runBenchmark({ cards: cards(10), arms: [{ id: "A1", calls: [call("gpt-6-luna")] }], providers: f4.providers, meter: mid.meter });
+  assert.equal(f4.sent.openai, 3);
+});
+
+// ---------- 7. Persistence across a restart ----------
+test("7. a new meter over the same store keeps the spent amount (real restart persistence is tested in PostgreSQL)", async () => {
+  const store = memoryStore({ caps: ROUND1_CAPS, enabled: ALL_ON });
+  const m1 = createSpendMeter(store);
+  const r = await m1.reserve("anthropic", 4 * USD); await m1.settle(r, 4 * USD);
+  const m2 = createSpendMeter(store); // "restart"
+  assert.deepEqual(await m2.reserve("anthropic", 3 * USD), { ok: false, reason: "cap" });
+  assert.equal(store.rows.anthropic.spent, 4 * USD);
+});
+
+// ---------- 8. Gemini's Jan 1, 2027 price rise ----------
+test("8. reservations use the higher scheduled price: Gemini 3.8 Flash at $1.50/$7.50 even in December", () => {
+  assert.deepEqual(reservationPrice("gemini-3.8-flash", "2026-12-15"), { in: 1.5, out: 7.5 });
+  assert.deepEqual(reservationPrice("gemini-3.8-flash", "2027-02-01"), { in: 1.5, out: 7.5 });
+  const dec = worstCaseMicroUsd({ model: "gemini-3.8-flash", images: 2, promptChars: 2000, maxOutputTokens: 1200, when: "2026-12-15" });
+  const jan = worstCaseMicroUsd({ model: "gemini-3.8-flash", images: 2, promptChars: 2000, maxOutputTokens: 1200, when: "2027-01-02" });
+  assert.equal(dec, jan);
+  assert.equal(actualMicroUsd("gemini-3.8-flash", { inputTokens: 1_000_000, outputTokens: 0 }, "2026-12-15"), 1_500_000);
+  assert.throws(() => worstCaseMicroUsd({ model: "gpt-9-unknown", maxOutputTokens: 10 }), /unknown benchmark model/);
+  assert.throws(() => worstCaseMicroUsd({ model: "gpt-6-luna", maxOutputTokens: 0 }), /maxOutputTokens/);
+});
+
+// ---------- 9. Full offline dry run of phase 1 ----------
+test("9. full offline dry run: 10 cards × 5 arms, blind and interleaved, within the round-1 caps; every request logged", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  const seen = [];
+  const fake = fakeProviders((p, req) => { seen.push(req); return realistic(p, req); });
+  const profile = (fast, strong) => [
+    call(fast, { name: "identification" }), call(fast, { name: "combined_check", maxOutputTokens: 800 }),
+    call(strong, { name: "strong_check", maxOutputTokens: 500 }),
+    call(strong, { name: "tiebreak_1", images: 1, maxOutputTokens: 150 }), call(strong, { name: "tiebreak_2", images: 1, maxOutputTokens: 150 }), call(strong, { name: "tiebreak_3", images: 1, maxOutputTokens: 150 }),
+  ];
+  const arms = [
+    { id: "A0", calls: profile("gpt-4o-mini", "gpt-4o") },
+    { id: "A1", calls: profile("gpt-6-luna", "gpt-6-luna") },
+    { id: "A2", calls: profile("gpt-6.1-terra", "gpt-6.1-terra") },
+    { id: "A3", calls: profile("gemini-3.8-flash", "gemini-3.8-flash") },
+    { id: "A4", calls: profile("claude-sonnet-5-5", "claude-sonnet-5-5") },
+  ];
+  const out = await runBenchmark({ cards: cards(10), arms, providers: fake.providers, meter, when: "2026-12-10" });
+  assert.deepEqual(out.incomplete, {}, JSON.stringify(out.incomplete));
+  assert.equal(out.log.length, 10 * 5 * 6, "every request logged");
+  assert.equal(out.results.length, 10 * 5 * 6);
+  // interleaved card by card: card-1 for all arms before card-2
+  assert.deepEqual([...new Set(out.log.slice(0, 30).map((l) => l.arm))], ["A0", "A1", "A2", "A3", "A4"]);
+  // blind: each request carries only its own card, photos and fixed task
+  assert.ok(seen.every((r) => Object.keys(r).sort().join() === "card,maxOutputTokens,model,photos,task"));
+  for (const k of ["openai", "google", "anthropic", "total"]) {
+    assert.ok(store.rows[k].spent <= store.rows[k].cap, k);
+    assert.equal(store.rows[k].reserved, 0, k);
+  }
+  const spent = Object.fromEntries(["openai", "google", "anthropic", "total"].map((k) => [k, store.rows[k].spent / USD]));
+  console.log("DRY-RUN SPEND (simulated usage: half the image maximum, 70% of the answer limit; USD):", JSON.stringify(spent));
+});
