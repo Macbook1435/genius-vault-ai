@@ -9,6 +9,7 @@ import { cardsightConfigured, cardsightIdentify, resolveParallel, cardsightSoldC
 import { buildFieldVerification, buildMarket, integrationStatus } from "./_lib/verification.js";
 import { promptExamples } from "./_lib/prompt-examples.js";
 import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
+import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS } from "./_lib/ai-models.js";
 import { writeScanLog, countApiCalls } from "./_lib/scan-log.js";
 import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
 import { readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
@@ -871,6 +872,9 @@ function resolveCardNumber(earlier, strongText) {
 
 // ---- Shared OpenAI vision call with one retry on rate limits ----
 async function askVision({ model, prompt, name, schema, frontImage, backImage, maxTokens, extraImages }) {
+  // Refused before sending (api/_lib/ai-models.js). If either reader's setting is not allowlisted, no request is sent at all.
+  if (!visionModels().allowed) assertAllowedModel([visionModels().fast, visionModels().strong].find((m) => !ALLOWED_VISION_MODELS.includes(m)));
+  assertAllowedModel(model);
   const content = [
     { type: "text", text: prompt },
     { type: "image_url", image_url: { url: frontImage, detail: "high" } },
@@ -953,7 +957,7 @@ const COMBINED_SCHEMA = {
 
 function runCombinedCheck(frontImage, backImage, ex = promptExamples(false), v2 = false) {
   return askVision({
-    model: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
+    model: visionModels().fast,
     name: "combined_check",
     schema: v2 ? {
       ...COMBINED_SCHEMA,
@@ -1012,7 +1016,7 @@ const STRONG_SCHEMA = {
 
 function runStrongCheck(frontImage, backImage, ex = promptExamples(false), v2 = false) {
   return askVision({
-    model: process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o",
+    model: visionModels().strong,
     name: "strong_check",
     schema: v2 ? {
       ...STRONG_SCHEMA,
@@ -1409,7 +1413,7 @@ function resolvePlayerName(card, combined, strong, warnings) {
 }
 
 // When the checklist leaves 2+ candidates, ask the stronger model to pick one, from the list only.
-async function parallelTiebreak(frontImage, candidates, model = process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o") {
+async function parallelTiebreak(frontImage, candidates, model = visionModels().strong) {
   const options = candidates.map((c) => c.name);
   const r = await askVision({
     model,
@@ -1639,7 +1643,7 @@ Strict rules:
       });
 
     const mainScan = askVision({
-      model: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
+      model: visionModels().fast,
       name: "sports_card_identification",
       schema: v2Mode !== "off" ? {
         ...CARD_SCHEMA,
@@ -1765,10 +1769,14 @@ Strict rules:
       || cleanPart(combinedCheck?.stampedSerial) || cleanPart(strongCheck?.stampedSerial));
     if (!serialImage && serialHint && (!mainSerial || !sameSerial(mainSerial, checkA) || !sameSerial(mainSerial, checkB))) {
       serialPhotoRetry = await readSerialFromPhotos(frontImage, backImage, askVision, {
-        fast: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
-        strong: process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o",
+        fast: visionModels().fast,
+        strong: visionModels().strong,
       });
       mark("serialRetry");
+      if (serialPhotoRetry.serial && !visionModels().independent) {
+        detailWarnings.push("Serial read from enlarged photos was not used: both AI readers are the same model, so the two reads are not independent.");
+        serialPhotoRetry = { ...serialPhotoRetry, serial: null, status: "not_independent" };
+      }
       if (serialPhotoRetry.serial) {
         const stamp = serialPhotoRetry.serial;
         scanResult.serialNumber = stamp.text;
@@ -1785,8 +1793,8 @@ Strict rules:
     let verification_closeup = null;
     if (serialImage) {
       const [c1, c2] = await Promise.all([
-        safe("serial close-up read 1", readSerialCloseup(serialImage, process.env.OPENAI_VISION_MODEL || "gpt-4o-mini", ex)),
-        safe("serial close-up read 2", readSerialCloseup(serialImage, process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o", ex)),
+        safe("serial close-up read 1", readSerialCloseup(serialImage, visionModels().fast, ex)),
+        safe("serial close-up read 2", readSerialCloseup(serialImage, visionModels().strong, ex)),
       ]);
       let p1 = c1 && !c1.isDate ? parseSerial(c1.stampedSerial) : null;
       const p2 = c2 && !c2.isDate ? parseSerial(c2.stampedSerial) : null;
@@ -1794,12 +1802,14 @@ Strict rules:
       // The smaller model missed the serial (no conflicting value): take one more independent
       // read with the stronger model; the two stronger reads must still agree exactly.
       if (!p1 && p2 && !cleanPart(c1?.stampedSerial)) {
-        const c3 = await safe("serial close-up read 3", readSerialCloseup(serialImage, process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o", ex));
+        const c3 = await safe("serial close-up read 3", readSerialCloseup(serialImage, visionModels().strong, ex));
         const p3 = c3 && !c3.isDate ? parseSerial(c3.stampedSerial) : null;
         shown += ` / "${c3?.stampedSerial ?? "none"}"`;
         if (p3) p1 = p3;
       }
-      if (p1 && p2 && p1.num === p2.num && p1.den === p2.den) {
+      if (p1 && p2 && p1.num === p2.num && p1.den === p2.den && !visionModels().independent) {
+        detailWarnings.push("Close-up serial reads agree, but both AI readers are the same model, so the serial is not confirmed.");
+      } else if (p1 && p2 && p1.num === p2.num && p1.den === p2.den) {
         closeupSerial = { text: cleanPart(c2.stampedSerial), ...p1 };
         detailWarnings.push(`Serial ${closeupSerial.text} confirmed from the close-up photo by two separate reads.`);
       } else {
@@ -1903,18 +1913,21 @@ Strict rules:
           serialImage: Boolean(serialImage),
           // v2 only, and only when the full-photo reads do not settle the copyright year:
           // a zoomed-in copyright crop read twice.
-          copyrightCloseup: () => readCopyrightCloseup(backImage, askVision, {
-            fast: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
-            strong: process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o",
+          copyrightCloseup: () => !visionModels().independent
+            ? Promise.resolve({ reads: [], status: "not_independent" })
+            : readCopyrightCloseup(backImage, askVision, {
+            fast: visionModels().fast,
+            strong: visionModels().strong,
           }).catch((e) => ({ reads: [], status: "error", error: e.message })),
           // v2: two independent closer looks (strong + fast model); both must agree to confirm.
           tiebreak: async (candidates) => {
             const [a, b] = await Promise.all([
               parallelTiebreak(frontImage, candidates).catch(() => null),
-              parallelTiebreak(frontImage, candidates, process.env.OPENAI_VISION_MODEL || "gpt-4o-mini").catch(() => null),
+              parallelTiebreak(frontImage, candidates, visionModels().fast).catch(() => null),
             ]);
             if (!a) return null;
-            return { ...a, agreed: Boolean(b && b.answer === a.answer), second: b?.answer || null };
+            // Same model for both looks = not independent: never counts as agreement.
+            return { ...a, agreed: visionModels().independent && Boolean(b && b.answer === a.answer), second: b?.answer || null };
           },
         });
         mark("v2");
@@ -2254,7 +2267,9 @@ Strict rules:
         result.allConfirmed = result.unconfirmed.length === 0;
       }
       // ---- Pricing decision (pricing safety v3): eligibility E1–E7, one gate, capped requests, exact records ----
-      if (pricingLocal.pass && pricingCtx && pricingCtx.mode !== "blocked") {
+      // Backstop: without the detail check (empty, cut-off or failed answer) the parallel and print run are unknown,
+      // so no sold-price lookup may run at all.
+      if (pricingLocal.pass && pricingCtx && pricingCtx.mode !== "blocked" && combinedCheck) {
         const effective = v2Mode === "primary" && v2?.pipeline ? v2.pipeline : pipeline;
         const serialField = effective?.fields?.serial;
         pricingEligible = pricingEligibility({
@@ -2305,7 +2320,7 @@ Strict rules:
       }
       // Always state why pricing did not run (a decision left "not_evaluated" means the catalog step stopped it).
       if (pricingLocal.pass && pricingDecision.reason === "not_evaluated") {
-        const why = !pricingCtx ? "catalog_card_not_unique" : pricingCtx.mode === "blocked" ? "parallel_not_confirmed" : "not_evaluated";
+        const why = !pricingCtx ? "catalog_card_not_unique" : pricingCtx.mode === "blocked" ? "parallel_not_confirmed" : !combinedCheck ? "detail_check_unavailable" : "not_evaluated";
         pricingDecision = { allowed: false, reason: why };
         if (!pricingEligible.reasons.length) pricingEligible = { eligible: false, reasons: [why] };
       }

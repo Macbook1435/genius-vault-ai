@@ -23,7 +23,9 @@ export default class OpenAI {
       attempts.delete(key);
       if (!fakes.vision) throw new Error("fake vision not configured");
       const out = await fakes.vision(name, params);
-      return { choices: [{ message: { content: out == null ? null : JSON.stringify(out) } }] };
+      // { __raw: "..." } sends that exact text back (e.g. a cut-off JSON answer); null sends an empty answer.
+      const content = out == null ? null : (typeof out === "object" && "__raw" in out ? out.__raw : JSON.stringify(out));
+      return { choices: [{ message: { content } }] };
     } } };
   }
 }

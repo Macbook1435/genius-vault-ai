@@ -134,13 +134,21 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
   notes.push(...number.notes.map((n) => `Card number: ${n}`));
 
   // 4. Subset (base / rookies / rookie autographs / ...).
-  const sub = product ? findSubset(product, card) : null;
+  // findSubset answers { subset: null, status: "attribute_unknown" | "evidence_conflict" } when the checklist cannot
+  // settle the subset. That is a cautious "not established", never a match: keep it out of the subset-based steps
+  // (previously this crashed v2, and the scanner silently fell back to v1 for exactly these cards).
+  const subLookup = product ? findSubset(product, card) : null;
+  const sub = subLookup?.subset ? subLookup : null;
+  const subUnresolved = subLookup && !subLookup.subset ? subLookup : null;
+  if (subUnresolved) notes.push(`Subset not established (${subUnresolved.status}): ${subUnresolved.reason || "checklist could not decide"}.`);
 
   // 5. Parallel.
   let par = { status: "no_checklist", parallel: null, candidates: [], steps: [] };
   if (present(card.parallel) && isCardTypeNotParallel(card.parallel)) card.parallel = null;
   if (catalogOk && verification?.parallelId?.source === "catalog") {
     par = { status: "confirmed", source: "catalog", parallel: { name: card.parallel, verified: true }, candidates: [] };
+  } else if (subUnresolved) {
+    par = { status: "subset_unresolved", parallel: null, candidates: [], steps: subUnresolved.steps || [], reason: subUnresolved.reason || subUnresolved.status };
   } else if (sub && !sub.subset.parallels.length) {
     par = { status: "none_listed", parallel: null, candidates: [], steps: [] };
     card.parallel = null;
@@ -158,6 +166,9 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
       finish: A.parallelFinish,
       baseFinish: product.baseFinish,
     });
+    // "Base" means the card showed no serial, colour or special finish. If the detail check never ran (empty,
+    // cut-off or failed answer), those things are UNKNOWN, not absent: never confirm base from missing evidence.
+    if (par.status === "base" && !raw?.combined) par = { status: "no_evidence", parallel: null, candidates: [], steps: ["detail check did not run"] };
     if ((printRunFromChecks || !productYearConfirmed) && par.status === "confirmed") par.status = "probable";
     if (par.status === "ambiguous" && par.candidates.length >= 2 && par.candidates.length <= 4 && tiebreak) {
       const tb = await tiebreak(par.candidates).catch(() => null);
@@ -180,7 +191,8 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
     scan: card,
     year: { reads: years.reads, ignored: years.ignored, superseded: years.superseded, closeup: years.closeup, closeupStatus: years.closeupStatus, closeupFallback: years.closeupFallback, latestEvent: years.latestEvent, productYearConfirmed },
     product: product ? { id: product.id, label: product.label, status: prod.status, route, yearConfirmed: productYearConfirmed, sources: product.sources.length } : { status: prod.status, candidates: prod.candidates || [] },
-    subset: sub ? { id: sub.subset.id, label: sub.subset.label, status: sub.status, steps: sub.steps, numberFits: sub.numberFits } : null,
+    subset: sub ? { id: sub.subset.id, label: sub.subset.label, status: sub.status, steps: sub.steps, numberFits: sub.numberFits }
+      : subUnresolved ? { id: null, label: null, status: subUnresolved.status, steps: subUnresolved.steps, numberFits: subUnresolved.numberFits, reason: subUnresolved.reason || null } : null,
     cardNumber: number,
     player,
     parallel: { status: par.status, name: par.parallel?.name || null, verified: par.parallel?.verified ?? null, candidates: par.candidates.map((c) => `${c.name}${c.numberedTo ? ` /${c.numberedTo}` : ""}${c.verified ? "" : " (1 source)"}`), steps: par.steps, tiebreak: par.tiebreak || null, tiebreakAgreed: par.tiebreakAgreed ?? null, tiebreakSecond: par.tiebreakSecond ?? null },
@@ -240,6 +252,8 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
     no_match: () => U(null, `Nothing in the ${sub?.subset.label || ""} checklist matches what the card shows.`),
     no_checklist: () => U(card.parallel, "No checklist for this product yet."),
     none_listed: () => U(null, `The sources list no parallels for ${sub?.subset.label}; check the card for a serial or color.`),
+    no_evidence: () => U(null, "The detail check did not run, so missing serial, colour or finish is not evidence of a base card; parallel not confirmed."),
+    subset_unresolved: () => U(card.parallel, `Checklist subset not established (${par.reason}); parallel not confirmed.`),
   };
   f.parallel = (parBasis[par.status] || parBasis.no_checklist)();
 

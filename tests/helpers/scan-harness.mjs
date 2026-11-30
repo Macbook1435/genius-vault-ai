@@ -55,7 +55,7 @@ export function schemaFill(schema) {
 
 // Fake isolated-TEST database host name only; answered by a per-test route, never contacted.
 export const FAKE_DB_HOST = "wmnrbbhtbezrpcsxmzmx.supabase.co";
-const MANAGED = ["OPENAI_API_KEY", "SPECIAL_API_KEY", "CARDSIGHT_API_KEY", "THECARDAPI_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET",
+const MANAGED = ["OPENAI_VISION_MODEL", "OPENAI_TIEBREAK_MODEL", "OPENAI_API_KEY", "SPECIAL_API_KEY", "CARDSIGHT_API_KEY", "THECARDAPI_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET",
   "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GV_REQUIRE_SUBSCRIPTION", "GV_PIPELINE", "GV_SCAN_DEBUG_LOG",
   "VERCEL_ENV", "GV_SCAN_LOG"];
 // Reset everything between scenarios. `answers[name]` is merged over the schema fill for that vision call

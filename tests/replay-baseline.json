@@ -1,0 +1,488 @@
+{
+ "dart2_shadow.json": {
+  "cardNumber": "FC-2",
+  "parallel": null,
+  "subset": {
+   "id": null,
+   "status": "evidence_conflict"
+  },
+  "fields": {
+   "player": {
+    "value": "JAXSON DART",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Signature Class Football",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "FC-2",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "confirmed"
+   }
+  }
+ },
+ "dart3_shadow.json": {
+  "cardNumber": "FC-2",
+  "parallel": null,
+  "subset": {
+   "id": null,
+   "status": "evidence_conflict"
+  },
+  "fields": {
+   "player": {
+    "value": "JAXSON DART",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Signature Class Football",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "FC-2",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "confirmed"
+   }
+  }
+ },
+ "dart7_shadow.json": {
+  "cardNumber": "FC-2",
+  "parallel": null,
+  "subset": {
+   "id": null,
+   "status": "evidence_conflict"
+  },
+  "fields": {
+   "player": {
+    "value": "JAXSON DART",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Signature Class Football",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "FC-2",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "confirmed"
+   }
+  }
+ },
+ "dart_shadow.json": {
+  "cardNumber": "FC-2",
+  "parallel": null,
+  "subset": {
+   "id": null,
+   "status": "evidence_conflict"
+  },
+  "fields": {
+   "player": {
+    "value": "JAXSON DART",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Signature Class Football",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "FC-2",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "confirmed"
+   }
+  }
+ },
+ "hirsch_shadow.json": {
+  "cardNumber": null,
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "ELROY HIRSCH",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "confirmed"
+   }
+  }
+ },
+ "laet_shadow.json": {
+  "cardNumber": null,
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "CHRISTIAN LAETTNER",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 1989,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Duke",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "confirmed"
+   }
+  }
+ },
+ "rat2_shadow.json": {
+  "cardNumber": "131",
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "TATE RATLEDGE",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2023,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps Rookie",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": "131",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "06/10",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "rat3_shadow.json": {
+  "cardNumber": "131",
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "TATE RATLEDGE",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2023,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": "131",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "06/10",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "rat6_shadow.json": {
+  "cardNumber": "131",
+  "parallel": null,
+  "subset": {
+   "id": "rookie_auto",
+   "status": "matched"
+  },
+  "fields": {
+   "player": {
+    "value": "TATE RATLEDGE",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Resurgence Football — Rookie Signatures",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "131",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "06/10",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "rat8_shadow.json": {
+  "cardNumber": "131",
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "TATE RATLEDGE",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": "131",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "06/10",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "rat_shadow.json": {
+  "cardNumber": "131",
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "TATE RATLEDGE",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps Lightning",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": "131",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "06/10",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "tes3_shadow.json": {
+  "cardNumber": "RA-ITS",
+  "parallel": null,
+  "subset": {
+   "id": "rookie_auto",
+   "status": "matched"
+  },
+  "fields": {
+   "player": {
+    "value": "ISAAC TESLAA",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Chrome Football — Rookie Autographs",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "RA-ITS",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "157/250",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "tes8_shadow.json": {
+  "cardNumber": "RA-ITS",
+  "parallel": null,
+  "subset": {
+   "id": "rookie_auto",
+   "status": "matched"
+  },
+  "fields": {
+   "player": {
+    "value": "ISAAC TESLAA",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": 2025,
+    "status": "confirmed"
+   },
+   "set": {
+    "value": "2025 Topps Chrome Football — Rookie Autographs",
+    "status": "confirmed"
+   },
+   "cardNumber": {
+    "value": "RA-ITS",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "157/250",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "tes_serial_shadow.json": {
+  "cardNumber": "RA-ITS",
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "ISAAC TESLAA",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps Chrome",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": "RA-ITS",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": "157/250",
+    "status": "unconfirmed"
+   }
+  }
+ },
+ "tes_shadow.json": {
+  "cardNumber": "RA-ITS",
+  "parallel": null,
+  "subset": null,
+  "fields": {
+   "player": {
+    "value": "ISAAC TESLAA",
+    "status": "confirmed"
+   },
+   "year": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "set": {
+    "value": "Topps Chrome",
+    "status": "unconfirmed"
+   },
+   "cardNumber": {
+    "value": "RA-ITS",
+    "status": "unconfirmed"
+   },
+   "parallel": {
+    "value": null,
+    "status": "unconfirmed"
+   },
+   "serial": {
+    "value": null,
+    "status": "unconfirmed"
+   }
+  }
+ }
+}
