@@ -651,3 +651,11 @@ Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). N
 - Aliases (the scanner uses `gpt-4o-mini` and `gpt-4o`): OpenAI's model pages mark both models **"Deprecated"** and list their default snapshots as `gpt-4o-mini-2024-07-18` and `gpt-4o-2024-08-06` — exactly the snapshots shutting down. The pages don't state in words that the aliases stop on Jan 14, so this is a strong inference, not a quoted statement. Planning should assume the scanner's AI stops on Jan 14, 2027.
 - Still to research (a read-only fetch of OpenAI's model list needed an approval nobody was present to answer at 18:26 ET): a **second, different** current model for the double-check (option M2), and `gpt-6-luna`'s image sizing and token-limit parameter.
 - ChatGPT still wants to independently verify the date itself.
+
+## 2026-11-30 — Replacement model research (read-only, Claude, 18:40 ET)
+- Approved by Gary 18:27 ET on ChatGPT's request: research a genuinely different vision-capable model for independent double-checking. No paid calls, code changes or deployments; stage two on hold; real-card accuracy UNVERIFIED for all candidates.
+- New `PRICING_SAFETY_PROPOSAL_model_migration_candidates.md`. Findings from official pages:
+  - OpenAI current line is GPT-6 (`gpt-6-luna` $0.10/$0.50; `gpt-6.1-terra` "visual reasoning" $1/$5; `gpt-6.2-sol` $2/$10); none of these has a deprecation entry; all latest OpenAI models take images.
+  - Different companies: Google Gemini Flash family (e.g. 3.5 Flash-Lite $0.30/$2.50) and Anthropic Claude Haiku 5.5 ($0.10/$0.50) / Sonnet 5.5 ($2/$10) take images; their retirement schedules were NOT checked; each would need a new API key (new secret → Gary approval) and new integration code.
+- Recommendation for review: M2-a (gpt-6-luna + gpt-6.1-terra) as the deadline-safe main path (same SDK, no new key); benchmark one different-company option alongside it and add a "shared mistakes" measure to the pass/fail rules. Disclosure recorded: the builder (Claude) is made by Anthropic, which is one of the candidate companies.
+- Nothing chosen; nothing changed in code, settings, database or production.
