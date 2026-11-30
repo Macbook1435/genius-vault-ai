@@ -101,3 +101,38 @@ Accuracy comes before cost (ChatGPT, 18:28 ET); cost only decides between option
 | Codex, Cyber, search-preview, deep-research, audio/realtime, image-generation models (OpenAI and Google, incl. Gemini image models / "Nano Banana") | REJECTED | Wrong purpose (not general image-reading models) |
 | Gemini 4 Argon | SET ASIDE | Top-end model; introductory price ends Dec 1, 2026 ($2→$4 input, $10→$20 output); add later only if needed |
 | GPT-6.1 Sol, GPT-6 Sol, Chat Latest | SET ASIDE | Not shortlisted: gpt-6.1-terra is OpenAI's model described for visual reasoning; Chat Latest is a ChatGPT alias, unsuitable for a fixed, tested setup |
+
+## 8. Gemini vs Claude as the independent verifier — objective comparison (ChatGPT's request, 2026-11-30 18:31 ET)
+Research only, from each company's official documentation unless marked "forum (not official)". No keys, no spending, no code. **Using two companies is worth investigating but does not guarantee accuracy** (ChatGPT); only the benchmark can show it. Disclosure repeated: the builder (Claude) is made by Anthropic; both columns are held to the same standard of evidence, and points against Anthropic are recorded as plainly as points against Google.
+
+| Topic | Google Gemini API | Anthropic Claude API |
+|---|---|---|
+| Image input | Yes (image priced as an input type) | Yes ("all current models support text and image input … vision") |
+| Structured JSON output | Yes: JSON schema via `responseSchema` / `response_format`; docs describe it as ensuring "predictable, type-safe results" | Yes: "structured outputs guarantee schema-compliant responses through constrained decoding" |
+| Fit with today's code (OpenAI SDK + `json_schema`) | Different SDK (`@google/genai`) or REST; schema is "a subset of the OpenAPI schema" — the scanner's schemas need adapting. OpenAI-compatibility layer: NOT researched | Different SDK (`@anthropic-ai/sdk`) or REST. An OpenAI-SDK compatibility layer exists, but Anthropic's docs say guaranteed schema conformance needs the native API; schema limitations apply |
+| **Privacy: training on our photos** | Paid Services: Google "doesn't use your prompts (including … images …) or responses to improve our products". **Unpaid / free quota IS used to improve Google products** → must run only on the paid tier | Commercial API: "by default, we will not use your inputs or outputs … to train our models" |
+| Privacy: retention | Paid: prompts and responses logged "for a limited period of time solely for detecting violations"; data "may be stored transiently or cached in any country" where Google has facilities; zero-retention needs a separate arrangement | API inputs/outputs deleted within 30 days, with stated exceptions (longer-retention features, usage-policy enforcement, law); zero data retention available on eligible models by agreement |
+| **Spending controls** | Project spend caps in AI Studio / Cloud Billing: when estimated cost passes the cap, usage is paused for the rest of the budget period; billing-tier caps ($250 at Tier 1); spend-based rate limits (e.g. $10 per 10 minutes at Tier 1) | Organization monthly spend cap per tier, plus your own **organization and workspace monthly spend limits** in the Console; monthly only (resets 1st of month UTC) |
+| What our own guard adds | Either way the scanner's own daily counter (proposal v3/v4) stays the first line of defence; provider caps are a monthly backstop only | Same |
+| **Model retirement** | Official changelog (Oct 8, 2026): deprecated `gemini-3.7-flash` and `gemini-3.5-flash` requests are **automatically routed to newer models** — the model can change under a fixed setting without our test. Forum (not official): stable models "typically" ~12-month lifecycle; one report of a 14-day preview-to-shutdown window | Official: "at least 60 days' notice before model retirement" for publicly released models; legacy models carry "Retirement: not sooner than" dates (e.g. Sonnet 5 not sooner than Jun 30, 2027). Retirement date for Haiku 5.5 / Sonnet 5.5: NOT checked |
+| Silent model change risk | **Higher on paper** (auto-routing shown above). Mitigation: pin the exact model ID, re-run the benchmark when Google announces a deprecation | Lower on paper (retired models return an error, they are not re-routed). Mitigation: pin the exact model ID |
+| **If the provider is unavailable** | Scanner must treat "verifier unavailable" as **cannot confirm → withhold pricing**; identification still shown, marked unverified. Gemini models are also offered on Google Cloud Vertex AI (a second route, separate setup) | Same rule. Claude models are also offered on Amazon Bedrock, Google Cloud and Microsoft Foundry (second routes, separate setup and keys) |
+| Price (listed, per 1M in/out) | 3.5 Flash-Lite $0.30 / $2.50 (others not compared) | Haiku 5.5 $0.10 / $0.50 (prompts ≤100K); Sonnet 5.5 $2 / $10 |
+| Accuracy on our cards | **UNVERIFIED** | **UNVERIFIED** |
+
+### 8a. Integration cost (work, either company — not money)
+Same list for both; neither is clearly cheaper to integrate on the evidence gathered:
+1. New request adapter (REST via `fetch` is possible without a new package) and schema conversion for each scanner call type used by the verifier.
+2. New key on the TEST branch Preview only — **new secret, Gary's separate approval**.
+3. Allow-list, same-model / same-company rules, and the OpenAI guard extended into a general "AI spending guard" with its own per-provider counter and kill switch.
+4. Fakes for the new host in the offline harness; all pathway, empty-answer and close-up tests re-run against both readers.
+5. "Verifier unavailable / timed out / malformed" → withhold pricing, with tests (same pattern as the detail-check fix in `b3911dd`).
+6. Privacy note for users that card photos are sent to a second company.
+
+### 8b. Points that cut against each option (recorded plainly)
+- **Gemini:** free-tier traffic is used for product improvement (must be paid tier only); deprecated models can be silently re-routed; prices for some new models change soon after launch; retirement dates for the candidate model not checked.
+- **Claude:** the builder writing this is made by Anthropic (possible bias — ChatGPT's independent cross-check matters most here); OpenAI-compatibility mode does not guarantee schema conformance, so the native API is needed; retirement dates for Haiku 5.5 / Sonnet 5.5 not checked.
+- **Both:** a second company means a second key, a second bill, a second privacy policy and a second outage risk; and agreement between two companies' models still does not prove accuracy.
+
+### 8c. Suggested next step (nothing approved)
+Benchmark **both** a Gemini and a Claude verifier against the same 30 cards (alongside gpt-6-luna + gpt-6.1-terra), measuring the section-11 pass/fail rules plus "wrong together" rate, before choosing. That needs Gary's approval for two new TEST keys and a higher benchmark spending cap (still small per scan, but the $15 cap was sized for fewer options).
