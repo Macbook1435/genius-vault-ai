@@ -8,7 +8,7 @@ import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fakes } from "./fake-state.mjs";
+import { fakes, measurements } from "./fake-state.mjs";
 
 register("./scan-hooks.mjs", import.meta.url);
 
@@ -84,6 +84,12 @@ function deepMerge(base, over) {
   return out;
 }
 
+const BILLABLE = new Set(["api.cardsight.ai", "www.thecardapi.com"]);
+// Write the per-scan measurement when asked (offline only; nothing is sent anywhere).
+if (process.env.GV_OPENAI_MEASURE_FILE) {
+  process.on("exit", () => fs.writeFileSync(process.env.GV_OPENAI_MEASURE_FILE,
+    JSON.stringify({ openaiClientOptions: fakes.openaiClientOptions, scans: measurements }, null, 1)));
+}
 let handler = null;
 export async function scan({ files = ["front", "back"], fields = {}, token = null } = {}) {
   handler ||= (await import("../../api/scan.js")).default;
@@ -91,7 +97,11 @@ export async function scan({ files = ["front", "back"], fields = {}, token = nul
   const res = { statusCode: 200, body: null, headers: {},
     status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; },
     setHeader(k, v) { this.headers[k] = v; }, end() { return this; } };
+  const v0 = fakes.visionCalls.length, r0 = requests.length;
+  const caller = (new Error().stack.split("\n").find((l) => /\.test\.mjs:\d+/.test(l)) || "").match(/([\w.-]+\.test\.mjs):(\d+)/);
   await handler({ method: "POST", headers: token ? { authorization: "Bearer " + token } : {} }, res);
+  measurements.push({ file: caller?.[1] || null, line: caller ? Number(caller[2]) : null, status: res.statusCode,
+    openai: fakes.visionCalls.slice(v0), billable: requests.slice(r0).filter((r) => BILLABLE.has(r.host)).map((r) => r.host + r.path) });
   return res;
 }
 export const hostCalls = (host, pathPrefix = "") => requests.filter((r) => r.host === host && r.path.startsWith(pathPrefix));
