@@ -55,3 +55,49 @@ Notes:
 - OpenAI models: `developers.openai.com/api/docs/models.md`; pricing: `…/pricing.md`; deprecations: `…/deprecations.md`.
 - Google: `ai.google.dev/gemini-api/docs/pricing`, `…/gemini-3`, `…/latest-model`.
 - Anthropic: `platform.claude.com/docs/en/models/overview`, `…/about-claude/pricing`, `…/models/haiku-5-5/overview`.
+
+## 6. Three things kept apart (ChatGPT's request, 2026-11-30 18:29 ET)
+A model that looks great on paper is **unverified for us** until it passes our benchmark.
+
+### 6a. Documented capabilities (from each company's own pages; not tested by us)
+| Model | Company | Documented | Not documented / not checked |
+|---|---|---|---|
+| `gpt-6-luna` | OpenAI | Image input; structured outputs; Chat Completions; reasoning model (default effort medium); no retirement notice | Image sizing/token rule; whether `max_tokens` works; reasoning vs short answer limits |
+| `gpt-6.1-terra` | OpenAI | Image input; "visual reasoning" in its description; no retirement notice | Same unknowns as gpt-6-luna |
+| `gpt-6.2-sol` | OpenAI | Image input; no retirement notice | Same unknowns |
+| Gemini Flash family (e.g. 3.5 Flash-Lite) | Google | Image input (priced for text/image/video) | Retirement schedule; image rules; structured-output details |
+| Claude Haiku 5.5 / Sonnet 5.5 | Anthropic | Image input ("all current models support text and image input … vision") | Retirement schedule; image rules; structured-output details |
+
+### 6b. Expected costs (list prices per 1M tokens, read 2026-11-30; per-scan figures are ESTIMATES)
+| Model | Input / output | Per-scan estimate | Basis |
+|---|---|---|---|
+| Today: gpt-4o-mini + gpt-4o | $0.15/$0.60 and $2.50/$10.00 | ≤ $0.039 (≤ $0.12 with all retries) | Measured requests + documented image rules (offline, `eb5a31e`) |
+| gpt-6-luna | $0.10 / $0.50 | ~ $0.01 or less | ASSUMED image rule (not published for this model); excludes reasoning tokens |
+| gpt-6.1-terra | $1.00 / $5.00 | not estimated | image rule unknown |
+| gpt-6.2-sol | $2.00 / $10.00 | not estimated | image rule unknown |
+| Gemini 3.5 Flash-Lite | $0.30 / $2.50 | not estimated | image rule not researched |
+| Claude Haiku 5.5 / Sonnet 5.5 | $0.10/$0.50 (prompts ≤100K) / $2/$10 | not estimated | image rule not researched |
+Accuracy comes before cost (ChatGPT, 18:28 ET); cost only decides between options that are equally accurate.
+
+### 6c. Real accuracy on our cards — UNVERIFIED for every candidate
+- Nothing above says how well any model reads **our** cards: tiny serials, colour lookalikes, holder glare, card numbers like BCP-1 vs BCP-11.
+- Only the approved real-card benchmark (Phase B, 30 cards × 3 runs, pass/fail rules in `MASTER_INVENTORY.md` section 11, plus the shared-mistakes measure) can establish it. **Stage two is on hold**, so every candidate stays UNVERIFIED.
+
+## 7. Rejected or set-aside candidates (kept so this research is never repeated)
+| Model(s) | Decision | Reason (source) |
+|---|---|---|
+| `gpt-4o` / `gpt-4o-2024-08-06` / `gpt-4o-2024-11-20` | REJECTED | Shutdown Jan 14, 2027 (OpenAI deprecations page). The scanner's current strong reader; must be replaced |
+| `gpt-4o-mini` / `gpt-4o-mini-2024-07-18` | REJECTED | Shutdown Jan 14, 2027. The scanner's current fast reader; must be replaced |
+| `gpt-4o-2024-05-13` | REJECTED | Already shut down Oct 23, 2026 |
+| `gpt-4.1`, `gpt-4.1-mini` | REJECTED | Shutdown Jan 14, 2027 |
+| `gpt-4.1-nano` | REJECTED | Shut down Oct 23, 2026 |
+| `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3`, `o3-pro` | REJECTED | Shutdown Dec 11, 2026 (before our deadline) |
+| `gpt-5.1`, `gpt-5.4-nano` | REJECTED | Shutdown Apr 1, 2027 (too soon after migrating) |
+| `o4-mini`, `o3-mini`, `o1`, `gpt-4-turbo`, `gpt-3.5-turbo` family | REJECTED | Already shut down (Sep–Oct 2026) |
+| `gpt-5.2`, `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.5` | SET ASIDE | No standard-API retirement notice found, but older generation; OpenAI is moving older models onto GPT-6. Revisit only if a GPT-6 candidate fails |
+| `gpt-5.6-luna` ($0.20/$1.20), `gpt-5.6-terra` ($2/$12) | SET ASIDE | Older generation, and dearer than their GPT-6 counterparts (`gpt-6-luna` $0.10/$0.50, `gpt-6.1-terra` $1/$5) |
+| `gpt-6.2-astra`, `gpt-6-astra` ($8/$40 for 6.2) | SET ASIDE | Top-end reasoning models, not needed for a first benchmark; can be added if the shortlisted verifiers fall short (accuracy before cost) |
+| gpt-6-luna used as BOTH readers (option M1) | REJECTED as the verifier | Not independent; the new same-model rule already refuses it as two confirmations |
+| Codex, Cyber, search-preview, deep-research, audio/realtime, image-generation models (OpenAI and Google, incl. Gemini image models / "Nano Banana") | REJECTED | Wrong purpose (not general image-reading models) |
+| Gemini 4 Argon | SET ASIDE | Top-end model; introductory price ends Dec 1, 2026 ($2→$4 input, $10→$20 output); add later only if needed |
+| GPT-6.1 Sol, GPT-6 Sol, Chat Latest | SET ASIDE | Not shortlisted: gpt-6.1-terra is OpenAI's model described for visual reasoning; Chat Latest is a ChatGPT alias, unsuitable for a fixed, tested setup |
