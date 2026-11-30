@@ -68,7 +68,7 @@ An arm that reaches its cap stops at once and is reported INCOMPLETE; an incompl
 |---|---|---|---|
 | 1. Our own counter (per provider, per day, in requests) — counter v3/v4 design with one row per provider | Kill switch `openai_enabled`, default OFF | Kill switch `google_enabled`, default OFF | Kill switch `anthropic_enabled`, default OFF |
 | 2. Our own dollar meter | Every response's reported token usage × listed price, summed per provider; the run stops when a provider reaches its hard cap | same | same |
-| 3. Provider-side cap | OpenAI project budget/limit: **NOT researched yet** (to check before approval) | Project **spend cap** in AI Studio / Cloud Billing: usage is paused once the cap is triggered | **Workspace monthly spend limit** in the Claude Console |
+| 3. Provider-side cap | OpenAI project **hard spend limit**: requests fail with 429 `project_spend_limit_exceeded` once tracked spend reaches it; enforcement is not instantaneous, so spend can slightly exceed it (spend alerts alone do not enforce). Set it below our cap | Project **spend cap** in AI Studio / Cloud Billing: usage is paused once the cap is triggered | **Workspace monthly spend limit** in the Claude Console |
 | 4. Dedicated key | A new benchmark-only key (separate from production) | New benchmark-only key, **paid tier only** | New benchmark-only key in its own workspace |
 | 5. Instant stop | Turn the kill switch off (no redeploy) → then revoke/delete the key at the provider | same | same |
 | 6. After the run | Delete all three benchmark keys; record the final spend from each provider's billing page | same | same |
@@ -78,7 +78,7 @@ Order in an emergency: kill switch (instant, all deployments) → revoke keys at
 - **Reserve before sending:** before every request, the meter reserves that request's **worst-case** cost (all its images at the provider's maximum image tokens, the full instruction text, plus the full answer limit and reasoning allowance, at the higher of the current or next-scheduled price). If spent + reserved + this reservation would pass the provider cap or the $15 total, the request is **refused and never sent**. After the answer, the reservation is replaced by the actual cost from the reported usage. So the cap cannot be overshot even by one request.
 - **Unknown cost counts as maximum:** a response with no usage figures, an error after sending, or a timeout is charged at its full reservation.
 - **Fail closed:** if the meter cannot be read or written, no request is sent.
-- **Warnings are extra, never the control:** provider budget e-mails / alerts are informational only; the enforced layers are our meter (blocking), our kill switches (blocking), and the provider caps that actually pause usage (Google project spend cap, Anthropic workspace monthly limit; OpenAI's equivalent not yet researched — if OpenAI only offers alerts, our own blocking meter is the only enforced layer there, which must be stated at approval).
+- **Warnings are extra, never the control:** provider budget e-mails / alerts are informational only; the enforced layers are our meter (blocking), our kill switches (blocking), and the provider caps that actually pause usage (Google project spend cap, Anthropic workspace monthly limit, OpenAI project hard spend limit — each provider's own enforcement may lag slightly, so our blocking meter remains the primary control).
 - **Offline tests that must all pass before any paid key is created** (fake providers that report usage; no network, no keys):
   1. Cap reached → the next request is refused and zero further requests reach the fake provider (per provider and for the $15 total).
   2. Reservation prevents overshoot: with a request whose worst case would cross the cap, it is refused even though spent < cap.
@@ -89,7 +89,7 @@ Order in an emergency: kill switch (instant, all deployments) → revoke keys at
   7. Restart / redeploy mid-run → spent amounts persist (stored in the database, not in memory).
   8. Price change on Jan 1 (Gemini) → the higher price is used for reservations.
   9. A full offline dry run of round 1 with fake providers → completes, logs every request, and shows the computed spend.
-- These tests and the meter are code; writing them needs Gary's separate approval (Phase A-style, offline, test branch only). Not started.
+- **BUILT AND PASSING (2026-11-30, commit `38da502` on `test/pricing-safety-v1`, approved by Gary 18:42 ET):** `tools/benchmark/` (prices, blocking meter, blind runner) + `tests/bench-spend-meter.test.mjs` 10/10 (the 9 tests + an overage test; in CI) + `tests/db/run-bench-spend-sql-tests.sh` 22/22 on a throwaway local PostgreSQL (real locking with 60 simultaneous requests, real restart persistence, kill-switch race, caps, Supabase roles refused). Simulated providers only; nothing applied to Supabase; no keys.
 
 ## 7. Privacy protections
 - Only Gary's own card photos are used: cards only, cropped to the card, with no people, documents, addresses or screens in frame. Photos are checked before upload and never committed to GitHub; labels and scores only are committed.
@@ -112,8 +112,75 @@ Claude's workspace has no outbound network to these APIs, so the run must happen
 8. ChatGPT + Gary review the results before any model is chosen.
 
 ## 10. Still unknown (to check before approval; read-only)
-- OpenAI's provider-side budget controls and API data terms.
+- OpenAI's API data-use terms (budget controls now resolved: project hard spend limit).
 - Image-token rules for gpt-6-luna and gpt-6.1-terra (estimates assume 5,000 tokens per photo).
 - Whether Claude Sonnet 5.5 is on the high-resolution image tier (assumed yes for the maximum).
 - Reasoning-token usage on short answers for all reasoning models.
 - Exact model IDs on the run day; retirement dates for gemini-3.8-flash and claude-sonnet-5-5.
+
+## 11. Phased alternative — 10 hard cards first (ChatGPT, 18:38–18:41 ET; drafting approved by Gary 18:42 ET)
+The full 30-card plan above stays documented. The phased alternative avoids paying for 20 more cards on a model that already fails safety on the first 10.
+
+### 11a. The first 10 cards — chosen in advance (Gary picks the actual cards and labels them before any run)
+| # | Category | Why |
+|---|---|---|
+| 1 | Numbered parallel, low print run, front foil serial (e.g. /5 or /10) | Tiny serial digits; print run must match the parallel |
+| 2 | Numbered parallel, serial on the back (e.g. /99 or /250) | Back-serial reading |
+| 3 | Numbered parallel photographed inside a one-touch magnetic holder with some glare | Holder glare over the serial |
+| 4 | Mason Graham Optic Preview **Red Pandora** (existing labelled fixture) | Colour lookalike; "PRIZM" finish not a product |
+| 5 | Another unnumbered colour/pattern lookalike (e.g. plain refractor vs wave) | Parallel must not be guessed from colour |
+| 6 | Tricky card number (e.g. BCP-1 vs BCP-11) | Near-miss numbers must not be accepted |
+| 7 | Autograph card | Autograph flag; printed vs real signature |
+| 8 | Ordinary base rookie | Plain identity must still be confirmed (anti-refusal) |
+| 9 | Ordinary base card (veteran/common) | Plain identity |
+| 10 | Base card small in the frame (~40%) or at an angle | Photo handling |
+The remaining 20 are the rest of the 30-card list (section 4.1 of the migration plan). Card choice, labels and photos are fixed **before** phase 1 and not changed afterwards.
+
+### 11b. Phase 1 — all 5 arms on the same 10 cards (1 run each, blind, interleaved)
+| Provider | Arms (per-scan estimate) | Phase 1 estimate | With every request retried once | Enforced phase-1 cap |
+|---|---|---|---|---|
+| OpenAI | A0 $0.039, A1 $0.0094, A2 $0.094 | $1.43 (A0 $0.39 + A1 $0.09 + A2 $0.94) | $2.85 | **$3** |
+| Google | A3 $0.088 | $0.88 | $1.76 | **$2** |
+| Anthropic | A4 $0.18 | $1.80 | $3.60 | **$4** |
+| **Total** | | **$4.10** | **$8.21** | **$9** |
+**Elimination after phase 1** (any one eliminates an arm, and every pair containing it):
+- any wrong verified identity, wrong confirmed serial / print run, or wrong confirmed parallel (hard-fail rule);
+- for pairs: any card where both readers confirm the same wrong value;
+- completeness below 100% (empty, cut-off, refused, malformed after the shared retry) — unless caused by a setting we got wrong, in which case a re-test needs Gary's approval;
+- INCOMPLETE (stopped by a cap or overage) — reported; a re-run needs Gary's approval.
+Coverage (correct-and-confirmed rate vs baseline) is judged over all 30 cards at the end, not after 10, so a cautious model is not dropped on a small sample — but a model confirming **0 of 10** is reported to Gary and ChatGPT before phase 2.
+
+### 11c. Phase 2 — survivors only, the remaining 20 cards
+| If these survive | Phase 2 estimate | With every request retried once |
+|---|---|---|
+| All 5 (worst case) | $8.21 (OpenAI $2.85, Google $1.76, Anthropic $3.60) | $16.42 |
+| Example: A0 + A1 + A3 | $2.72 | $5.43 |
+- Phase-2 caps are set from **phase 1's measured costs**, inside what is left of the **$15 ceiling** (= $15 − phase 1 actual spend). If the survivors cannot finish inside that, the run stops before phase 2 and Gary decides (any increase above $15 is a separate approval).
+- Phase 1 + phase 2 with all 5 surviving and no retries ≈ $12.31 (same as the one-run 30-card plan); with fewer survivors, less.
+- Identical conditions in both phases: same instructions, settings, interleaving, blind scoring, failure rules (section 2).
+
+### 11d. Spending controls — resolved
+| Layer | OpenAI | Google | Anthropic |
+|---|---|---|---|
+| Our blocking meter (primary) | Built and tested offline (`38da502`): reserve worst case before sending, refuse on cap / kill switch / meter down; unknown cost = full reservation; overage = provider OFF | same | same |
+| Provider-side hard stop (backstop, may lag slightly) | Project **hard spend limit** (429 when reached; not instantaneous) | Project **spend cap** (usage paused when triggered) | **Workspace monthly spend limit** (Console) |
+| Alerts | Optional, never relied on | same | same |
+| Keys | Benchmark-only key in its own project, deleted afterwards | Paid-tier, billing-enabled benchmark project only, key deleted afterwards | Own workspace, key deleted afterwards |
+
+### 11e. Test environment — recommendation (Gary decides)
+- Claude's workspace cannot reach these APIs, so the run cannot happen here.
+- **Recommended:** a single, sequential runner on **Gary's computer** (`tools/benchmark/run.mjs` with real provider adapters added later and reviewed), with:
+  - the meter's state in the **isolated test database** using the tested `bench_spend.sql` (survives restarts) — applying it is a database change and needs Gary's separate approval; alternative: a local file store, which would need its own offline tests first;
+  - the three benchmark keys kept **only on Gary's computer**, in a file outside the repository, typed by Gary himself (never into chat), deleted after the run;
+  - card photos read from a local folder, never uploaded to GitHub;
+  - full request/answer log saved locally; only labels, scores and costs committed.
+- Not recommended: running from a Vercel preview — it would put three new secrets on a deployment and needs sign-in protection for an endpoint that spends money.
+
+### 11f. Approvals for the phased path (in order, none given)
+1. ChatGPT review of this document and of `38da502`.
+2. Gary: the 10 + 20 card list and labels.
+3. Gary: run environment (11e), including the meter's database (or file store + tests).
+4. Gary: real provider adapters (code, offline-tested with fakes first; blind-request test included).
+5. Gary: three benchmark-only keys, provider hard caps set first (OpenAI $3, Google $2, Anthropic $4 for phase 1).
+6. Gary: start phase 1. Then ChatGPT + Gary review eliminations before phase 2.
+7. Gary: phase 2 within the remaining $15 (or a separately approved increase).
