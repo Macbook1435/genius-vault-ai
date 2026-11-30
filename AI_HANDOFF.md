@@ -630,3 +630,12 @@ Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). N
 ### Not done in stage one (from plan Phase A)
 - A2 token-parameter / reasoning-effort fakes for the new model (its rules are unverified); A5 re-measure with the missed paths; A6 guard values for the new model. Paid accuracy test and model switch: NOT approved.
 - Next: ChatGPT review of `b3911dd`; Gary decides on the production subset crash and whether to check production for the base-pricing bug.
+
+## 2026-11-29 — Claude: serial close-up loophole closed — commit `2bcbc81` on `test/pricing-safety-v1` (23:00–23:20 ET)
+- From ChatGPT's review of `b3911dd`, relayed by Gary (23:00 ET): if the smaller model missed the serial, two readings from the stronger model could still count as independent confirmation. Asked: fix, add regression tests, rerun offline tests, update the handoff. No paid APIs, database or production changes; **stage two on hold**.
+- REPRODUCED offline before fixing: close-up reads went gpt-4o-mini → gpt-4o → gpt-4o; the scanner logged "Serial 3/5 confirmed from the close-up photo by two separate reads" (both gpt-4o) and **priced the card** even with no other serial evidence.
+- FIX: the extra (third) close-up read now goes to the **smaller** model; a close-up confirmation always needs both models to agree exactly.
+- Fail-safe side effect (recorded, not changed): when a close-up is uploaded and the smaller model cannot read it, the serial stays unconfirmed even if the full-card reads agree (existing rule: an unconfirmed close-up overrides the full-card reads), so the card is not priced. Previously the second gpt-4o read hid this.
+- Tests added to `tests/ai-model-safety.test.mjs` (now 20/20): same-model close-up reads refused (with and without agreeing full-card reads), two different models agreeing still confirm and price from the exact parallel, disagreement refused, read 3 uses the smaller model. **4 fail on `b3911dd`.**
+- Full offline rerun: offline 27/27, endpoint 7/7, pricing 15/15, exact gate 5/5, serial 3/3, negative 1/1, catalog gate 4/4, response policy 3/3, scan-log 6/6, pathways 24/24, replay 18/18, model safety 20/20, counter SQL 53/53, `test/replay.mjs` 15/15.
+- `main` still `b311e74`; production, database and spending untouched. Still recorded for review, not changed: main read + combined check are both the fast model.
