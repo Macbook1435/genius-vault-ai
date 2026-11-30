@@ -48,14 +48,20 @@ For each arm and pair, measured per card and run:
 | A4 claude-sonnet-5-5 | $2.00 / $10.00 | ≤ 4,784 (documented high-resolution tier max; tier for Sonnet 5.5 to confirm) | ~$0.18 | ~$16.30 | ~$32.60 |
 | **Total** | | | | **~$37** | **~$74** |
 **Benchmark retry rule:** at most **1** retry per request (instead of the scanner's 2) to bound cost; a request still failing counts as "cannot confirm".
-**Proposed hard caps (the run stops for that provider when reached; an arm that stops early is reported INCOMPLETE and cannot pass):**
-| Provider | Arms | Expected | Hard cap |
+**Budget rule (ChatGPT, 18:37 ET): the ceiling is the original $15 for the whole benchmark. Any increase needs Gary's separate approval.** The full 5-arm × 3-run design above (~$37, ~$74 with retries) does NOT fit, so it is split:
+
+**Round 1 — fits the $15 ceiling (proposed):** all 5 arms, 30 cards, **1 run each**, blind and interleaved as in section 2.
+| Provider | Arms | Estimate (no retries) | Enforced cap |
 |---|---|---|---|
-| OpenAI | A0, A1, A2 | ~$12.90 (≤ $25.70 with retries) | **$20** |
-| Google | A3 | ~$7.90 (≤ $15.80) | **$12** |
-| Anthropic | A4 | ~$16.30 (≤ $32.60) | **$25** |
-| **All providers** | | ~$37 | **$57 absolute maximum** |
-This replaces the earlier $15 figure (sized for fewer arms). Gary decides the caps; lower caps are possible by testing fewer arms or 2 runs instead of 3.
+| OpenAI | A0 (~$1.17), A1 (~$0.28), A2 (~$2.83) | ~$4.28 | **$5** |
+| Google | A3 | ~$2.63 | **$3** |
+| Anthropic | A4 | ~$5.43 | **$6** |
+| **Total** | | **~$12.35** | **$14 (inside the $15 ceiling; $1 unallocated)** |
+What round 1 can show: the hard-fail safety rule, correct-and-confirmed rate, per-field accuracy, abstain rate, completeness, wrong-together for pairs, speed, and real token usage (replacing the assumptions). What it cannot show: run-to-run consistency (needs repeats).
+
+**Round 2 — only with Gary's separate approval of a higher budget:** repeats (2 more runs) for the arms that pass round 1, sized from round 1's measured costs. The earlier ~$57 three-run design is kept here for reference only and is **not proposed for approval**.
+
+An arm that reaches its cap stops at once and is reported INCOMPLETE; an incomplete arm cannot pass.
 
 ## 6. Spending caps and emergency shutoffs — all three providers, in layers
 | Layer | OpenAI | Google | Anthropic |
@@ -67,6 +73,23 @@ This replaces the earlier $15 figure (sized for fewer arms). Gary decides the ca
 | 5. Instant stop | Turn the kill switch off (no redeploy) → then revoke/delete the key at the provider | same | same |
 | 6. After the run | Delete all three benchmark keys; record the final spend from each provider's billing page | same | same |
 Order in an emergency: kill switch (instant, all deployments) → revoke keys at the providers → remove settings and redeploy (Vercel settings reach only new deployments) → verify zero further requests in the logs.
+
+### 6a. The limit must block, not warn — and must be proven offline first (ChatGPT, 18:37 ET)
+- **Reserve before sending:** before every request, the meter reserves that request's **worst-case** cost (all its images at the provider's maximum image tokens, the full instruction text, plus the full answer limit and reasoning allowance, at the higher of the current or next-scheduled price). If spent + reserved + this reservation would pass the provider cap or the $15 total, the request is **refused and never sent**. After the answer, the reservation is replaced by the actual cost from the reported usage. So the cap cannot be overshot even by one request.
+- **Unknown cost counts as maximum:** a response with no usage figures, an error after sending, or a timeout is charged at its full reservation.
+- **Fail closed:** if the meter cannot be read or written, no request is sent.
+- **Warnings are extra, never the control:** provider budget e-mails / alerts are informational only; the enforced layers are our meter (blocking), our kill switches (blocking), and the provider caps that actually pause usage (Google project spend cap, Anthropic workspace monthly limit; OpenAI's equivalent not yet researched — if OpenAI only offers alerts, our own blocking meter is the only enforced layer there, which must be stated at approval).
+- **Offline tests that must all pass before any paid key is created** (fake providers that report usage; no network, no keys):
+  1. Cap reached → the next request is refused and zero further requests reach the fake provider (per provider and for the $15 total).
+  2. Reservation prevents overshoot: with a request whose worst case would cross the cap, it is refused even though spent < cap.
+  3. 50 simultaneous requests near the cap → total actual + reserved never exceeds the cap (same single-row locking as counter v3/v4, tested on the throwaway local PostgreSQL).
+  4. Missing usage, malformed usage, provider error after sending, timeout → charged at full reservation.
+  5. Meter unavailable (database down, permission denied) → zero requests.
+  6. Kill switch off for one provider → zero requests to it, others unaffected; all off → zero requests.
+  7. Restart / redeploy mid-run → spent amounts persist (stored in the database, not in memory).
+  8. Price change on Jan 1 (Gemini) → the higher price is used for reservations.
+  9. A full offline dry run of round 1 with fake providers → completes, logs every request, and shows the computed spend.
+- These tests and the meter are code; writing them needs Gary's separate approval (Phase A-style, offline, test branch only). Not started.
 
 ## 7. Privacy protections
 - Only Gary's own card photos are used: cards only, cropped to the card, with no people, documents, addresses or screens in frame. Photos are checked before upload and never committed to GitHub; labels and scores only are committed.
@@ -81,10 +104,10 @@ Claude's workspace has no outbound network to these APIs, so the run must happen
 ## 9. Approvals needed, in order (none given)
 1. ChatGPT review of this proposal (and of `434b63c` / `3bfc6f3`).
 2. Gary: the run environment (section 8).
-3. Gary: the caps (section 5) and the absolute ceiling.
+3. Gary: round 1 within the $15 ceiling and its per-provider caps (section 5). Any amount above $15 is a separate approval.
 4. Gary: three benchmark-only keys (new secrets), each with its provider-side cap set first.
 5. Gary: the 30 cards and owner-confirmed labels.
-6. Offline dry run of the whole benchmark with fake providers (no cost) — must pass before any paid call.
+6. Gary: build the blocking spend meter and its offline tests (section 6a) on the test branch; all 9 tests and the offline dry run must pass before any paid key is created.
 7. Gary: start the paid run.
 8. ChatGPT + Gary review the results before any model is chosen.
 
