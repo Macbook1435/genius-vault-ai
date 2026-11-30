@@ -38,12 +38,14 @@ check "constraint: table can never hold more than a cap (direct update rejected)
 
 # Overage switches the provider off
 $P -c "select gv_bench_reserve('anthropic', 100000)" >/dev/null
-check "overage: actual above reservation charged only up to the reservation" "$($P -c "select gv_bench_settle('anthropic', 100000, 250000)->>'charged'")" "100000"
-check "overage: provider switched OFF, overage recorded" "$($P -F'|' -c "select enabled, overage_micro from gv_bench_spend where provider = 'anthropic'")" "f|150000"
-check "overage: next anthropic request refused" "$($P -c "select gv_bench_reserve('anthropic', 1000)->>'reason'")" "disabled"
+before_total=$($P -c "select spent_micro from gv_bench_spend where provider = 'total'")
+check "overage: the FULL actual cost is charged (not capped at the reservation)" "$($P -c "select gv_bench_settle('anthropic', 100000, 250000)->>'charged'")" "250000"
+check "overage: full cost added to the provider and the total; overage recorded" "$($P -F'|' -c "select (select spent_micro from gv_bench_spend where provider='anthropic'), (select spent_micro from gv_bench_spend where provider='total') - $before_total, (select overage_micro from gv_bench_spend where provider='total')")" "250000|250000|150000"
+check "overage: EVERY provider and the total switched OFF" "$($P -c "select string_agg(provider || '=' || enabled, ',' order by provider) from gv_bench_spend")" "anthropic=false,google=false,openai=false,total=false"
+check "overage: next request to ANY provider refused" "$($P -c "select gv_bench_reserve('anthropic', 1000)->>'reason' || ',' || (gv_bench_reserve('openai', 1000)->>'reason') || ',' || (gv_bench_reserve('google', 1000)->>'reason')")" "disabled,disabled,disabled"
 
 # Kill switch race: switch-off waits for an in-flight reserve and nothing is granted after it commits
-$P -c "update gv_bench_spend set enabled = true where provider = 'google'"
+$P -c "update gv_bench_spend set enabled = true where provider in ('google', 'total')"
 psql -h $TMP -U postgres -d postgres -X -A -t -q -c "begin" -c "select gv_bench_reserve('google', 1000)->>'ok'" -c "select pg_sleep(1.2)" -c "commit" > "$TMP/k1" 2>&1 &
 sleep 0.3
 check "kill switch waits for the in-flight reservation (lock_timeout hit)" "$($P -c "set lock_timeout = '300ms'" -c "update gv_bench_spend set enabled = false where provider = 'google'" 2>&1 | grep -c 'lock timeout')" "1"
@@ -56,7 +58,16 @@ before=$($P -c "select string_agg(provider || ':' || spent_micro || ':' || reser
 stop; start
 after=$($P -c "select string_agg(provider || ':' || spent_micro || ':' || reserved_micro || ':' || enabled, ',' order by provider) from gv_bench_spend")
 check "test 7: spent, reserved and switches survive a database restart" "$after" "$before"
+$P -c "update gv_bench_spend set enabled = true where provider in ('openai', 'total')"
 check "test 7: caps still enforced after restart" "$($P -c "select gv_bench_reserve('openai', 2000001)->>'reason'")" "cap"
+
+# An overage big enough to cross a cap is still recorded in FULL (never hidden), and stops everything
+$P -c "update gv_bench_spend set enabled = true"
+$P -c "select gv_bench_reserve('google', 1000)" >/dev/null
+$P -c "select gv_bench_settle('google', 1000, 5000000)" >/dev/null
+check "large overage recorded in full: Google spend now above its \$3 cap, total includes it" "$($P -F'|' -c "select (select spent_micro > cap_micro from gv_bench_spend where provider='google'), (select spent_micro >= 5000000 from gv_bench_spend where provider='total')")" "t|t"
+check "large overage: everything OFF again" "$($P -c "select bool_or(enabled) from gv_bench_spend")" "f"
+check "constraint: spend above cap is only possible with a recorded overage" "$($P -c "update gv_bench_spend set spent_micro = cap_micro + 1 where provider = 'openai'" 2>&1 | grep -c 'violates check constraint')" "1"
 
 # Permissions: no Supabase role can touch the meter directly
 for r in anon authenticated service_role; do

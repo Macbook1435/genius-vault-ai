@@ -49,16 +49,35 @@ test("1. provider cap reached: the next request is refused and never sent (and t
   assert.ok(t.store.rows.total.spent + t.store.rows.total.reserved <= t.store.rows.total.cap);
 });
 
-test("1b. an actual cost ABOVE its worst case (bad estimate) is charged only up to the reservation, recorded as overage, and switches that provider OFF", async () => {
+test("1b. an actual cost ABOVE its worst case is charged IN FULL to the provider and the total, and stops ALL providers", async () => {
+  // Fixed after ChatGPT's review of 38da502: the excess used to be kept outside the spending balance and only the
+  // offending provider stopped, so the others could keep spending past the real combined budget.
   const { meter, store } = meterWith(ROUND1_CAPS);
-  const fake = fakeProviders(() => ({ inputTokens: 100_000_000, outputTokens: 0 }));
-  const out = await runBenchmark({ cards: cards(10), arms: [{ id: "A3", calls: [call("gemini-3.8-flash")] }, { id: "A1", calls: [call("gpt-6-luna")] }], providers: fake.providers, meter, when: "2026-12-05" });
-  assert.equal(fake.sent.google, 1, "nothing more is sent after the overage");
-  assert.equal(out.incomplete.A3, "disabled");
-  assert.ok(store.rows.google.overage > 0);
-  assert.equal(store.rows.google.enabled, false);
-  assert.ok(store.rows.google.spent <= store.rows.google.cap);
-  assert.ok(store.rows.total.spent + store.rows.total.reserved <= store.rows.total.cap);
+  const huge = { inputTokens: 100_000_000, outputTokens: 0 }; // $150 at Gemini's reservation price
+  const fake = fakeProviders((p, req) => (p === "google" ? huge : realistic(p, req)));
+  const arms = [{ id: "A3", calls: [call("gemini-3.8-flash")] }, { id: "A1", calls: [call("gpt-6-luna")] }, { id: "A4", calls: [call("claude-sonnet-5-5")] }];
+  const out = await runBenchmark({ cards: cards(10), arms, providers: fake.providers, meter, when: "2026-12-05" });
+  assert.equal(fake.sent.google, 1, "nothing more to Google after the overage");
+  assert.equal(fake.sent.openai, 0, "OpenAI stopped too (its turn came after the overage)");
+  assert.equal(fake.sent.anthropic, 0, "Anthropic stopped too");
+  assert.deepEqual(out.incomplete, { A3: "disabled", A1: "disabled", A4: "disabled" });
+  const full = 150 * USD;
+  assert.equal(store.rows.google.spent, full, "full actual charged to the provider, not capped at the reservation");
+  assert.equal(store.rows.total.spent, full, "full actual charged to the total");
+  assert.ok(store.rows.total.spent > store.rows.total.cap, "the real overspend is visible, never hidden");
+  assert.ok(store.rows.google.overage > 0 && store.rows.total.overage > 0);
+  for (const k of ["openai", "google", "anthropic", "total"]) assert.equal(store.rows[k].enabled, false, k);
+});
+
+test("1c. an overage on one provider while another provider's request is in flight: that request is still fully charged, then nothing else is sent", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  const rOpen = await meter.reserve("openai", 50_000);                 // OpenAI request in flight
+  const rGoogle = await meter.reserve("google", 10_000);
+  await meter.settle(rGoogle, 2_000_000);                              // Google overage → everything OFF
+  await meter.settle(rOpen, 40_000);                                    // in-flight OpenAI answer still counted
+  assert.equal(store.rows.openai.spent, 40_000);
+  assert.equal(store.rows.total.spent, 2_040_000);
+  for (const p of ["openai", "google", "anthropic"]) assert.deepEqual(await meter.reserve(p, 1), { ok: false, reason: "disabled" }, p);
 });
 
 // ---------- 2. Reservation prevents overshoot ----------

@@ -8,7 +8,9 @@ create table if not exists public.gv_bench_spend (
   reserved_micro bigint  not null default 0 check (reserved_micro >= 0),
   overage_micro  bigint  not null default 0 check (overage_micro >= 0),
   enabled        boolean not null default false,                        -- kill switch, starts OFF
-  check (spent_micro + reserved_micro <= cap_micro)                     -- the table itself can never hold more than the cap
+  -- Never above the cap, EXCEPT when a real overage was recorded: then the full actual spend must be visible
+  -- (it is never hidden by capping), and the meter is switched off everywhere.
+  check (spent_micro + reserved_micro <= cap_micro or overage_micro > 0)
 );
 alter table public.gv_bench_spend enable row level security;
 revoke all on table public.gv_bench_spend from public, anon, authenticated, service_role;
@@ -32,7 +34,7 @@ end $$;
 
 create or replace function public.gv_bench_settle(p_provider text, p_reserved bigint, p_actual bigint)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare v_charge bigint := case when p_actual is null then p_reserved else least(p_actual, p_reserved) end;
+declare v_charge bigint := coalesce(p_actual, p_reserved);   -- full actual cost (unknown = full reservation), never capped
         v_over   bigint := case when p_actual is null then 0 else greatest(p_actual - p_reserved, 0) end;
 begin
   perform 1 from public.gv_bench_spend where provider = 'total' for update;
@@ -40,7 +42,8 @@ begin
   update public.gv_bench_spend
      set reserved_micro = reserved_micro - p_reserved, spent_micro = spent_micro + v_charge, overage_micro = overage_micro + v_over
    where provider in ('total', p_provider);
-  if v_over > 0 then update public.gv_bench_spend set enabled = false where provider = p_provider; end if;
+  -- An overage means the worst-case estimate was wrong: stop the ENTIRE benchmark (all providers and the total).
+  if v_over > 0 then update public.gv_bench_spend set enabled = false; end if;
   return jsonb_build_object('charged', v_charge, 'overage', v_over);
 end $$;
 
