@@ -639,3 +639,15 @@ Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). N
 - Tests added to `tests/ai-model-safety.test.mjs` (now 20/20): same-model close-up reads refused (with and without agreeing full-card reads), two different models agreeing still confirm and price from the exact parallel, disagreement refused, read 3 uses the smaller model. **4 fail on `b3911dd`.**
 - Full offline rerun: offline 27/27, endpoint 7/7, pricing 15/15, exact gate 5/5, serial 3/3, negative 1/1, catalog gate 4/4, response policy 3/3, scan-log 6/6, pathways 24/24, replay 18/18, model safety 20/20, counter SQL 53/53, `test/replay.mjs` 15/15.
 - `main` still `b311e74`; production, database and spending untouched. Still recorded for review, not changed: main read + combined check are both the fast model.
+
+## 2026-11-30 — ChatGPT review of `2bcbc81` (recorded by Claude, docs only, Gary approved 18:22/18:23 ET)
+- ChatGPT retrieved and reviewed `2bcbc81` directly from GitHub (read-only): the specific loophole is corrected — the third close-up serial read now goes to the smaller model instead of the stronger one; regression tests cover the three key cases (smaller model can't read it, both models agree, models disagree). **Passes ChatGPT's code-change review.**
+- ChatGPT did NOT run the tests itself, so the scanner as a whole is **not marked verified**. ChatGPT agrees with the fail-safe: if the two models can't independently confirm the serial, pricing is withheld.
+- During the review: no files changed, no money spent, no database or production changes. **Stage two stays on hold until Gary and ChatGPT both sign off.**
+- Branch tips re-checked 18:22 ET: `main` `b311e74` (unchanged), `test/pricing-safety-v1` `2bcbc81`, `test/pricing-gate` `38a7c58` (before this entry).
+
+## 2026-11-30 — Model retirement date re-checked (read-only, Claude, 18:25 ET)
+- RE-VERIFIED on OpenAI's deprecations page: GPT-4o (`gpt-4o-2024-08-06`, `gpt-4o-2024-11-20`) and GPT-4o mini (`gpt-4o-mini-2024-07-18`) — notice Oct 14, 2026, **shutdown Jan 14, 2027**, replacement `gpt-6-luna`. GPT-4.1 and GPT-4.1 mini have the same date and replacement. After shutdown a model "no longer accepts requests through the standard API".
+- Aliases (the scanner uses `gpt-4o-mini` and `gpt-4o`): OpenAI's model pages mark both models **"Deprecated"** and list their default snapshots as `gpt-4o-mini-2024-07-18` and `gpt-4o-2024-08-06` — exactly the snapshots shutting down. The pages don't state in words that the aliases stop on Jan 14, so this is a strong inference, not a quoted statement. Planning should assume the scanner's AI stops on Jan 14, 2027.
+- Still to research (a read-only fetch of OpenAI's model list needed an approval nobody was present to answer at 18:26 ET): a **second, different** current model for the double-check (option M2), and `gpt-6-luna`'s image sizing and token-limit parameter.
+- ChatGPT still wants to independently verify the date itself.
