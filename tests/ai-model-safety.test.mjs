@@ -64,6 +64,7 @@ test("same-model rule is applied at every two-reader step (tiebreak, serial phot
   assert.match(src, /agreed: visionModels\(\)\.independent && Boolean\(b && b\.answer === a\.answer\)/, "tiebreak");
   assert.match(src, /serialPhotoRetry\.serial && !visionModels\(\)\.independent/, "serial photo retry");
   assert.match(src, /p1\.den === p2\.den && !visionModels\(\)\.independent/, "serial close-up");
+  assert.match(src, /serial close-up read 3", readSerialCloseup\(serialImage, visionModels\(\)\.fast/, "close-up read 3 uses the smaller model");
   assert.match(src, /copyrightCloseup: \(\) => !visionModels\(\)\.independent/, "copyright close-up");
   assert.doesNotMatch(src, /process\.env\.OPENAI_(VISION|TIEBREAK)_MODEL \|\|/, "every model choice goes through the registry");
 });
@@ -104,6 +105,50 @@ test("a base card with its detail check present is still priced (the fix did not
   const res = await scan();
   assert.equal(res.body.pricingDecision.allowed, true);
   assert.deepEqual(res.body.comps.items.map((i) => i.price).sort((a, b) => a - b), [10, 14]);
+});
+
+// ---------- Serial close-up: two reads from the same model are never two confirmations ----------
+// Found by ChatGPT's review of b3911dd (2026-11-29 23:00 ET): when the smaller model missed the serial, a third
+// read went to the stronger model, so two gpt-4o reads "confirmed" the serial between themselves.
+async function closeupScan(read, { checkSerials = [null, null] } = {}) {
+  const answers = card({ checkSerials });
+  const seen = { fast: 0 };
+  answers.serial_closeup = (base, n, params) => {
+    const isFast = params.model === visionModels().fast;
+    const serial = isFast ? read.fast[seen.fast++] ?? null : read.strong;
+    return { ...base, stampedSerial: serial, isDate: false };
+  };
+  setup({ env: CS_KEY, answers, cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ files: ["front", "back", "serial"] });
+  return { res, models: fakes.visionCalls.filter((c) => c.name === "serial_closeup").map((c) => c.model) };
+}
+
+test("REGRESSION: smaller model misses the close-up twice, stronger model reads 3/5 → serial NOT confirmed, not priced", async () => {
+  for (const checkSerials of [[null, null], ["3/5", "3/5"]]) {
+    const { res, models } = await closeupScan({ fast: [null, null], strong: "3/5" }, { checkSerials });
+    assert.deepEqual(models, ["gpt-4o-mini", "gpt-4o", "gpt-4o-mini"], "the extra read goes to the smaller model, never a second gpt-4o read");
+    assert.notEqual(res.body.pipeline.fields.serial.status, "confirmed", JSON.stringify(checkSerials));
+    assert.equal(priced(res), false, JSON.stringify(checkSerials));
+    assert.equal(pricingRequests(), 0);
+    assert.doesNotMatch(JSON.stringify(res.body), /confirmed from the close-up photo by two separate reads/);
+  }
+});
+
+test("close-up confirmed only when the two DIFFERENT models agree (smaller model's retry reads 3/5, stronger reads 3/5)", async () => {
+  const { res, models } = await closeupScan({ fast: [null, "3/5"], strong: "3/5" });
+  assert.deepEqual(models, ["gpt-4o-mini", "gpt-4o", "gpt-4o-mini"]);
+  assert.equal(res.body.pipeline.fields.serial.status, "confirmed");
+  assert.match(JSON.stringify(res.body), /Serial 3\/5 confirmed from the close-up photo by two separate reads/);
+  assert.equal(res.body.pricingDecision.allowed, true);
+  assert.deepEqual(res.body.comps.items.map((i) => i.price).sort((a, b) => a - b), [480, 500, 520]);
+});
+
+test("close-up: the two models disagree (3/6 vs 3/5) → not confirmed, not priced", async () => {
+  const { res } = await closeupScan({ fast: [null, "3/6"], strong: "3/5" });
+  assert.notEqual(res.body.pipeline.fields.serial.status, "confirmed");
+  assert.equal(priced(res), false);
+  assert.equal(pricingRequests(), 0);
 });
 
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });

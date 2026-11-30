@@ -1799,10 +1799,11 @@ Strict rules:
       let p1 = c1 && !c1.isDate ? parseSerial(c1.stampedSerial) : null;
       const p2 = c2 && !c2.isDate ? parseSerial(c2.stampedSerial) : null;
       let shown = `"${c1?.stampedSerial ?? "none"}" / "${c2?.stampedSerial ?? "none"}"`;
-      // The smaller model missed the serial (no conflicting value): take one more independent
-      // read with the stronger model; the two stronger reads must still agree exactly.
+      // The smaller model missed the serial (no conflicting value): give the SMALLER model one more read.
+      // Two reads from the stronger model are not independent (same model), so they can never confirm a
+      // serial between themselves; a close-up confirmation always needs both models to agree exactly.
       if (!p1 && p2 && !cleanPart(c1?.stampedSerial)) {
-        const c3 = await safe("serial close-up read 3", readSerialCloseup(serialImage, visionModels().strong, ex));
+        const c3 = await safe("serial close-up read 3", readSerialCloseup(serialImage, visionModels().fast, ex));
         const p3 = c3 && !c3.isDate ? parseSerial(c3.stampedSerial) : null;
         shown += ` / "${c3?.stampedSerial ?? "none"}"`;
         if (p3) p1 = p3;
