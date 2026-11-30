@@ -537,3 +537,44 @@ Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). N
 - New `PRICING_SAFETY_PROPOSAL_openai_guard_v2.md` (v1 unchanged): daily limit PROVISIONAL/unset until offline measurement; inputs resized to ≤2048 px long side, ≤4 images and ≤8 MB per request, upload limit proposed 25→15 MB; `max_tokens` required and ≤1200; library retries off, `askVision` ≤2 retries on 429 only, every attempt counted; worst-case cost formula using prices read on the day of approval (no prices written in). VERIFIED in code: 25 MB upload limit, base64 `detail: high`, no downscale before the main request found, max_tokens values 1200/800/500/180/160/150/100.
 - Gary also said he wants this, once finished, to be mergeable as the evolved scanner — noted; merging to `main` stays a separate approval.
 - Next: ChatGPT review of this commit; then offline testing (no network, no keys, no spending). No DB change (read-only SELECTs only), no credential, no paid call, production untouched.
+
+## 2026-11-29 — Claude: OFFLINE TESTING of the spending safeguards (TESTED offline, 19:05–19:45 ET)
+- Gary approved offline testing only (18:59 ET, on ChatGPT's recommendation after its review of `ef43464`): no real API calls, DB modifications, credentials, production changes or merge.
+- Commit `eb5a31e` on `test/pricing-safety-v1` — **tests only, `api/` unchanged** (verified `git diff -- api` empty). `main` still `b311e74` (verified with `git ls-remote`).
+- Re-run after the change (local, Node 22): offline 65/65, scan-log 6/6, scan pathways 24/24.
+
+### 1. OpenAI usage (fake OpenAI, 24 pathway scenarios = 28 scans) — `tests/offline/openai-usage-report.py`
+- VERIFIED (harness): max **6 OpenAI requests per scan** (identification gpt-4o-mini 1200 tok, combined check gpt-4o-mini 800, strong check gpt-4o 500, up to 3 tiebreaks 150 on gpt-4o/gpt-4o-mini); every request had `max_tokens`; max 2 images per request; all at `detail: high`.
+- Forced 429 twice on every request: all 24 tests still pass; exactly 3 attempts per request (max 18 per scan). Forced 3 times: scans give up after the 3rd attempt (22/24 tests fail as expected) — no runaway retries from `askVision`.
+- The OpenAI client is created with only `apiKey` (no `maxRetries`), so the library's own default retries also apply in real use — not measurable with the fake; still UNVERIFIED.
+- NOT measured: serial-photo retry, copyright close-up and the 100/150/160/180-token checks never triggered in the harness (its photos are tiny), so the real per-scan maximum can exceed 6.
+- Fake fix during testing: two identical simultaneous requests shared one retry counter in my fake (test bug, not scanner); now keyed per request.
+
+### 2. Billable CardSight/TheCardAPI requests per scan (same run)
+- VERIFIED (harness): up to **12 per fully priced scan** (1 identify + 1 catalog + 1 card info + 8 sold-price pages + 1 TheCardAPI); **1 per ordinary scan** (CardSight identify runs on every scan, even ineligible ones). No provider 429s simulated.
+- Consequence for the shared 20/day TEST cap: about **1 priced scan a day**, and ~20 plain scans would use the cap on identify alone. NEW REQUIREMENT for implementation: if a unit is refused part-way through a sold-price lookup, the partial pages must be discarded and the scan reported as not priced (never priced from partial data).
+
+### 3. Counter SQL on a throwaway local PostgreSQL 16.15 (unix socket only, deleted after) — `tests/db/run-counter-sql-tests.sh`: **53/53 PASS**
+- The proposed SQL (counter v3 + OpenAI guard v1, copied verbatim) applied cleanly on a local stand-in for Supabase's roles and default grants (as found read-only on the isolated DB).
+- Permissions: PUBLIC none (B1); exact ACL = owner + `gv_billable_counter` EXECUTE only (B2); `anon`, `authenticated`, `service_role` refused on both tables and both functions (incl. service_role, via the explicit revoke); counter role refused on all tables and CREATE, allowed only the functions; role attributes all false, connlimit 5 (8 connections → 3 refused), statement_timeout 2 s works; negative control: an unrevoked function IS reported as PUBLIC EXECUTE.
+- Caps: 50 simultaneous paid takes (both providers) → exactly 20 (10+10, single row `used=20`); then every take says `limit`; 100 simultaneous OpenAI takes → exactly 60; bad providers refused; table constraints reject used=21, mismatched breakdown, used=61, a second control row, and environment≠isolated-test.
+- Kill switch: switch-off waits while a take is in flight (lock_timeout hit); that in-flight take is granted; the next take is refused. Live race (16 workers, ~3 s): ~90 granted before switch-off, **0 granted** among ~76 takes started after it.
+- Rollback: switch off and `nologin` work immediately. **BUG FOUND in v2 §7 step 5:** `drop role gv_billable_counter` fails ("privileges for schema public", "privileges for function gv_take_openai()"). Corrected order tested: revoke the role's function rights and schema usage → drop functions → drop tables → drop role (`tests/db/rollback_corrected.sql`); nothing left; rebuild works.
+- **CORRECTION to counter v4 (my error):** v4 said `has_function_privilege('public', …)` "would fail with an error". Tested: PostgreSQL accepts `public` as the PUBLIC pseudo-role and answers correctly (unrevoked → true, revoked → false). v3's line was valid; v4's `aclexplode` check is also valid and stricter (exact list) and stays.
+- Limit: local PostgreSQL 16; Supabase isolated DB runs 17 — the same checks must be re-run there before any switch is turned on (needs approval).
+
+### 4. Resizing (synthetic photos, OCR by local Tesseract as a stand-in) — `tests/offline/resize-serial-check.py`
+- VERIFIED from OpenAI's docs: GPT-4o / GPT-4o-mini at detail high fit images in 2048×2048, then scale the shortest side to 768 px. So a 12 MP photo is seen as 768×1024, whatever we upload.
+- 9 synthetic 12 MP card photos (card filling 90/60/40% of frame; serials 1.5/2/3 mm): resizing to 2048 px changed **nothing** in what the model would see (9/9 identical), and cut upload size ~78% (e.g. 2.8 MB → 0.6 MB). Image tokens are the same either way (set by OpenAI's resize), so resizing saves upload time, not tokens.
+- The real limit is OpenAI's 768 px view: 1.5 mm serial on a card filling 40% of the frame ≈ 7 px tall → unreadable (OCR miss). Model-view reads 7/9. Accuracy idea for later (not proposed yet): crop to the card before sending and/or rely on a serial close-up photo.
+- NOT verified: real cards and the real AI. Tesseract is only a proxy. A real-card check needs Gary's photos.
+
+### 5. Estimated cost (upper bound; no real calls)
+- Image tokens per 12 MP photo (OpenAI docs): gpt-4o 765, gpt-4o-mini 25,501 (mini's tile tokens are larger, so its images cost about the same as gpt-4o's).
+- Prices used: gpt-4o-mini $0.15 / $0.60, gpt-4o $2.50 / $10.00 per 1M input/output tokens — from third-party listings; **OpenAI's own pricing page was not re-read** (the fetch needed an approval nobody was present to give). To confirm before approving a limit.
+- Worst measured scan: 6 requests ≈ **$0.039** upper bound (full max_tokens, full-photo tokens for every image); **$0.12** if every request were retried twice and all attempts billed. E.g. 10 scans/day ≤ $0.39 ($1.16 with all retries); 20 scans/day ≤ $0.78 ($2.33).
+- Provisional OpenAI limits (still PROVISIONAL — Gary decides): per-scan cap = measured 6 + 2 = 8 (to be re-measured once the unmeasured paths are exercised); daily = scans/day × 8, e.g. 10 scans → 80, or keep 60 (≈7 scans).
+
+### Still open / next
+- ChatGPT review of `eb5a31e` and these results. Then decisions: OpenAI daily limit; whether to exercise the unmeasured OpenAI paths offline; the partial-pricing requirement; real-card resize check (needs photos); re-running the SQL checks on the isolated Supabase DB (needs approval); the default-grants investigation.
+- Nothing implemented in the scanner; no DB modification (local throwaway PostgreSQL only); no credentials; no paid calls; production untouched; no merge.
