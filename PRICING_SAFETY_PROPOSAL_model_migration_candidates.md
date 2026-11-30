@@ -136,3 +136,16 @@ Same list for both; neither is clearly cheaper to integrate on the evidence gath
 
 ### 8c. Suggested next step (nothing approved)
 Benchmark **both** a Gemini and a Claude verifier against the same 30 cards (alongside gpt-6-luna + gpt-6.1-terra), measuring the section-11 pass/fail rules plus "wrong together" rate, before choosing. That needs Gary's approval for two new TEST keys and a higher benchmark spending cap (still small per scan, but the $15 cap was sized for fewer options).
+
+## 9. Fair, blind benchmark conditions (ChatGPT's requirement, 2026-11-30 18:32 ET)
+Goal: the most accurate scanner, regardless of which company supplies the AI. Every candidate (gpt-6-luna, gpt-6.1-terra, the Gemini verifier, the Claude verifier, and today's gpt-4o-mini + gpt-4o as the baseline) gets **identical conditions**:
+1. **Blind reads.** No model ever sees another model's answer, the scanner's earlier readings, the catalog's guess, or the owner's label before giving its own identification. Each call gets only the card photos, plus the checklist's list of possible parallels where a step needs it (as today).
+2. **Same inputs.** The same 30 card photo sets (front, back, serial close-up where taken), the same image preparation (resize rule applied identically), and the same order of cards.
+3. **Same task wording.** One neutral instruction text per call type, translated only as far as each company's API format requires (schema syntax), with the translation reviewed by ChatGPT so no candidate gets a better-worded prompt. No company-specific tuning before the first run.
+4. **Same settings.** Answer-length limits and reasoning/"thinking" effort set to comparable documented levels and recorded per model; temperature or equivalent fixed where the API allows; exact model IDs pinned and recorded with the date.
+5. **Same repeats and order.** 3 runs per card per candidate; candidates interleaved per card (not one company's runs first) so a provider-side change during the run affects all evenly; every request and answer logged.
+6. **Same scoring.** Answers scored automatically against Gary's owner-confirmed labels by the same script, with the model's identity hidden in the scoring output until the totals are final; any manual judgment calls made by Gary/ChatGPT without seeing which model answered.
+7. **Same failure rules.** An empty, cut-off, refused, timed-out or malformed answer counts as "cannot confirm" for every candidate (never retried selectively for one provider beyond the shared retry rule).
+8. **Report everything.** Section-11 pass/fail results per candidate and per pair, plus the "wrong together" rate for each pair; rejected candidates and reasons added to section 7. Nothing is recommended to Gary until ChatGPT has reviewed the evidence.
+
+**Checked in today's code (`2bcbc81`, read-only):** the scanner's own readers are already blind to each other — the main reading, combined check and strong check start together from the photos only (`Promise.all` in `api/scan.js`); their instruction examples are fixed text from `api/_lib/prompt-examples.js`, not taken from another reading; the parallel tiebreak and the serial close-up reads receive only the photo and the checklist's candidate list. Any new verifier must keep this property, and a test will be added for it when the integration is built (not now).
