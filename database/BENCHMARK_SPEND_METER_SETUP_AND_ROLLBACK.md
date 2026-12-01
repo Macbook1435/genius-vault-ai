@@ -18,6 +18,17 @@ Lives in `database/`, which `.vercelignore` keeps out of deploys.
 3. Record the default privileges (they were verified on 2026-11-29: Supabase grants new tables/functions to `anon`, `authenticated`, `service_role`), so the revokes in the migration are known to be needed.
 4. Record the current list of `public` tables and functions (for a before/after comparison).
 
+### 2a. Pre-check results (run read-only 2026-11-30 19:12 ET, Gary approved 19:08 ET)
+| Check | Result |
+|---|---|
+| Target | database `postgres`, **PostgreSQL 17.12**, project `wmnrbbhtbezrpcsxmzmx` (isolated test) ✔ |
+| Name collisions (table, 2 functions, role) | `null, null, null, 0` — nothing exists ✔ |
+| Public schema now | 24 tables, 5 functions (baseline for the before/after comparison) |
+| Schemas every login can use (PUBLIC) | only `public`, `pg_catalog`, `information_schema` |
+| Tables/views every login can read, outside the system catalogs | `extensions.pg_stat_statements` and `…_info` are granted to PUBLIC, **but PUBLIC has no USAGE on schema `extensions`, so they are unreachable**; no `public` table is readable by PUBLIC |
+| Functions every login can run (outside `pg_catalog`, in usable schemas) | 12: eleven `information_schema._pg_*` type helpers (not security definer: they run with the caller's own rights and read no data), plus `public.rls_auto_enable()` (security definer but returns `event_trigger`, so it cannot be called directly) |
+Nothing was changed.
+
 ## 3. Apply (needs Gary's approval — database change)
 1. Apply migration `gv_bench_spend` = `tests/db/bench_spend.sql` (table with row-level security and no policies; explicit revokes from `public, anon, authenticated, service_role`; both functions `security definer` with fixed `search_path`; every kill switch starts **OFF**).
 2. Insert the cap rows for **phase 1 only** (micro-USD), all switches OFF:
@@ -30,12 +41,19 @@ Lives in `database/`, which `.vercelignore` keeps out of deploys.
    `grant execute on function public.gv_bench_reserve(text, bigint), public.gv_bench_settle(text, bigint, bigint) to gv_bench_runner;`
    Password set by Gary in the Supabase dashboard, never typed into chat; stored only on Gary's computer in a file outside the repository. Whether Supabase's connection pooler accepts this custom login role is **still unverified** (same open point as counter v2 option C) — checked as the first post-apply test; if it does not, stop and decide (no fallback to the admin key).
 4. The runner reads the meter only through these two functions. It cannot read or change the table, raise a cap, or turn a switch on.
+5. **No path to scanner or customer data (ChatGPT, 19:05 ET).** A new login automatically gets whatever is granted to PUBLIC. The 2a results show that is only metadata (table and column names in the system catalogs, as in any PostgreSQL database), type-helper functions running with the caller's rights, and an event-trigger function that cannot be called. It gets nothing in `auth`, `storage`, `extensions` or any other schema, and no `public` table. The two meter functions are `security definer` but touch only `gv_bench_spend`. This is **proven after creation** by the exhaustive checks in section 4 item 6 — not assumed.
 
 ## 4. Verify after applying (read-only checks + the meter's own refusals; no spending)
 1. Permissions, exact (same method as counter v4): PUBLIC has nothing (`aclexplode`, grantee 0); full access list = owner + `gv_bench_runner` EXECUTE on the two functions only; `anon`, `authenticated`, `service_role` have no table rights and no EXECUTE.
 2. Role attributes of `gv_bench_runner`: not superuser, no bypassrls, no createrole/createdb/replication, noinherit, connection limit 2, member of no role.
 3. Behaviour with switches OFF (costs nothing): as `gv_bench_runner`, `select gv_bench_reserve('openai', 1)` → `disabled`; `select * from gv_bench_spend` → permission denied; `update gv_bench_spend set enabled = true` → permission denied.
 4. Pooler / connection check from Gary's computer with the runner role (section 3.3).
+6. **Exhaustive data-reach check for `gv_bench_runner` (all expected results exact):**
+   - every table, view and materialized view in **every** schema: `has_table_privilege('gv_bench_runner', oid, 'SELECT' / 'INSERT' / 'UPDATE' / 'DELETE')` → **false for all** (including every `gv_*` scanner, collection, account, entitlement, scan-log and usage table);
+   - every schema except `public`, `pg_catalog`, `information_schema`: `has_schema_privilege(…, 'USAGE')` → false;
+   - every **security-definer** function in every schema it can use: `has_function_privilege('gv_bench_runner', oid, 'EXECUTE')` → true **only** for `gv_bench_reserve` and `gv_bench_settle` (`rls_auto_enable` appears too but is event-trigger only — verified not callable: calling it must fail);
+   - behaviour: as `gv_bench_runner`, `select count(*)` on `gv_scan_log`, `gv_accounts`, `gv_collection_copies`, `gv_entitlements` → permission denied; calling `gv_reserve_scan`, `gv_usage_count`, `gv_count_api_calls`, `gv_record_scan_observation` → permission denied.
+   Any other result → stop and roll back.
 5. Results recorded in `AI_HANDOFF.md`. Any mismatch → do not proceed; roll back (section 5).
 Switching the meter ON (setting `enabled = true` for the total and a provider) happens only when Gary approves starting phase 1 — a separate step.
 
@@ -44,14 +62,15 @@ Switching the meter ON (setting `enabled = true` for the total and a provider) h
 2. **Cut off the runner:** `alter role gv_bench_runner nologin;` then revoke its rights:
    `revoke all on function public.gv_bench_reserve(text, bigint), public.gv_bench_settle(text, bigint, bigint) from gv_bench_runner;`
    `revoke usage on schema public from gv_bench_runner;`
-3. **Provider side:** delete the three benchmark API keys at OpenAI, Google and Anthropic (and their benchmark projects/workspace if created only for this).
-4. **Keep the record before removing anything:** `select * from public.gv_bench_spend;` copied into `AI_HANDOFF.md` (final spend, overage, caps).
-5. **Remove the objects** (order tested locally: rights first, then functions, table, role — the counter's earlier rollback failed when the role still had rights):
+3. **Wait for outstanding requests (ChatGPT, 19:05 ET):** the runner is stopped; then check `select provider, reserved_micro from public.gv_bench_spend;` until **every `reserved_micro` is 0** (each in-flight request has been settled with its real cost). The runner sends one request at a time with a provider timeout, so this normally clears within that timeout. If a reservation is still open after the timeout, it is settled at its full reservation (unknown cost = maximum) and noted.
+4. **Provider side:** delete the three benchmark API keys at OpenAI, Google and Anthropic (and their benchmark projects/workspace if created only for this).
+5. **Reconcile before deleting anything:** copy `select * from public.gv_bench_spend;` into `AI_HANDOFF.md`; then compare each provider's meter spend with that provider's own usage/billing page (which can lag — re-check the next day) and record both figures and any difference. **The spending records are deleted only after this reconciliation is recorded.**
+6. **Remove the objects** (order tested locally: rights first, then functions, table, role — the counter's earlier rollback failed when the role still had rights):
    `drop function if exists public.gv_bench_reserve(text, bigint);`
    `drop function if exists public.gv_bench_settle(text, bigint, bigint);`
    `drop table if exists public.gv_bench_spend;`
    `drop role if exists gv_bench_runner;`
-6. **Confirm:** the pre-check query from section 2.2 again → `null, null, null, 0`.
+7. **Confirm:** the pre-check query from section 2.2 again → `null, null, null, 0`.
 Nothing else in the isolated test database is touched, so no other data can be lost. Production: nothing to roll back.
 
 ## 6. The in-progress-request limitation and how it is contained
@@ -59,14 +78,14 @@ Nothing else in the isolated test database is touched, so no other data can be l
 - **Bounded by design:**
   1. The runner is **sequential**: at most one request is in flight at any moment (connection limit 2 leaves one spare for the kill switch / checks).
   2. Every request is reserved at its **worst case** before sending, so an in-flight request can only overspend if the published worst case was wrong (an overage), which then stops everything and is charged in full.
-  3. Worst single-request reservation in phase 1 ≈ Claude Sonnet 5.5 identification (2 photos at the 4,784-token maximum + instructions + 1,200 + 1,000 reasoning tokens) ≈ **$0.04**; so in normal operation the ceiling can be passed by at most about that amount, and only if the estimate was wrong.
+  3. For scale only: the largest single-request reservation in phase 1 is about **$0.04** (Claude Sonnet 5.5 identification, 2 photos at the published 4,784-token maximum + instructions + 1,200 answer + 1,000 reasoning tokens). **This is an estimate under published pricing and image rules, NOT a cap on overspending** (wording corrected after ChatGPT's review, 19:05 ET). If a provider charges more than its published rules imply, a single in-flight request could cost more than its reservation; the meter then records the full amount, stops everything, and the overspend is reported — but it cannot prevent that charge.
   4. Provider-side hard stops are set **below** the phase caps as a second layer (they can lag slightly per the providers' docs).
   5. A per-request answer-length limit is always sent, so no request can run unbounded output.
-- **Stated plainly:** the $15 is a ceiling enforced before every request, not a guarantee against a provider charging more than its published prices for a request already sent.
+- **Stated plainly:** the $15 is a ceiling enforced before every request. It is **not** an absolute guarantee: a request already sent can cost more than estimated if a provider charges beyond its published rules, and provider-side hard stops can lag. The design keeps any such overspend to the requests already in flight (one at a time), records it in full, and stops the benchmark.
 
 ## 7. Approvals needed (in order; none given)
 1. ChatGPT review of this plan.
-2. Gary: run the read-only pre-checks (section 2).
+2. ~~Gary: run the read-only pre-checks (section 2).~~ DONE 2026-11-30 19:12 ET (approved 19:08 ET) — results in 2a.
 3. Gary: apply the migration and phase-1 cap rows (section 3.1–3.2) — database change.
 4. Gary: create `gv_bench_runner` and its password (section 3.3) — new secret.
 5. Gary: verification results accepted (section 4).
