@@ -213,3 +213,85 @@ test("9. full offline dry run: 10 cards × 5 arms, blind and interleaved, within
   const spent = Object.fromEntries(["openai", "google", "anthropic", "total"].map((k) => [k, store.rows[k].spent / USD]));
   console.log("DRY-RUN SPEND (simulated usage: half the image maximum, 70% of the answer limit; USD):", JSON.stringify(spent));
 });
+
+// ---------- Settlement hardening (ChatGPT's request, 2026-11-30 19:36 ET; approved by Gary 19:37 ET, offline only) ----------
+// A settlement must not be able to corrupt the meter: no negative costs, no unknown or fake reservations, no wrong
+// provider or amount supplied by the caller, and no settling the same reservation twice.
+test("10. negative cost is refused and changes nothing", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  const r = await meter.reserve("openai", 100_000);
+  const before = JSON.stringify(store.rows);
+  assert.deepEqual(await meter.settle(r, -5_000_000), { ok: false, reason: "negative_cost" });
+  assert.deepEqual(await meter.settle(r, 1.5), { ok: false, reason: "negative_cost" }, "non-integer refused too");
+  assert.equal(JSON.stringify(store.rows), before, "spent, reserved and switches unchanged");
+  assert.equal((await meter.settle(r, 40_000)).ok, true, "the real settlement still works afterwards");
+  assert.equal(store.rows.openai.spent, 40_000);
+});
+
+test("11. unknown, missing or made-up reservation IDs are refused and change nothing", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  await meter.reserve("google", 50_000);
+  const before = JSON.stringify(store.rows);
+  for (const id of [999, 0, -1, null, undefined, "1", 1.5]) {
+    const out = await meter.settle({ id }, 10);
+    assert.equal(out.ok, false, String(id));
+    assert.match(out.reason, /^(unknown_reservation|bad_reservation)$/, String(id));
+  }
+  assert.equal(JSON.stringify(store.rows), before);
+});
+
+test("12. the caller cannot choose the provider or the reserved amount at settlement", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  const r = await meter.reserve("anthropic", 200_000);
+  // a forged reservation object claiming another provider and a huge amount: only the ID is used
+  const forged = { ...r, provider: "openai", amount: 999_999_999 };
+  const out = await meter.settle(forged, 150_000);
+  assert.equal(out.ok, true);
+  assert.equal(store.rows.anthropic.spent, 150_000, "charged to the provider in the ledger");
+  assert.equal(store.rows.anthropic.reserved, 0, "released exactly the ledger amount");
+  assert.equal(store.rows.openai.spent, 0);
+  assert.equal(store.rows.openai.reserved, 0);
+  assert.equal(store.rows.total.reserved, 0);
+});
+
+test("13. a reservation can be settled only once (duplicate settlement refused, books unchanged)", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  const r = await meter.reserve("openai", 100_000);
+  assert.equal((await meter.settle(r, 60_000)).ok, true);
+  const before = JSON.stringify(store.rows);
+  assert.deepEqual(await meter.settle(r, 0), { ok: false, reason: "already_settled" });
+  assert.deepEqual(await meter.settle(r, null), { ok: false, reason: "already_settled" });
+  assert.equal(JSON.stringify(store.rows), before);
+  // simultaneous duplicates: exactly one wins
+  const r2 = await meter.reserve("openai", 100_000);
+  const outs = await Promise.all(Array.from({ length: 10 }, () => meter.settle(r2, 70_000)));
+  assert.equal(outs.filter((o) => o.ok).length, 1);
+  assert.equal(store.rows.openai.spent, 130_000);
+  assert.equal(store.rows.openai.reserved, 0);
+});
+
+test("14. invalid providers and amounts are refused at reservation", async () => {
+  const { meter, store } = meterWith(ROUND1_CAPS);
+  for (const p of ["x", "", null, "OPENAI", "total"]) assert.equal((await meter.reserve(p, 10)).ok, false, String(p));
+  for (const a of [0, -1, 1.5, null, Infinity]) assert.deepEqual(await meter.reserve("openai", a), { ok: false, reason: "bad_amount" }, String(a));
+  assert.equal(store.rows.total.reserved, 0);
+});
+
+test("15. a settlement the meter refuses stops that arm at once (the runner never keeps going on bad books)", async () => {
+  const store = memoryStore({ caps: ROUND1_CAPS, enabled: ALL_ON });
+  const real = createSpendMeter(store);
+  const meter = { reserve: real.reserve, settle: async () => ({ ok: false, reason: "already_settled" }) };
+  const fake = fakeProviders();
+  const out = await runBenchmark({ cards: cards(5), arms: [{ id: "A1", calls: [call("gpt-6-luna")] }], providers: fake.providers, meter });
+  assert.equal(fake.sent.openai, 1);
+  assert.equal(out.incomplete.A1, "settle_already_settled");
+});
+
+test("16. meter unavailable at settlement → reported as meter_unavailable, arm stopped", async () => {
+  const store = memoryStore({ caps: ROUND1_CAPS, enabled: ALL_ON });
+  const meter = createSpendMeter({ reserve: store.reserve, settle: async () => { throw new Error("database down"); } });
+  const fake = fakeProviders();
+  const out = await runBenchmark({ cards: cards(3), arms: [{ id: "A1", calls: [call("gpt-6-luna")] }], providers: fake.providers, meter });
+  assert.equal(fake.sent.openai, 1);
+  assert.equal(out.incomplete.A1, "settle_meter_unavailable");
+});

@@ -13,26 +13,38 @@ import { PROVIDERS } from "./prices.mjs";
 export function memoryStore({ caps, enabled = {} }) {
   const rows = {};
   for (const k of [...PROVIDERS, "total"]) rows[k] = { cap: caps[k] ?? 0, spent: 0, reserved: 0, overage: 0, enabled: enabled[k] ?? false };
+  // Reservation ledger (v2, mirrors tests/db/bench_spend_v2_settle_fix.sql): settle takes only the reservation ID
+  // and the actual cost; provider and reserved amount come from the ledger; each reservation settles exactly once.
+  const ledger = new Map();
+  let nextId = 1;
   let chain = Promise.resolve();
   const locked = (fn) => (chain = chain.then(fn, fn));
   return {
-    rows,
+    rows, ledger,
     setEnabled: (k, on) => locked(() => { rows[k].enabled = on; }),
     reserve: (provider, amount) => locked(() => {
+      if (!PROVIDERS.includes(provider)) return { ok: false, reason: "bad_provider" };
+      if (!Number.isInteger(amount) || amount <= 0) return { ok: false, reason: "bad_amount" };
       const t = rows.total, r = rows[provider];
-      if (!r) return { ok: false, reason: "bad_provider" };
       if (!r.enabled || !t.enabled) return { ok: false, reason: "disabled" };
       if (r.spent + r.reserved + amount > r.cap || t.spent + t.reserved + amount > t.cap) return { ok: false, reason: "cap" };
       r.reserved += amount; t.reserved += amount;
-      return { ok: true };
+      const id = nextId++;
+      ledger.set(id, { provider, amount, settled: false });
+      return { ok: true, id };
     }),
-    settle: (provider, reserved, actual) => locked(() => {
-      const t = rows.total, r = rows[provider];
-      const charge = actual == null ? reserved : actual;             // full actual cost, never capped
-      const over = actual == null ? 0 : Math.max(actual - reserved, 0);
-      for (const x of [r, t]) { x.reserved -= reserved; x.spent += charge; x.overage += over; }
+    settle: (id, actual) => locked(() => {
+      if (!Number.isInteger(id)) return { ok: false, reason: "bad_reservation" };
+      if (actual != null && (!Number.isInteger(actual) || actual < 0)) return { ok: false, reason: "negative_cost" };
+      const v = ledger.get(id);
+      if (!v) return { ok: false, reason: "unknown_reservation" };
+      if (v.settled) return { ok: false, reason: "already_settled" };
+      const charge = actual == null ? v.amount : actual;               // full actual cost, never capped
+      const over = actual == null ? 0 : Math.max(actual - v.amount, 0);
+      for (const x of [rows[v.provider], rows.total]) { x.reserved -= v.amount; x.spent += charge; x.overage += over; }
+      v.settled = true; v.charged = charge;
       if (over > 0) for (const k of Object.keys(rows)) rows[k].enabled = false; // stop the entire benchmark
-      return { charged: charge, overage: over };
+      return { ok: true, charged: charge, overage: over };
     }),
   };
 }
@@ -43,13 +55,18 @@ export function createSpendMeter(store) {
       if (!Number.isInteger(amount) || amount <= 0) return { ok: false, reason: "bad_amount" };
       try {
         const r = await store.reserve(provider, amount);
-        return r && r.ok === true ? { ok: true, provider, amount } : { ok: false, reason: r?.reason || "refused" };
+        return r && r.ok === true && r.id != null ? { ok: true, id: r.id, provider, amount } : { ok: false, reason: r?.reason || "refused" };
       } catch {
         return { ok: false, reason: "meter_unavailable" }; // fail closed
       }
     },
+    // Settles by reservation ID only; the store decides provider and amount from its own ledger.
     async settle(reservation, actual) {
-      return store.settle(reservation.provider, reservation.amount, actual);
+      try {
+        return await store.settle(reservation.id, actual);
+      } catch {
+        return { ok: false, reason: "meter_unavailable" };
+      }
     },
   };
 }
