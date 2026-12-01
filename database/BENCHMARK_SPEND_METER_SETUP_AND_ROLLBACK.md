@@ -90,3 +90,8 @@ Nothing else in the isolated test database is touched, so no other data can be l
 4. Gary: create `gv_bench_runner` and its password (section 3.3) — new secret.
 5. Gary: verification results accepted (section 4).
 6. Separately later: provider keys, switching the meter ON, starting phase 1.
+
+## 8. Update 2026-11-30 20:00 ET — v1 applied; v2 settlement fix ready but NOT applied
+- v1 (`tests/db/bench_spend.sql` at `0df7fe7`) was applied to the isolated test DB at 19:33 ET with the phase-1 caps and every switch OFF, and verified (see `AI_HANDOFF.md`, commit `281412a`).
+- v1's settle function trusts its caller (negative costs, fake amounts, duplicates). The fix is the v2 upgrade `tests/db/bench_spend_v2_settle_fix.sql` (`8ef9a80`): reservation ledger, settle by ID only, once only, costs ≥ 0. It is **not applied**; applying it needs Gary's separate approval and **must happen before `gv_bench_runner` is created** (section 3.3 then grants EXECUTE on `gv_bench_reserve(text, bigint)` and `gv_bench_settle(bigint, bigint)`, and the runner also needs nothing on the ledger table).
+- Rollback after v2: same order as section 5, plus `drop table if exists public.gv_bench_reservations;` after the functions and before `gv_bench_spend`; and the ledger is copied into `AI_HANDOFF.md` together with the spend rows during reconciliation.
