@@ -773,3 +773,11 @@ Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). N
 - Still to run at that prompt (read-only): `select session_user, current_user;` (expect gv_bench_runner twice), `set role postgres;` (expect permission denied), `select gv_bench_reserve('openai', 1);` (expect disabled), `select count(*) from gv_bench_spend;` (expect permission denied).
 - Follow-up (ChatGPT): make a short, repeatable way to run these tests so Gary never retypes the long command. Proposal: a psql service entry or a one-word alias on Gary's Mac, password kept in macOS Keychain or ~/.pgpass, never in the repo. Needs Gary's OK.
 - No spending, all four switches OFF, no production change, stage two paused.
+
+## 2026-12-03 10:40–10:53 ET — Restricted login: all 4 real sign-in checks PASSED (isolated test DB)
+Signed in from Gary's iMac as `gv_bench_runner.wmnrbbhtbezrpcsxmzmx` through the session pooler (encrypted). Typed by Gary, read back aloud; ChatGPT confirmed from a screenshot that all four passed.
+1. `select session_user, current_user;` → `gv_bench_runner | gv_bench_runner` (1 row). PASS.
+2. `set role postgres;` → `ERROR: permission denied to set role "postgres"`. PASS. This closes the harness-only mismatch from 2026-11-30: a real runner sign-in cannot become the admin role.
+3. `select gv_bench_reserve('openai', 1);` → `{"ok": false, "reason": "disabled"}` (1 row). PASS. Switches OFF, nothing reserved or spent.
+4. `select count(*) from gv_bench_spend;` → `ERROR: permission denied for table gv_bench_spend`. PASS. (The first try had a "select" typo, which gave a syntax error; it passed after the fix.)
+**Restricted login fully proven.** Together with the 75-object security tests (2026-11-30), the runner can only call the two meter functions. No spending, all switches OFF, no production change, stage two paused. Next: Gary/ChatGPT choose the next scanner development step (proposal in chat, 10:55 ET).
