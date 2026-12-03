@@ -755,3 +755,11 @@ Approval status: TEST-only implementation (Gary 17:46 ET; "Proceed" 17:54 ET). N
   2. Avoid long typing: e.g. Claude puts the connection line plus the 4 checks in a small file Gary downloads, and he runs it with a short typed command (have ChatGPT review it first). Or use a desktop database app with the same host, port, user and sslmode=require.
   3. Expected results: `session_user`/`current_user` = `gv_bench_runner`; `set role postgres` → permission denied; `select gv_bench_reserve('openai',1)` → `{"ok": false, "reason": "disabled"}`; `select count(*) from gv_bench_spend` → permission denied.
   4. Record the results here and in MASTER_INVENTORY; then Gary and ChatGPT decide the next step. Stage two stays paused until Gary says otherwise.
+
+## 2026-12-03 09:10–09:25 ET — Resumed: psql installed on Gary's iMac (no database connection yet)
+- Side note: ChatGPT asked this chat to confirm Shopify collector-tag work (94 products, 462 tags). **This chat/repo has no Shopify work on record:** no CSV, no applied tags, no backup, no store access. That is being checked in the Shopify conversation instead; nothing here changed.
+- Gary's iMac: `psql --version` → command not found. Homebrew 4.6.11 present. `brew list` showed neither `libpq` nor `postgresql` (ChatGPT read the screenshot).
+- ChatGPT recommended installing only `libpq` (client only, no server, no DB connection); Gary asked about the risks, then **approved**. `brew install libpq` installed libpq 19.0 plus its standard dependencies (openssl 3, krb5 1.22.3, and two upgrades, ca-certificates and readline). Undo: `brew uninstall libpq`.
+- Verified: `/opt/homebrew/opt/libpq/bin/psql --version` → **psql (PostgreSQL) 19.0**. PATH not changed (ChatGPT: not needed now); use the full path.
+- macOS still blocks pasting into Terminal; Gary types commands (not overridden).
+- **No database connection made yet.** Next: confirm the target is only the isolated test DB, then the 4 sign-in checks (20:35 ET 11-30 entry). Switches OFF, no spending, no production change, stage two paused.
