@@ -3,10 +3,15 @@
 // Every request is reserved on the spend meter first; a refused reservation means the request is NOT sent and the
 // arm stops (INCOMPLETE). At most 1 retry per request. Every request and outcome is logged.
 import { MODELS, worstCaseMicroUsd, actualMicroUsd } from "./prices.mjs";
+import { METER_FAULTS } from "./spend-meter.mjs";
 
 export async function runBenchmark({ cards, arms, providers, meter, when = new Date(), log = [] }) {
   const stopped = new Map(); // arm id -> reason
   const results = [];
+  // A meter fault (unreachable, wrong login, unexpected answer) or ANY refused settlement means the books can't be
+  // trusted: stop EVERY arm, not just this one. Normal refusals ("cap", "disabled") stop only the arm.
+  let halted = null;
+  const haltAll = (reason) => { halted = reason; for (const a of arms) if (!stopped.has(a.id)) stopped.set(a.id, reason); };
   for (const card of cards) {
     for (const arm of arms) {
       if (stopped.has(arm.id)) continue;
@@ -19,7 +24,11 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
           try { worst = worstCaseMicroUsd({ model, images: call.images, promptChars: call.prompt.length, maxOutputTokens: call.maxOutputTokens, reasoningAllowance: call.reasoningAllowance || 0, when }); }
           catch (e) { stopped.set(arm.id, e.code || "cost_unknown"); log.push({ card: card.id, arm: arm.id, model, attempt, sent: false, reason: e.code }); break; }
           const res = await meter.reserve(provider, worst);
-          if (!res.ok) { stopped.set(arm.id, res.reason); log.push({ card: card.id, arm: arm.id, model, attempt, sent: false, reason: res.reason, worst }); break; }
+          if (!res.ok) {
+            log.push({ card: card.id, arm: arm.id, model, attempt, sent: false, reason: res.reason, worst });
+            if (METER_FAULTS.includes(res.reason)) haltAll(res.reason); else stopped.set(arm.id, res.reason);
+            break;
+          }
           let reply = null, actual = null;
           try {
             reply = await providers[provider]({ model, card: card.id, photos: card.photos.slice(0, call.images), task: call.prompt, maxOutputTokens: call.maxOutputTokens });
@@ -28,7 +37,7 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
           const settled = await meter.settle(res, actual);
           log.push({ card: card.id, arm: arm.id, model, attempt, sent: true, worst, actual, charged: settled.charged, overage: settled.overage, ok: Boolean(reply?.answer), settle: settled.ok ? "ok" : settled.reason });
           // A settlement the meter does not accept means the books may be wrong: stop this arm at once.
-          if (!settled.ok) { stopped.set(arm.id, `settle_${settled.reason}`); break; }
+          if (!settled.ok) { haltAll(`settle_${settled.reason}`); break; }
           answer = reply?.answer ?? null;
         }
         results.push({ card: card.id, arm: arm.id, call: call.name, answer });
@@ -36,5 +45,5 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
       }
     }
   }
-  return { results, log, incomplete: Object.fromEntries(stopped) };
+  return { results, log, incomplete: Object.fromEntries(stopped), halted };
 }

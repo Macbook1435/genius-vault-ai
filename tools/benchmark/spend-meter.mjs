@@ -49,24 +49,30 @@ export function memoryStore({ caps, enabled = {} }) {
   };
 }
 
+// Failures that mean the METER itself can't be trusted, or isn't the isolated test meter (not a normal refusal like
+// "cap" or "disabled"). The runner
+// stops the WHOLE benchmark on any of these (run.mjs), not just one arm.
+export const METER_FAULTS = Object.freeze(["meter_unavailable", "wrong_identity", "wrong_database", "unexpected_result"]);
+const faultOf = (e) => (METER_FAULTS.includes(e?.code) ? e.code : "meter_unavailable");
+const isMicro = (v) => Number.isSafeInteger(v) && v >= 0;
+
 export function createSpendMeter(store) {
   return {
     async reserve(provider, amount) {
       if (!Number.isInteger(amount) || amount <= 0) return { ok: false, reason: "bad_amount" };
-      try {
-        const r = await store.reserve(provider, amount);
-        return r && r.ok === true && r.id != null ? { ok: true, id: r.id, provider, amount } : { ok: false, reason: r?.reason || "refused" };
-      } catch {
-        return { ok: false, reason: "meter_unavailable" }; // fail closed
-      }
+      let r;
+      try { r = await store.reserve(provider, amount); } catch (e) { return { ok: false, reason: faultOf(e) }; } // fail closed
+      if (r && r.ok === true && Number.isSafeInteger(r.id) && r.id > 0) return { ok: true, id: r.id, provider, amount };
+      if (r && r.ok === false && typeof r.reason === "string" && r.reason) return { ok: false, reason: r.reason };
+      return { ok: false, reason: "unexpected_result" };
     },
     // Settles by reservation ID only; the store decides provider and amount from its own ledger.
     async settle(reservation, actual) {
-      try {
-        return await store.settle(reservation.id, actual);
-      } catch {
-        return { ok: false, reason: "meter_unavailable" };
-      }
+      let r;
+      try { r = await store.settle(reservation.id, actual); } catch (e) { return { ok: false, reason: faultOf(e) }; }
+      if (r && r.ok === true && isMicro(r.charged) && isMicro(r.overage ?? 0)) return { ok: true, charged: r.charged, overage: r.overage ?? 0 };
+      if (r && r.ok === false && typeof r.reason === "string" && r.reason) return { ok: false, reason: r.reason };
+      return { ok: false, reason: "unexpected_result" };
     },
   };
 }
