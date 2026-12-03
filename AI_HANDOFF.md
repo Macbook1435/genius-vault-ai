@@ -800,3 +800,14 @@ Approved by Gary (10:55 ET, 12:04 ET) on ChatGPT's recommendation for offline de
 - **Post-check (read-only), all matched:** label exactly as expected, so the runner's guard condition evaluates to match on this DB. Spending rows identical to the pre-check (all OFF, zero). Ledger 0. Owner `postgres`. The runner is not a member of any role (0 memberships), can read labels (pg_description), and has no right on the spend table. Security-definer functions it can execute: only `gv_bench_reserve`, `gv_bench_settle` (and `rls_auto_enable()`, which is trigger-only and was shown not callable on 11-30). Since only the owner can comment, the runner cannot change the label (also proven on the throwaway DB, test B13).
 - **Not yet verified from a real restricted sign-in:** `gvcheck` line 5 (the label as the runner sees it). That needs `gv-setup.sh` on Gary's Mac, and right now Gary's Claude app won't download files. **Blocker** to clear before the first runner use; Claude will not add any temporary role grant to work around it without approval.
 - Still OFF/paused: all spending switches, stage two, paid calls. Next toward the card-recognition benchmark: (1) Gary runs setup + `gvcheck` (all 5 lines as expected); (2) Gary picks the 10 phase-1 cards (e.g. the TJ Watt refractor sold as base); (3) the provider benchmark keys (new credentials, separate approval); (4) switch the meter ON with the $15 cap (separate approval).
+
+## 2026-12-03 ~12:45–12:50 ET — Mac shortcut installed; `gvcheck` 5/5 PASS from a real restricted sign-in (blocker cleared)
+- Gary refreshed the Claude app, so downloads work again. He downloaded `gv-setup.sh` (the reviewed copy from `68e2b1c`) and typed `bash ~/Downloads/gv-setup.sh`. At the hidden prompt he entered the runner password from the macOS Passwords app (never in chat, voice or the repo). Output: "Done."
+- New Terminal window, `gvcheck`; results read aloud by Gary:
+  1. who am I → `gv_bench_runner` (1 row). PASS
+  2. become admin → `ERROR: permission denied to set role "postgres"`. PASS
+  3. meter with a made-up receipt number → `{"ok": false, "reason": "unknown_reservation"}` (1 row), nothing changed. PASS
+  4. read the spending table → `ERROR: permission denied for table gv_bench_spend`. PASS
+  5. database label → `gv-environment=isolated-test:wmnrbbhtbezrpcsxmzmx`. PASS: the runner, signed in for real, sees the isolated test label.
+- The restricted connection is now verified end to end, including the database label. From now on Gary types `gvcheck` (or `gvtest`); the long command is retired.
+- Still OFF/paused: all spending switches, stage two, paid calls. Next toward the card-recognition benchmark: Gary picks the 10 phase-1 cards; the provider benchmark keys (new credentials) and switching the meter on with the $15 cap each need separate approval.
