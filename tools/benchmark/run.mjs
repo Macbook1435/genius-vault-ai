@@ -31,11 +31,11 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
           }
           let reply = null, actual = null;
           try {
-            reply = await providers[provider]({ model, card: card.id, photos: card.photos.slice(0, call.images), task: call.prompt, maxOutputTokens: call.maxOutputTokens });
+            reply = await providers[provider]({ model, card: card.id, photos: card.photos.slice(0, call.images), task: call.prompt, maxOutputTokens: call.maxOutputTokens, reasoningAllowance: call.reasoningAllowance || 0, reasoning: call.reasoning });
             actual = actualMicroUsd(model, reply?.usage, when);
           } catch { actual = null; }
           const settled = await meter.settle(res, actual);
-          log.push({ card: card.id, arm: arm.id, model, attempt, sent: true, worst, actual, charged: settled.charged, overage: settled.overage, ok: Boolean(reply?.answer), settle: settled.ok ? "ok" : settled.reason });
+          log.push({ card: card.id, arm: arm.id, model, attempt, sent: true, worst, actual, charged: settled.charged, overage: settled.overage, ok: Boolean(reply?.answer), parseError: reply?.parseError ?? null, rawText: reply?.rawText ?? null, meta: reply?.meta ?? null, settle: settled.ok ? "ok" : settled.reason });
           // A settlement the meter does not accept means the books may be wrong: stop this arm at once.
           if (!settled.ok) { haltAll(`settle_${settled.reason}`); break; }
           answer = reply?.answer ?? null;

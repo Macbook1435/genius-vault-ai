@@ -205,7 +205,7 @@ test("9. full offline dry run: 10 cards × 5 arms, blind and interleaved, within
   // interleaved card by card: card-1 for all arms before card-2
   assert.deepEqual([...new Set(out.log.slice(0, 30).map((l) => l.arm))], ["A0", "A1", "A2", "A3", "A4"]);
   // blind: each request carries only its own card, photos and fixed task
-  assert.ok(seen.every((r) => Object.keys(r).sort().join() === "card,maxOutputTokens,model,photos,task"));
+  assert.ok(seen.every((r) => Object.keys(r).sort().join() === "card,maxOutputTokens,model,photos,reasoning,reasoningAllowance,task"));
   for (const k of ["openai", "google", "anthropic", "total"]) {
     assert.ok(store.rows[k].spent <= store.rows[k].cap, k);
     assert.equal(store.rows[k].reserved, 0, k);
