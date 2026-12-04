@@ -819,3 +819,4 @@ Approved by Gary (10:55 ET, 12:04 ET) on ChatGPT's recommendation for offline de
 - Limitation recorded: a Claude model transcribed the printed text, and a Claude model is also a tested arm. Only printed text was used and Gary confirmed it, so the risk is low.
 - Scoring notes: parallel names can't be scored in phase 1 (all unconfirmed), but any model claiming a parallel, a serial or a card number it can't support from the photos is marked (e.g. RRS-BI on card 8). Phase 1 uses 10 of the 11 cards; one is the spare (to be chosen).
 - Still OFF/paused: all spending switches, stage two, paid calls. Next (each needs separate approval): provider benchmark keys (new credentials), then switch the meter on with the $15 cap.
+- 19:26 ET: Gary read the remaining two serials off the cards. Card 3 Walker **129/249** ✓ and card 4 St. Brown **035/275** ✓ both match. Every serial in the key is now confirmed by Gary or printed in large type. Answer key complete.

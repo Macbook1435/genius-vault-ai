@@ -40,22 +40,20 @@
    "team": "Seattle Seahawks",
    "printed_set_line": "2022 Panini - XR Football",
    "card_number": "118",
-   "serial": "129/249 (front, read from photo)",
+   "serial": "129/249 (confirmed off the card by Gary 19:26 ET)",
    "rookie": "RC logo on front",
    "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
-   "status": "approved by Gary 19:24 ET (printed-text transcription)",
-   "serial_check": "Serial was read by Claude from a small front print in the photo and NOT yet read off the card by Gary. Claude misread the Chubb serial the same way, so Gary should read this one off the card before it counts."
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
   },
   "card-04": {
    "player": "Amon-Ra St. Brown",
    "team": "Detroit Lions",
    "printed_set_line": "\u00a9 2025 Topps; trademark line names Topps Signature Class",
    "card_number": "19",
-   "serial": "035/275",
+   "serial": "035/275 (confirmed off the card by Gary 19:26 ET)",
    "front_text": "Round 4 Pick 7",
    "parallel_or_insert": "UNCONFIRMED (name not printed on the card; not guessed)",
-   "status": "approved by Gary 19:24 ET (printed-text transcription)",
-   "serial_check": "Serial was read by Claude from a small front print in the photo and NOT yet read off the card by Gary. Claude misread the Chubb serial the same way, so Gary should read this one off the card before it counts."
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
   },
   "card-05": {
    "player": "Bradley Chubb",
