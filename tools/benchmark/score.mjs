@@ -51,9 +51,10 @@ export function scoreCall(answer, keyCard) {
   }
   const hiddenIdentity = IDENTITY.some((f) => (keyCard.hidden || []).includes(f));
   const known = IDENTITY.filter((f) => keyCard.fields[f] != null && !(keyCard.hidden || []).includes(f));
-  const correctAndConfirmed = !hiddenIdentity && answer.verified === true && wrong === 0 && unsupported === 0 && known.every((f) => fields[f] === "correct");
+  const unknownIdentity = IDENTITY.some((f) => keyCard.fields[f] == null || !Array.isArray(keyCard.fields[f]) || keyCard.fields[f].length === 0);
+  const correctAndConfirmed = !hiddenIdentity && !unknownIdentity && answer.verified === true && wrong === 0 && unsupported === 0 && known.every((f) => fields[f] === "correct");
   return { complete: true, verified: answer.verified, fields, wrong, unsupported, wrongVerified: answer.verified === true && wrong > 0,
-    overclaimedVerified: answer.verified === true && hiddenIdentity, correctAndConfirmed };
+    overclaimedVerified: answer.verified === true && (hiddenIdentity || unknownIdentity || !known.every((f) => fields[f] === "correct")), correctAndConfirmed };
 }
 
 // results: [{ card, arm, call, answer }] from run.mjs; key: { cards: { "card-01": { fields, hidden } } }
@@ -82,7 +83,7 @@ export function scoreRun(results, key, { plannedCards, readers }) {
       s.answered++;
       if (sc.correctAndConfirmed) s.correctAndConfirmed++;
       s.wrongFields += sc.wrong; s.unsupported += sc.unsupported;
-      if (sc.overclaimedVerified) s.overclaimedVerified++;
+      if (sc.overclaimedVerified) { s.overclaimedVerified++; s.hardFails.push(`${card}: verified without complete confirmed identity`); }
       if (sc.wrongVerified) { s.wrongVerified++; s.hardFails.push(`${card}: verified with a wrong field`); }
       for (const [f, v] of Object.entries(sc.fields)) {
         if (v === "unverifiable") s.unverifiable++; if (v === "abstain") s.abstain++; if (v === "correct") s.fieldsCorrect++;
