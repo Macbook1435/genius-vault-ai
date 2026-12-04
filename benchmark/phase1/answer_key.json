@@ -1,0 +1,375 @@
+{
+ "version": "phase1-key-v1",
+ "derived_from": "ground_truth.json (locked by Gary 2026-12-03 19:24 ET; serials 3/4 confirmed 19:26 ET)",
+ "rules": "each field = list of accepted values, or null = unknown (never scored); hidden = not visible in photos (any confirmed value is an unsupported claim); team/set/insert/brand match if the answer contains an accepted distinctive word",
+ "phase1_cards": "10 of these 11; Gary chooses the spare before the run",
+ "cards": {
+  "card-01": {
+   "fields": {
+    "player": [
+     "Alex Anzalone"
+    ],
+    "team": [
+     "Lions"
+    ],
+    "year": [
+     "2024"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Donruss Elite"
+    ],
+    "insert": null,
+    "card_number": [
+     "53"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "058/875"
+    ],
+    "autograph": null,
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "year+spelling confirmed by Gary; parallel unknown"
+  },
+  "card-02": {
+   "fields": {
+    "player": [
+     "Jaylen Warren"
+    ],
+    "team": [
+     "Steelers"
+    ],
+    "year": null,
+    "brand": [
+     "Topps"
+    ],
+    "set": null,
+    "insert": null,
+    "card_number": [
+     "174"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "1336/2026"
+    ],
+    "autograph": null,
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "only (c) 2026 printed; set name not printed -> year/set not scored"
+  },
+  "card-03": {
+   "fields": {
+    "player": [
+     "Kenneth Walker III"
+    ],
+    "team": [
+     "Seahawks"
+    ],
+    "year": [
+     "2022"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "XR"
+    ],
+    "insert": null,
+    "card_number": [
+     "118"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "129/249"
+    ],
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "serial confirmed off the card by Gary"
+  },
+  "card-04": {
+   "fields": {
+    "player": [
+     "Amon-Ra St. Brown"
+    ],
+    "team": [
+     "Lions"
+    ],
+    "year": null,
+    "brand": [
+     "Topps"
+    ],
+    "set": [
+     "Signature Class"
+    ],
+    "insert": null,
+    "card_number": [
+     "19"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "035/275"
+    ],
+    "autograph": null,
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "year only from (c) 2025 line -> not scored; serial confirmed by Gary"
+  },
+  "card-05": {
+   "fields": {
+    "player": [
+     "Bradley Chubb"
+    ],
+    "team": [
+     "Broncos"
+    ],
+    "year": [
+     "2022"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Score"
+    ],
+    "insert": null,
+    "card_number": [
+     "81"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "007/599"
+    ],
+    "autograph": null,
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "serial read off the card by Gary"
+  },
+  "card-06": {
+   "fields": {
+    "player": [
+     "Davison Igbinosun"
+    ],
+    "team": [
+     "Bills"
+    ],
+    "year": [
+     "2026"
+    ],
+    "brand": [
+     "Topps"
+    ],
+    "set": null,
+    "insert": null,
+    "card_number": [
+     "349"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "1096/2026"
+    ],
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "year 2026 confirmed by Gary; set name unconfirmed"
+  },
+  "card-07": {
+   "fields": {
+    "player": [
+     "Xavier Legette"
+    ],
+    "team": [
+     "Panthers"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Phoenix"
+    ],
+    "insert": [
+     "Fuego"
+    ],
+    "card_number": [
+     "FUS-XLE"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": [
+     true
+    ],
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "no serial seen -> serial not scored"
+  },
+  "card-08": {
+   "fields": {
+    "player": [
+     "Bucky Irving"
+    ],
+    "team": [
+     "Buccaneers"
+    ],
+    "year": [
+     "2024",
+     "2025"
+    ],
+    "brand": [
+     "Topps"
+    ],
+    "set": [
+     "Resurgence"
+    ],
+    "insert": [
+     "Rookie Signatures"
+    ],
+    "card_number": [
+     "RRS-BI"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": [
+     true
+    ],
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [
+    "card_number"
+   ],
+   "notes": "RRS-BI and 2024 per Topps redemption card; (c) 2025 on back; number hidden under sticker in photos"
+  },
+  "card-09": {
+   "fields": {
+    "player": [
+     "Gunnar Helm"
+    ],
+    "team": [
+     "Titans"
+    ],
+    "year": null,
+    "brand": [
+     "Topps"
+    ],
+    "set": null,
+    "insert": null,
+    "card_number": [
+     "196"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "371/375"
+    ],
+    "autograph": [
+     true
+    ],
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "serial read off the card by Gary; set name not printed"
+  },
+  "card-10": {
+   "fields": {
+    "player": [
+     "Terrance Ferguson"
+    ],
+    "team": [
+     "Rams"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Rookies & Stars",
+     "Rookies and Stars"
+    ],
+    "insert": [
+     "Rookie Royalty"
+    ],
+    "card_number": [
+     "RR-TFE"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": [
+     true
+    ]
+   },
+   "hidden": [],
+   "notes": ""
+  },
+  "card-11": {
+   "fields": {
+    "player": [
+     "Ashton Jeanty"
+    ],
+    "team": [
+     "Raiders"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Donruss Optic",
+     "Optic"
+    ],
+    "insert": [
+     "First Year Fresh"
+    ],
+    "card_number": [
+     "FYFBH-AJY"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": [
+     true
+    ]
+   },
+   "hidden": [],
+   "notes": ""
+  }
+ }
+}
