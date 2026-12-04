@@ -4,6 +4,9 @@
 # gv_bench_runner login with a random password that is read ONLY from a temporary .pgpass file, the PROPOSED v3
 # database label, and psql service entries like the ones on Gary's Mac. Unix socket only, no network, nothing kept: the cluster is deleted at the end.
 set -u
+# Never inherit connection settings from the caller's shell (ChatGPT review 2026-12-03): any PG* variable (PGHOST,
+# PGHOSTADDR, PGPORT, PGSERVICE, PGOPTIONS, PGPASSWORD, ...) could redirect these tests to a real database.
+for v in $(env | sed -n 's/^\(PG[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
 PG_BIN="${PG_BIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
 TMP="$(mktemp -d /tmp/gv-bench-store-XXXX)"; chmod 755 "$TMP"
@@ -46,8 +49,10 @@ EOF
 printf '%s:*:postgres:gv_bench_runner:%s\n' "$TMP" "$PW" > "$TMP/pgpass"; chmod 600 "$TMP/pgpass"
 printf '%s:*:postgres:gv_bench_runner:%s\n' "$TMP" "wrong-password" > "$TMP/pgpass_wrong"; chmod 600 "$TMP/pgpass_wrong"
 cd "$ROOT"
-GV_BENCH_PGSERVICEFILE="$TMP/pg_service.conf" GV_BENCH_PGPASSFILE="$TMP/pgpass" GV_BENCH_PGPASSFILE_WRONG="$TMP/pgpass_wrong" \
-GV_BENCH_TEST_PASSWORD_FOR_LEAK_CHECK="$PW" GV_BENCH_PG_LOG="$TMP/log" \
+# node runs with a clean, explicit environment (nothing else inherited)
+env -i PATH="$PATH" HOME="$TMP" GV_BENCH_SOCKET_DIR="$TMP" \
+  GV_BENCH_PGSERVICEFILE="$TMP/pg_service.conf" GV_BENCH_PGPASSFILE="$TMP/pgpass" GV_BENCH_PGPASSFILE_WRONG="$TMP/pgpass_wrong" \
+  GV_BENCH_TEST_PASSWORD_FOR_LEAK_CHECK="$PW" GV_BENCH_PG_LOG="$TMP/log" \
   node --test tests/bench-spend-meter-db.test.mjs
 status=$?
 echo "----"; echo "database store end-to-end tests: exit $status (throwaway local PostgreSQL $($A -c 'show server_version'), no network)"

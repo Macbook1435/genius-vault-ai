@@ -2,7 +2,7 @@
  "version": "phase1-key-v1",
  "derived_from": "ground_truth.json (locked by Gary 2026-12-03 19:24 ET; serials 3/4 confirmed 19:26 ET)",
  "rules": "each field = list of accepted values, or null = unknown (never scored); hidden = not visible in photos (any confirmed value is an unsupported claim); team/set/insert/brand match if the answer contains an accepted distinctive word",
- "phase1_cards": "10 of these 11; Gary chooses the spare before the run",
+ "phase1_cards": "approved_phase1_cards stays null until Gary names the 10 cards (one of the 11 is the spare); a live run is refused until then",
  "cards": {
   "card-01": {
    "fields": {
@@ -371,5 +371,6 @@
    "hidden": [],
    "notes": ""
   }
- }
+ },
+ "approved_phase1_cards": null
 }

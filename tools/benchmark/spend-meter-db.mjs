@@ -12,11 +12,9 @@
 //   - anything other than exactly one well-formed meter answer       -> throws code "unexpected_result"
 // createSpendMeter() turns these into refusals, and the runner then stops the WHOLE benchmark (run.mjs).
 //
-// No secrets here. The connection comes from a psql service name (default "gv_bench", defined in
-// ~/.pg_service.conf on Gary's Mac) and the password from ~/.pgpass (mode 600, outside the repository). This module
-// never receives, passes, prints or logs a password: PGPASSWORD is removed from the child's environment, psql runs
-// without a shell (no command line is ever built from strings), and error details from psql are discarded rather
-// than returned or logged.
+// No secrets here. The connection target is fixed in code (ISOLATED_TEST_TARGET) and the password comes only from
+// ~/.pgpass (mode 600, outside the repository). This module never receives, passes, prints or logs a password: psql
+// gets a clean environment (nothing inherited), runs without a shell, and its error text is discarded.
 //
 // Known limitation (same as the v1 plan, section 6): if a reserve times out AFTER the database granted it, the
 // money stays reserved and the request is never sent (over-reserved = safe). If a settle times out, whether it
@@ -33,12 +31,36 @@ const fail = (code) => Object.assign(new Error(code), { code });
 
 export const ISOLATED_TEST_LABEL = "gv-environment=isolated-test:wmnrbbhtbezrpcsxmzmx";
 
-export function psqlStore({ psqlPath = "psql", service = "gv_bench", expectUser = "gv_bench_runner", expectLabel = ISOLATED_TEST_LABEL, timeoutMs = 15000, env = process.env } = {}) {
-  if (!/^[A-Za-z0-9_]+$/.test(service)) throw fail("bad_service");
+// The ONLY database the paid runner may use: the isolated test project through Supabase's session pooler, as the
+// restricted login (this host + user were proven by Gary's real sign-in and gvcheck 5/5 on 2026-12-03, including
+// the database label). Fixed here in code: the runner no longer reads ~/.pg_service.conf or any PG* environment
+// setting, so neither an edited service file nor an inherited variable (PGHOST, PGHOSTADDR, PGSERVICE, PGOPTIONS,
+// ...) can redirect it (ChatGPT review, 2026-12-03).
+export const ISOLATED_TEST_TARGET = Object.freeze({
+  host: "aws-1-us-west-1.pooler.supabase.com", port: 5432, dbname: "postgres",
+  user: "gv_bench_runner.wmnrbbhtbezrpcsxmzmx", sslmode: "require",
+});
+
+function conninfo(t) {
+  if (!t || typeof t !== "object") throw fail("bad_target");
+  if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(String(t.host))) throw fail("bad_target_host");
+  if (!Number.isInteger(t.port) || t.port < 1 || t.port > 65535) throw fail("bad_target_port");
+  if (!/^[A-Za-z0-9_.]{1,100}$/.test(String(t.dbname)) || !/^[A-Za-z0-9_.]{1,100}$/.test(String(t.user))) throw fail("bad_target_name");
+  if (!["require", "verify-ca", "verify-full", "disable"].includes(t.sslmode)) throw fail("bad_target_sslmode");
+  return `host=${t.host} port=${t.port} dbname=${t.dbname} user=${t.user} sslmode=${t.sslmode} connect_timeout=10`;
+}
+
+// pgpassFile: where the password is read from (default: libpq's ~/.pgpass via HOME). testOnlyEnv: extra variables
+// for the offline stand-in psql ONLY; the start command never passes it.
+export function psqlStore({ psqlPath = "psql", target = ISOLATED_TEST_TARGET, pgpassFile = null, expectUser = "gv_bench_runner", expectLabel = ISOLATED_TEST_LABEL, timeoutMs = 15000, testOnlyEnv = null } = {}) {
+  const conn = conninfo(target);
   if (!/^[a-z_][a-z0-9_]*$/.test(expectUser)) throw fail("bad_expected_user");
   if (!/^[A-Za-z0-9=:._-]+$/.test(expectLabel || "")) throw fail("bad_expected_label");
-  const childEnv = { ...env };
-  delete childEnv.PGPASSWORD; // the password may only come from ~/.pgpass, never from the environment
+  // psql gets a CLEAN environment built from scratch: nothing inherited (no PG* settings, no provider API keys,
+  // no PGPASSWORD). Only PATH, and either PGPASSFILE or HOME so libpq can find the password file.
+  const childEnv = { PATH: process.env.PATH || "/usr/bin:/bin" };
+  if (pgpassFile) childEnv.PGPASSFILE = String(pgpassFile); else if (process.env.HOME) childEnv.HOME = process.env.HOME;
+  if (testOnlyEnv) for (const [k, v] of Object.entries(testOnlyEnv)) if (/^FAKE_PSQL_[A-Z_]+$/.test(k)) childEnv[k] = String(v);
   // Values below are validated integers / allow-listed names before they are put into SQL, so nothing outside
   // the allow-list can reach the query text.
   // Checked in order, inside ONE query, before the meter function can be reached: who we are, then where we are.
@@ -49,7 +71,7 @@ export function psqlStore({ psqlPath = "psql", service = "gv_bench", expectUser 
 
   function run(sql) {
     return new Promise((resolve, reject) => {
-      execFile(psqlPath, [`service=${service}`, "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql],
+      execFile(psqlPath, [conn, "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql],
         { env: childEnv, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 64 * 1024, windowsHide: true },
         (err, stdout) => {
           if (err) return reject(fail("meter_unavailable")); // stderr deliberately dropped: never logged or returned

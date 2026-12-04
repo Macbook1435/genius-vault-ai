@@ -10,14 +10,13 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { psqlStore, ISOLATED_TEST_LABEL } from "../tools/benchmark/spend-meter-db.mjs";
+import { psqlStore, ISOLATED_TEST_LABEL, ISOLATED_TEST_TARGET } from "../tools/benchmark/spend-meter-db.mjs";
 import { createSpendMeter, memoryStore } from "../tools/benchmark/spend-meter.mjs";
 import { runBenchmark } from "../tools/benchmark/run.mjs";
 import { MODELS } from "../tools/benchmark/prices.mjs";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "helpers", "fake-psql.mjs");
-const fakeEnv = (mode, extra = {}) => ({ PATH: process.env.PATH, FAKE_PSQL_MODE: mode, ...extra });
-const fakeStore = (mode, opts = {}) => psqlStore({ psqlPath: FAKE, env: fakeEnv(mode, opts.env), timeoutMs: opts.timeoutMs ?? 5000 });
+const fakeStore = (mode, opts = {}) => psqlStore({ psqlPath: FAKE, testOnlyEnv: { FAKE_PSQL_MODE: mode, ...(opts.env || {}) }, timeoutMs: opts.timeoutMs ?? 5000 });
 
 const realistic = (p, req) => ({ inputTokens: Math.ceil(req.photos.length * MODELS[req.model].imageMax * 0.5 + req.task.length / 4), outputTokens: Math.ceil(req.maxOutputTokens * 0.7) });
 function fakeProviders(usageFor = realistic) {
@@ -49,7 +48,7 @@ test("A2. every malformed or unexpected answer is refused as unexpected_result (
 });
 
 test("A3. cannot connect, psql missing, or timeout → meter_unavailable; error text from psql is never returned", async () => {
-  for (const meter of [createSpendMeter(fakeStore("connect_fail")), createSpendMeter(psqlStore({ psqlPath: "/nonexistent/psql", env: fakeEnv("disabled") }))]) {
+  for (const meter of [createSpendMeter(fakeStore("connect_fail")), createSpendMeter(psqlStore({ psqlPath: "/nonexistent/psql", testOnlyEnv: { FAKE_PSQL_MODE: "disabled" } }))]) {
     const r = await meter.reserve("openai", 100);
     assert.deepEqual(r, { ok: false, reason: "meter_unavailable" });
     assert.ok(!JSON.stringify(r).includes("password"));
@@ -97,18 +96,24 @@ test("A5. bad inputs are refused before psql is ever started", async () => {
   assert.deepEqual(await store.settle("1 or 1=1", 5), { ok: false, reason: "bad_reservation" });
   assert.deepEqual(await store.settle(1, "5; drop"), { ok: false, reason: "negative_cost" });
   assert.equal(readFileSync(log, "utf8"), "", "psql was not started for any bad input");
-  assert.throws(() => psqlStore({ service: "gv_bench host=evil" }), /bad_service/);
+  for (const [over, code] of [[{ host: "evil host=other" }, /bad_target_host/], [{ user: "x' or '1" }, /bad_target_name/], [{ port: 0 }, /bad_target_port/], [{ sslmode: "allow" }, /bad_target_sslmode/]]) {
+    assert.throws(() => psqlStore({ target: { ...ISOLATED_TEST_TARGET, ...over } }), code);
+  }
   assert.throws(() => psqlStore({ expectUser: "x' or '1'='1" }), /bad_expected_user/);
 });
 
-test("A6. the password never reaches psql's command line or environment (PGPASSWORD stripped)", async () => {
+test("A6. psql gets a CLEAN environment: no inherited PG* setting, no provider key, no PGPASSWORD; target fixed in code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "gvfake-")); const log = join(dir, "log"); writeFileSync(log, "");
-  const store = psqlStore({ psqlPath: FAKE, env: { ...fakeEnv("disabled"), FAKE_PSQL_LOG: log, PGPASSWORD: "hunter2-should-not-pass" } });
-  await store.reserve("openai", 100);
+  const hostile = { PGPASSWORD: "hunter2-should-not-pass", PGHOSTADDR: "203.0.113.9", PGHOST: "evil.example", PGSERVICE: "evil", PGSERVICEFILE: "/tmp/evil", PGOPTIONS: "-c search_path=evil", PGPORT: "1", GV_BENCH_OPENAI_KEY: "test-openai-key-SHOULD-NOT-PASS" };
+  const saved = Object.fromEntries(Object.keys(hostile).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, hostile);
+  try { await psqlStore({ psqlPath: FAKE, testOnlyEnv: { FAKE_PSQL_MODE: "disabled", FAKE_PSQL_LOG: log } }).reserve("openai", 100); }
+  finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   const rec = JSON.parse(readFileSync(log, "utf8").trim());
   assert.equal(rec.pgpassword, false);
-  assert.ok(!JSON.stringify(rec).includes("hunter2"));
-  assert.deepEqual(rec.argv.slice(0, 1), ["service=gv_bench"]);
+  for (const k of rec.envKeys) assert.ok(["PATH", "HOME", "PGPASSFILE", "FAKE_PSQL_MODE", "FAKE_PSQL_LOG"].includes(k), `inherited: ${k}`);
+  assert.ok(!JSON.stringify(rec).includes("hunter2") && !JSON.stringify(rec).includes("SHOULD-NOT-PASS") && !JSON.stringify(rec).includes("evil"));
+  assert.equal(rec.argv[0], "host=aws-1-us-west-1.pooler.supabase.com port=5432 dbname=postgres user=gv_bench_runner.wmnrbbhtbezrpcsxmzmx sslmode=require connect_timeout=10");
   assert.ok(rec.argv.every((a) => !/password/i.test(a)));
 });
 
@@ -136,7 +141,8 @@ test("A8. a settlement that fails or looks wrong stops the WHOLE benchmark after
 const SERVICEFILE = process.env.GV_BENCH_PGSERVICEFILE;
 const skip = SERVICEFILE ? false : "run tests/db/run-bench-spend-db-store-tests.sh for the real-PostgreSQL part";
 const dbEnv = (passfile = process.env.GV_BENCH_PGPASSFILE, extra = {}) => ({ PATH: process.env.PATH, PGSERVICEFILE: SERVICEFILE, PGPASSFILE: passfile, ...extra });
-const realStore = (opts = {}) => psqlStore({ service: opts.service || "gv_bench", env: opts.env || dbEnv() });
+const LOCAL = () => ({ host: process.env.GV_BENCH_SOCKET_DIR, port: 5432, dbname: "postgres", user: "gv_bench_runner", sslmode: "disable" });
+const realStore = (opts = {}) => psqlStore({ target: { ...LOCAL(), ...(opts.target || {}) }, pgpassFile: opts.pgpassFile ?? process.env.GV_BENCH_PGPASSFILE });
 const admin = (sql) => new Promise((res, rej) => execFile("psql", ["service=gv_bench_admin", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql], { env: dbEnv() }, (e, out) => (e ? rej(e) : res(out.trim()))));
 const books = async () => JSON.parse(await admin("select json_object_agg(provider, json_build_object('spent', spent_micro, 'reserved', reserved_micro, 'overage', overage_micro, 'enabled', enabled)) from gv_bench_spend"));
 const ledger = async () => JSON.parse(await admin("select json_build_object('n', count(*), 'open', count(*) filter (where settled_at is null), 'charged', coalesce(sum(charged), 0)) from gv_bench_reservations"));
@@ -219,7 +225,7 @@ test("B6. 20 simultaneous reservations near the cap through separate psql connec
 test("B7. connected as the ADMIN role: refused as wrong_identity and the meter function is never called", { skip }, async () => {
   await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
   const before = await ledger();
-  const meter = createSpendMeter(realStore({ service: "gv_bench_admin" }));
+  const meter = createSpendMeter(realStore({ target: { user: "postgres" } }));
   assert.deepEqual(await meter.reserve("openai", 100), { ok: false, reason: "wrong_identity" });
   assert.deepEqual((await ledger()).n, before.n, "no reservation was created");
   assert.equal((await books()).openai.reserved, 0);
@@ -227,16 +233,19 @@ test("B7. connected as the ADMIN role: refused as wrong_identity and the meter f
 
 test("B8. password only from .pgpass: wrong .pgpass or a PGPASSWORD in the environment cannot sign in → meter_unavailable", { skip }, async () => {
   await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
-  const wrong = createSpendMeter(realStore({ env: dbEnv(process.env.GV_BENCH_PGPASSFILE_WRONG) }));
+  const wrong = createSpendMeter(realStore({ pgpassFile: process.env.GV_BENCH_PGPASSFILE_WRONG }));
   assert.deepEqual(await wrong.reserve("openai", 100), { ok: false, reason: "meter_unavailable" });
-  const viaEnv = createSpendMeter(realStore({ env: dbEnv("/nonexistent/pgpass", { PGPASSWORD: process.env.GV_BENCH_TEST_PASSWORD_FOR_LEAK_CHECK }) }));
-  assert.deepEqual(await viaEnv.reserve("openai", 100), { ok: false, reason: "meter_unavailable" }, "PGPASSWORD is stripped, so even the right password in the environment is not used");
+  process.env.PGPASSWORD = process.env.GV_BENCH_TEST_PASSWORD_FOR_LEAK_CHECK;
+  try {
+    const viaEnv = createSpendMeter(realStore({ pgpassFile: "/nonexistent/pgpass" }));
+    assert.deepEqual(await viaEnv.reserve("openai", 100), { ok: false, reason: "meter_unavailable" }, "PGPASSWORD is not inherited, so even the right password in the environment is not used");
+  } finally { delete process.env.PGPASSWORD; }
   assert.equal((await books()).openai.reserved, 0);
 });
 
 test("B9. database goes away in the middle of a run → whole benchmark stops; nothing sent after; books consistent", { skip }, async () => {
   await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
-  const good = realStore(); const gone = realStore({ service: "gv_bench_nowhere" });
+  const good = realStore(); const gone = realStore({ target: { host: `${process.env.GV_BENCH_SOCKET_DIR}/no-such-dir` } });
   let calls = 0;
   const flaky = { reserve: (p, a) => (++calls > 3 ? gone : good).reserve(p, a), settle: (id, a) => (calls > 3 ? gone : good).settle(id, a) };
   const fake = fakeProviders();
@@ -301,6 +310,19 @@ test("B14. with the correct label everything works as before (and gvcheck's labe
   const fake = fakeProviders();
   const out = await runBenchmark({ cards: cards(2), arms: twoArms, providers: fake.providers, meter: createSpendMeter(realStore()) });
   assert.deepEqual(out.incomplete, {}); assert.equal(fake.sent.openai + fake.sent.google, 4);
+});
+
+test("B15. hostile inherited settings (PGHOSTADDR, PGHOST, PGPORT, PGSERVICE, PGOPTIONS) cannot redirect the store", { skip }, async () => {
+  await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
+  const hostile = { PGHOSTADDR: "203.0.113.9", PGHOST: "evil.example", PGPORT: "1", PGSERVICE: "nowhere", PGSERVICEFILE: "/nonexistent", PGOPTIONS: "-c search_path=evil", PGDATABASE: "evil", PGUSER: "postgres" };
+  const saved = Object.fromEntries(Object.keys(hostile).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, hostile);
+  try {
+    const r = await createSpendMeter(realStore()).reserve("openai", 1000);
+    assert.equal(r.ok, true, "still reached the intended database as the restricted login");
+    assert.equal((await createSpendMeter(realStore()).settle(r, 0)).ok, true);
+  } finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  await reset(PHASE1);
 });
 
 test("B10. the test password never appears in results, logs or the database server log", { skip }, async () => {

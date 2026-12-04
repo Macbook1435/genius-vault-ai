@@ -4,6 +4,9 @@
 # - Never connects to Supabase or any other host; needs no credentials.
 # Usage: tests/db/run-counter-sql-tests.sh   (needs PostgreSQL 16+ server binaries; PG_BIN may point to them)
 set -u
+# Never inherit connection settings from the caller's shell (ChatGPT review 2026-12-03): any PG* variable (PGHOST,
+# PGHOSTADDR, PGPORT, PGSERVICE, PGOPTIONS, PGPASSWORD, ...) could redirect these tests to a real database.
+for v in $(env | sed -n 's/^\(PG[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PG_BIN="${PG_BIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
 TMP="$(mktemp -d /tmp/gv-counter-sql-XXXX)"; SOCK="$TMP"

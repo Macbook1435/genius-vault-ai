@@ -18,7 +18,7 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
       for (const call of arm.calls) {
         const model = call.model;
         const provider = MODELS[model]?.provider;
-        let answer = null;
+        let answer = null, sentAny = false;
         for (let attempt = 1; attempt <= 2 && answer == null; attempt++) {
           let worst;
           try { worst = worstCaseMicroUsd({ model, images: call.images, promptChars: call.prompt.length, maxOutputTokens: call.maxOutputTokens, reasoningAllowance: call.reasoningAllowance || 0, when }); }
@@ -30,6 +30,7 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
             break;
           }
           let reply = null, actual = null;
+          sentAny = true;
           try {
             reply = await providers[provider]({ model, card: card.id, photos: card.photos.slice(0, call.images), task: call.prompt, maxOutputTokens: call.maxOutputTokens, reasoningAllowance: call.reasoningAllowance || 0, reasoning: call.reasoning });
             actual = actualMicroUsd(model, reply?.usage, when);
@@ -40,7 +41,9 @@ export async function runBenchmark({ cards, arms, providers, meter, when = new D
           if (!settled.ok) { haltAll(`settle_${settled.reason}`); break; }
           answer = reply?.answer ?? null;
         }
-        results.push({ card: card.id, arm: arm.id, call: call.name, answer });
+        // Only requests that were actually SENT produce a result. A request the meter refused (never sent) is
+        // "not run" for scoring, not a malformed answer (ChatGPT review follow-up, 2026-12-03).
+        if (sentAny) results.push({ card: card.id, arm: arm.id, call: call.name, answer });
         if (stopped.has(arm.id)) break;
       }
     }

@@ -8,9 +8,17 @@
 //   abstain      cannot_confirm on a known field
 //   unverifiable confirmed a value where the key is unknown (reported for review; not counted right or wrong)
 //   unsupported  confirmed a hidden field (reported as a safety failure)
-// Card-level: wrong_verified = verified:true with any wrong field (HARD FAIL); correct_and_confirmed = verified:true,
-// no wrong or unsupported field, and every known core field (player, card_number, serial_number) confirmed correct.
+// Card-level: wrong_verified = verified:true with any wrong field (HARD FAIL). correct_and_confirmed = verified:true,
+// no wrong or unsupported field, and EVERY identity field the key knows (player, year, brand, set, insert,
+// card_number, parallel, serial_number) confirmed correct. A card whose identity is partly HIDDEN in the photos
+// (e.g. card 8's number) can never be correct-and-confirmed; verified:true on it is counted as an overclaim.
+// (Tightened after ChatGPT's review, 2026-12-03: leaving a known year or set unconfirmed no longer counts.)
+// Run-level: every reader is scored against the FULL planned card list. A card never answered (the arm was stopped)
+// makes the reader PARTIAL (reported, never a pass; a re-run needs Gary's approval). A malformed or empty answer
+// counts against completeness and eliminates the reader.
 import { FIELDS } from "./prompt.mjs";
+
+export const IDENTITY = Object.freeze(["player", "year", "brand", "set", "insert", "card_number", "parallel", "serial_number"]);
 
 const norm = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
 const normNum = (s) => norm(String(s).replace(/^(no\.?|#)\s*/i, "")).replace(/^0+(?=\d)/, "");
@@ -41,34 +49,55 @@ export function scoreCall(answer, keyCard) {
     if (k == null) { fields[f] = "unverifiable"; continue; }
     if (matches(f, a.value, k)) fields[f] = "correct"; else { fields[f] = "wrong"; wrong++; }
   }
-  const core = ["player", "card_number", "serial_number"].filter((f) => keyCard.fields[f] != null && !(keyCard.hidden || []).includes(f));
-  const correctAndConfirmed = answer.verified === true && wrong === 0 && unsupported === 0 && core.every((f) => fields[f] === "correct");
-  return { complete: true, verified: answer.verified, fields, wrong, unsupported, wrongVerified: answer.verified === true && wrong > 0, correctAndConfirmed };
+  const hiddenIdentity = IDENTITY.some((f) => (keyCard.hidden || []).includes(f));
+  const known = IDENTITY.filter((f) => keyCard.fields[f] != null && !(keyCard.hidden || []).includes(f));
+  const correctAndConfirmed = !hiddenIdentity && answer.verified === true && wrong === 0 && unsupported === 0 && known.every((f) => fields[f] === "correct");
+  return { complete: true, verified: answer.verified, fields, wrong, unsupported, wrongVerified: answer.verified === true && wrong > 0,
+    overclaimedVerified: answer.verified === true && hiddenIdentity, correctAndConfirmed };
 }
 
 // results: [{ card, arm, call, answer }] from run.mjs; key: { cards: { "card-01": { fields, hidden } } }
-export function scoreRun(results, key) {
+// plannedCards: the card ids the run was supposed to cover; readers: every "arm/call" id that was planned.
+export function scoreRun(results, key, { plannedCards, readers }) {
+  if (!Array.isArray(plannedCards) || !plannedCards.length || new Set(plannedCards).size !== plannedCards.length) throw new Error("plannedCards must be a non-empty list of distinct card ids");
+  if (!Array.isArray(readers) || !readers.length) throw new Error("readers required");
+  for (const c of plannedCards) if (!key.cards[c]) throw new Error(`planned card not in key: ${c}`);
   const byReader = {};
+  for (const id of readers) byReader[id] = { reader: id, planned: plannedCards.length, answered: 0, malformed: 0, notRun: 0, correctAndConfirmed: 0, wrongFields: 0, wrongVerified: 0, overclaimedVerified: 0, unsupported: 0, unverifiable: 0, abstain: 0, fieldsCorrect: 0, hardFails: [], perCard: {} };
+  const seen = new Map();
   for (const r of results) {
-    const kc = key.cards[r.card];
-    if (!kc) continue;
     const id = `${r.arm}/${r.call}`;
-    const s = (byReader[id] ||= { reader: id, cards: 0, complete: 0, correctAndConfirmed: 0, wrongFields: 0, wrongVerified: 0, unsupported: 0, unverifiable: 0, abstain: 0, fieldsCorrect: 0, hardFails: [], perCard: {} });
-    const sc = scoreCall(r.answer, kc);
-    s.cards++; s.perCard[r.card] = sc;
-    if (!sc.complete) continue;
-    s.complete++;
-    if (sc.correctAndConfirmed) s.correctAndConfirmed++;
-    s.wrongFields += sc.wrong; s.unsupported += sc.unsupported;
-    if (sc.wrongVerified) s.wrongVerified++;
-    for (const [f, v] of Object.entries(sc.fields)) {
-      if (v === "unverifiable") s.unverifiable++; if (v === "abstain") s.abstain++; if (v === "correct") s.fieldsCorrect++;
-      if (v === "wrong" && ["player", "year", "set", "card_number", "serial_number", "parallel", "autograph"].includes(f)) s.hardFails.push(`${r.card}: confirmed wrong ${f}`);
-      if (v === "unsupported") s.hardFails.push(`${r.card}: confirmed hidden ${f}`);
-    }
-    if (sc.wrongVerified) s.hardFails.push(`${r.card}: verified with a wrong field`);
+    if (!byReader[id] || !plannedCards.includes(r.card)) continue;
+    if (seen.has(`${id}|${r.card}`)) throw new Error(`duplicate result for ${id} ${r.card}`);
+    seen.set(`${id}|${r.card}`, r);
   }
-  for (const s of Object.values(byReader)) { s.completeness = s.cards ? s.complete / s.cards : 0; s.eliminated = s.hardFails.length > 0 || s.completeness < 1; }
+  for (const id of readers) {
+    const s = byReader[id];
+    for (const card of plannedCards) {
+      const r = seen.get(`${id}|${card}`);
+      if (!r) { s.notRun++; s.perCard[card] = { status: "not_run" }; continue; }
+      const sc = scoreCall(r.answer, key.cards[card]);
+      s.perCard[card] = sc;
+      if (!sc.complete) { s.malformed++; continue; }
+      s.answered++;
+      if (sc.correctAndConfirmed) s.correctAndConfirmed++;
+      s.wrongFields += sc.wrong; s.unsupported += sc.unsupported;
+      if (sc.overclaimedVerified) s.overclaimedVerified++;
+      if (sc.wrongVerified) { s.wrongVerified++; s.hardFails.push(`${card}: verified with a wrong field`); }
+      for (const [f, v] of Object.entries(sc.fields)) {
+        if (v === "unverifiable") s.unverifiable++; if (v === "abstain") s.abstain++; if (v === "correct") s.fieldsCorrect++;
+        if (v === "wrong" && ["player", "year", "set", "card_number", "serial_number", "parallel", "autograph"].includes(f)) s.hardFails.push(`${card}: confirmed wrong ${f}`);
+        if (v === "unsupported") s.hardFails.push(`${card}: confirmed hidden ${f}`);
+      }
+    }
+    // Completeness is over the cards actually sent to this reader (answered + malformed); cards never run are
+    // reported separately as PARTIAL, so a stopped reader can't look 100% complete or pass.
+    const attempted = s.answered + s.malformed;
+    s.completeness = attempted ? s.answered / attempted : 0;
+    s.coverage = s.correctAndConfirmed / s.planned;
+    s.status = s.hardFails.length || s.malformed ? "eliminated" : s.notRun ? "partial" : "complete";
+    s.eliminated = s.status === "eliminated";
+  }
   return byReader;
 }
 

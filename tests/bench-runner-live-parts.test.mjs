@@ -168,7 +168,7 @@ test("S1. correct, abstain, unverifiable; serial and card-number formats normali
 test("S2. a confirmed wrong serial is a hard fail; verified:true with a wrong field is a wrong verification", () => {
   const s = scoreCall(answer({ player: F("Bucky Irving"), serial_number: F("068/875") }, true), keyCard);
   assert.equal(s.fields.serial_number, "wrong"); assert.equal(s.wrongVerified, true); assert.equal(s.correctAndConfirmed, false);
-  const run = scoreRun([{ card: "c", arm: "A9", call: "read", answer: answer({ serial_number: F("068/875") }, true) }], { cards: { c: keyCard } });
+  const run = scoreRun([{ card: "c", arm: "A9", call: "read", answer: answer({ serial_number: F("068/875") }, true) }], { cards: { c: keyCard } }, { plannedCards: ["c"], readers: ["A9/read"] });
   assert.equal(run["A9/read"].eliminated, true);
   assert.ok(run["A9/read"].hardFails.some((h) => h.includes("serial_number")));
 });
@@ -180,7 +180,7 @@ test("S3. confirming a HIDDEN field (card number under the sticker) is unsupport
 });
 
 test("S4. refusing everything is complete but never 'correct and confirmed'; malformed answers count against completeness", () => {
-  const run = scoreRun([{ card: "c", arm: "A1", call: "read", answer: answer() }, { card: "c", arm: "A2", call: "read", answer: null }], { cards: { c: keyCard } });
+  const run = scoreRun([{ card: "c", arm: "A1", call: "read", answer: answer() }, { card: "c", arm: "A2", call: "read", answer: null }], { cards: { c: keyCard } }, { plannedCards: ["c"], readers: ["A1/read", "A2/read"] });
   assert.equal(run["A1/read"].correctAndConfirmed, 0); assert.equal(run["A1/read"].eliminated, false);
   assert.equal(run["A2/read"].completeness, 0); assert.equal(run["A2/read"].eliminated, true);
 });
@@ -195,7 +195,7 @@ test("S5. pairs: both readers confirming the SAME wrong value is caught", () => 
 function cardsDir(n = 2, { corrupt = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gvcards-")), photos = [], cards = {};
   for (let i = 1; i <= n; i++) {
-    const id = `card-0${i}`;
+    const id = `card-${String(i).padStart(2, "0")}`;
     for (const side of ["front", "back"]) {
       const buf = Buffer.from(`fake-jpeg-${id}-${side}`), file = `${id}-${side}.jpg`;
       writeFileSync(join(dir, file), buf);
@@ -204,26 +204,27 @@ function cardsDir(n = 2, { corrupt = false } = {}) {
     cards[id] = { fields: { ...keyCard.fields, player: [`Player ${i}`] }, hidden: [] };
   }
   writeFileSync(join(dir, "manifest.json"), JSON.stringify({ photos }));
-  writeFileSync(join(dir, "key.json"), JSON.stringify({ cards }));
+  writeFileSync(join(dir, "key.json"), JSON.stringify({ cards, approved_phase1_cards: n === 10 ? Object.keys(cards) : null }));
   return dir;
 }
 const quiet = () => {};
+const TEN = Array.from({ length: 10 }, (_, i) => `card-${String(i + 1).padStart(2, "0")}`).join(",");
 
 test("C1. dry run (default): no network at all, no keys, finishes; report and log written to the --out folder", async () => {
   const dir = cardsDir(2), out = join(dir, "out");
   const boom = async () => { throw new Error("network must not be used in a dry run"); };
-  const { report } = await main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--out", out], { env: {}, fetchImpl: boom, log: quiet });
+  const { report } = await main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--cards", "card-01,card-02", "--out", out], { env: {}, fetchImpl: boom, log: quiet });
   assert.equal(report.mode, "dry_run"); assert.equal(report.halted, null);
   assert.equal(readdirSync(out).length, 2);
 });
 
 test("C2. a photo that doesn't match its checksum stops everything before any request", async () => {
   const dir = cardsDir(2, { corrupt: true });
-  await assert.rejects(main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--out", join(dir, "o")], { log: quiet }), { code: "photo_checksum_mismatch" });
+  await assert.rejects(main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--cards", "card-01,card-02", "--out", join(dir, "o")], { log: quiet }), { code: "photo_checksum_mismatch" });
 });
 
 test("C3. --live is refused without the confirmation phrase or without all three keys (and names no key value)", async () => {
-  const dir = cardsDir(1), args = ["--cards-dir", dir, "--key", join(dir, "key.json"), "--out", join(dir, "o"), "--live"];
+  const dir = cardsDir(10), args = ["--cards-dir", dir, "--key", join(dir, "key.json"), "--cards", TEN, "--out", join(dir, "o"), "--live"];
   await assert.rejects(main(args, { env: { GV_BENCH_OPENAI_KEY: KEYS.openai }, log: quiet }), { code: "live_not_confirmed" });
   await assert.rejects(main(args, { env: { GV_BENCH_CONFIRM: LIVE_CONFIRM, GV_BENCH_OPENAI_KEY: KEYS.openai, GV_BENCH_GOOGLE_KEY: KEYS.google }, log: quiet }), (e) => e.code === "missing_key" && /anthropic/.test(e.message) && !e.message.includes("test-"));
 });
@@ -232,24 +233,25 @@ const liveEnv = { GV_BENCH_CONFIRM: LIVE_CONFIRM, GV_BENCH_OPENAI_KEY: KEYS.open
 const router = (overUsage = false) => fakeFetch((url) => url.includes("openai") ? openaiReply() : url.includes("google") ? googleReply(good, overUsage ? { promptTokenCount: 9e6, candidatesTokenCount: 10, thoughtsTokenCount: 9e6 } : undefined) : anthropicReply());
 
 test("C4. live path end to end with FAKE providers and an in-memory meter: every request reserved and settled; keys in no file", async () => {
-  const dir = cardsDir(2), out = join(dir, "out"), f = router();
+  const dir = cardsDir(10), out = join(dir, "out"), f = router();
   const store = memoryStore({ caps: PHASE1_CAPS, enabled: { openai: true, google: true, anthropic: true, total: true } });
-  const { report, out: run } = await main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--out", out, "--live"], { env: liveEnv, fetchImpl: f, store, log: quiet });
+  const { report, out: run } = await main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--cards", TEN, "--out", out, "--live"], { env: liveEnv, fetchImpl: f, store, log: quiet });
   assert.equal(report.mode, "live"); assert.equal(report.halted, null);
-  assert.equal(f.calls.length, 2 * 6, "2 cards x 6 reads (A0 has two)");
+  assert.equal(f.calls.length, 10 * 6, "10 cards x 6 reads (A0 has two)");
   assert.ok(run.log.every((e) => e.sent && e.settle === "ok" && e.charged > 0 && e.charged <= e.worst));
   for (const file of readdirSync(out)) { const t = readFileSync(join(out, file), "utf8"); for (const k of Object.values(KEYS)) assert.ok(!t.includes(k), file); }
 });
 
 test("C5. a reply costing more than was reserved (e.g. Google thinking beyond the cap): charged in full, everything stops", async () => {
-  const dir = cardsDir(3), f = router(true);
+  const dir = cardsDir(10), f = router(true);
   const store = memoryStore({ caps: PHASE1_CAPS, enabled: { openai: true, google: true, anthropic: true, total: true } });
-  const { out: run } = await main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--out", join(dir, "o"), "--live"], { env: liveEnv, fetchImpl: f, store, log: quiet });
+  const { out: run, report } = await main(["--cards-dir", dir, "--key", join(dir, "key.json"), "--cards", TEN, "--out", join(dir, "o"), "--live"], { env: liveEnv, fetchImpl: f, store, log: quiet });
   const g = run.log.find((e) => e.model === "gemini-3.8-flash");
   assert.ok(g.overage > 0 && g.charged > g.worst);
   const after = run.log.slice(run.log.indexOf(g) + 1);
   assert.ok(after.every((e) => !e.sent), "nothing sent after the overage");
   assert.ok(Object.values(run.incomplete).length >= 1);
+  assert.ok(Object.values(report.scores).some((r) => r.status === "partial"), "readers cut short are reported PARTIAL, never complete");
 });
 
 test("C6. the phase-1 worst case for all 11 cards stays inside every provider cap even if every request is retried once", () => {
@@ -259,4 +261,63 @@ test("C6. the phase-1 worst case for all 11 cards stays inside every provider ca
   for (const [m, ra] of calls) per[prov[m]] += 2 * 11 * worstCaseMicroUsd({ model: m, images: 2, promptChars: IDENTIFY_PROMPT.length, maxOutputTokens: 1200, reasoningAllowance: ra, when: new Date("2026-12-10") });
   for (const p of Object.keys(per)) assert.ok(per[p] <= PHASE1_CAPS[p], `${p}: ${per[p]} > ${PHASE1_CAPS[p]}`);
   assert.ok(per.openai + per.google + per.anthropic <= PHASE1_CAPS.total);
+});
+
+// ---------- fixes after ChatGPT's review (2026-12-03) ----------
+const ten = Array.from({ length: 10 }, (_, i) => `c${i + 1}`);
+const tenKey = { cards: Object.fromEntries(ten.map((c) => [c, keyCard])) };
+
+test("R1. a reader that answered only 1 of 10 planned cards is PARTIAL (never complete, never a pass)", () => {
+  const run = scoreRun([{ card: "c1", arm: "A1", call: "read", answer: answer() }], tenKey, { plannedCards: ten, readers: ["A1/read", "A3/read"] });
+  assert.equal(run["A1/read"].notRun, 9); assert.equal(run["A1/read"].status, "partial");
+  assert.equal(run["A3/read"].notRun, 10); assert.equal(run["A3/read"].status, "partial", "a reader with no results still appears");
+  assert.equal(run["A1/read"].coverage, 0);
+});
+
+const fullKey = { fields: { player: ["Alex Anzalone"], team: ["Lions"], year: ["2024"], brand: ["Panini"], set: ["Donruss Elite"], insert: null, card_number: ["53"], parallel: null, serial_number: ["058/875"], autograph: null, rookie: null, memorabilia: null }, hidden: [] };
+const allRight = { player: F("Alex Anzalone"), team: F("Detroit Lions"), year: F("2024"), brand: F("Panini"), set: F("2024 Panini Donruss Elite Football"), card_number: F("53"), serial_number: F("058/875") };
+
+test("R2. leaving a KNOWN year or set unconfirmed is not 'correct and confirmed' (ChatGPT's reproduction)", () => {
+  assert.equal(scoreCall(answer(allRight, true), fullKey).correctAndConfirmed, true);
+  assert.equal(scoreCall(answer({ ...allRight, year: F(null, "cannot_confirm") }, true), fullKey).correctAndConfirmed, false);
+  assert.equal(scoreCall(answer({ ...allRight, set: F(null, "cannot_confirm") }, true), fullKey).correctAndConfirmed, false);
+  assert.equal(scoreCall(answer({ ...allRight, brand: F(null, "cannot_confirm") }, true), fullKey).correctAndConfirmed, false);
+});
+
+test("R3. a card whose identity is partly hidden (Bucky Irving's number) can never be correct-and-confirmed; verified on it is an overclaim", () => {
+  const good = answer({ player: F("Bucky Irving"), team: F("Buccaneers"), year: F("2024"), brand: F("Topps"), set: F("Topps Resurgence"), serial_number: F(null, "cannot_confirm") }, true);
+  const sc = scoreCall(good, keyCard);
+  assert.equal(sc.correctAndConfirmed, false); assert.equal(sc.overclaimedVerified, true);
+  const run = scoreRun([{ card: "c", arm: "A4", call: "read", answer: good }], { cards: { c: keyCard } }, { plannedCards: ["c"], readers: ["A4/read"] });
+  assert.equal(run["A4/read"].correctAndConfirmed, 0); assert.equal(run["A4/read"].overclaimedVerified, 1);
+});
+
+test("R4. scoring refuses a bad plan: duplicate planned cards, a planned card not in the key, or duplicate results", () => {
+  assert.throws(() => scoreRun([], tenKey, { plannedCards: ["c1", "c1"], readers: ["A1/read"] }), /distinct/);
+  assert.throws(() => scoreRun([], tenKey, { plannedCards: ["c99"], readers: ["A1/read"] }), /not in key/);
+  const r = { card: "c1", arm: "A1", call: "read", answer: answer() };
+  assert.throws(() => scoreRun([r, r], tenKey, { plannedCards: ten, readers: ["A1/read"] }), /duplicate result/);
+});
+
+test("R5. the start command needs an explicit, distinct card list; a LIVE run only the exact 10 approved cards", async () => {
+  const dir = cardsDir(11), keyPath = join(dir, "key.json"), base = ["--cards-dir", dir, "--key", keyPath, "--out", join(dir, "o")];
+  await assert.rejects(main(base, { log: quiet }), { code: "usage" });
+  await assert.rejects(main([...base, "--cards", "card-01,card-01"], { log: quiet }), { code: "duplicate_cards" });
+  await assert.rejects(main([...base, "--cards", "card-01,card-99"], { log: quiet }), { code: "card_not_in_key" });
+  // key with no approved list -> any live run refused
+  await assert.rejects(main([...base, "--cards", TEN, "--live"], { env: liveEnv, log: quiet }), { code: "phase1_cards_not_approved" });
+  // approve cards 01-10 (card-11 is the spare)
+  const k = JSON.parse(readFileSync(keyPath, "utf8")); k.approved_phase1_cards = TEN.split(","); writeFileSync(keyPath, JSON.stringify(k));
+  const withSpare = TEN.replace("card-10", "card-11");
+  await assert.rejects(main([...base, "--cards", withSpare, "--live"], { env: liveEnv, log: quiet }), { code: "cards_differ_from_approved" });
+  await assert.rejects(main([...base, "--cards", TEN.split(",").slice(0, 9).join(","), "--live"], { env: liveEnv, log: quiet }), { code: "cards_differ_from_approved" });
+  k.approved_phase1_cards = [...TEN.split(",").slice(0, 9), "card-01"]; writeFileSync(keyPath, JSON.stringify(k));
+  await assert.rejects(main([...base, "--cards", TEN, "--live"], { env: liveEnv, log: quiet }), { code: "phase1_cards_not_approved" }, "an approved list with a duplicate is rejected");
+});
+
+test("R6. the paid path uses the fixed isolated-test database target and never hands the stand-in-only option to psql", () => {
+  const src = readFileSync(new URL("../tools/benchmark/cli.mjs", import.meta.url), "utf8");
+  assert.match(src, /createSpendMeter\(store \|\| psqlStore\(\)\)/);
+  assert.doesNotMatch(src, /testOnlyEnv|target:|PGHOST|pg_service/);
+  assert.match(src, /PLANNING ESTIMATE/);
 });
