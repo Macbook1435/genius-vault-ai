@@ -38,7 +38,7 @@ export const ISOLATED_TEST_LABEL = "gv-environment=isolated-test:wmnrbbhtbezrpcs
 // ...) can redirect it (ChatGPT review, 2026-12-03).
 export const ISOLATED_TEST_TARGET = Object.freeze({
   host: "aws-1-us-west-1.pooler.supabase.com", port: 5432, dbname: "postgres",
-  user: "gv_bench_runner.wmnrbbhtbezrpcsxmzmx", sslmode: "require",
+  user: "gv_bench_runner.wmnrbbhtbezrpcsxmzmx", sslmode: "verify-full",
 });
 
 function conninfo(t) {
@@ -46,7 +46,7 @@ function conninfo(t) {
   if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(String(t.host))) throw fail("bad_target_host");
   if (!Number.isInteger(t.port) || t.port < 1 || t.port > 65535) throw fail("bad_target_port");
   if (!/^[A-Za-z0-9_.]{1,100}$/.test(String(t.dbname)) || !/^[A-Za-z0-9_.]{1,100}$/.test(String(t.user))) throw fail("bad_target_name");
-  if (!["require", "verify-ca", "verify-full", "disable"].includes(t.sslmode)) throw fail("bad_target_sslmode");
+  if (t.sslmode !== "verify-full") throw fail("bad_target_sslmode");
   return `host=${t.host} port=${t.port} dbname=${t.dbname} user=${t.user} sslmode=${t.sslmode} connect_timeout=10`;
 }
 
