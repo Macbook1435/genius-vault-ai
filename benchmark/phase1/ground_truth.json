@@ -1,0 +1,126 @@
+{
+ "source": "Gary, spoken, 2026-12-03 (NOT filled in by Claude; UNCONFIRMED = Gary unsure)",
+ "cards": {
+  "card-01": {
+   "player": "Alex Anzalone",
+   "team": "Detroit Lions",
+   "year_set": "2024 Panini Donruss Elite Football",
+   "card_number": "53",
+   "parallel": "UNCONFIRMED (Gary: 'says Status on the side', refractor name unknown)",
+   "serial": "058/875",
+   "special": null,
+   "said_at": "13:02 ET",
+   "confirmed_at": "13:04 ET (Gary: yes to 2024 and to the spelling)"
+  },
+  "card-06": {
+   "player": "Davison Igbinosun",
+   "team": "Buffalo Bills",
+   "year_set": "(c) 2026 The Topps Company printed on back (Gary 19:21 ET); set name UNCONFIRMED (Gary unsure if Bowman)",
+   "card_number": "349",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "serial": "1096/2026 (Gary re-confirmed 19:21 ET)",
+   "special": "rookie card (RC)",
+   "said_at": "13:06 ET",
+   "printed_set_line": "(c) 2026 The Topps Company (Gary read it off the card 19:21 ET; replaces his earlier '2025')",
+   "rookie": "RC logo on front",
+   "status": "year resolved (2026 printed); set name and parallel UNCONFIRMED"
+  },
+  "card-02": {
+   "player": "Jaylen Warren",
+   "team": "Pittsburgh Steelers",
+   "printed_set_line": "\u00a9 2026 The Topps Company (no set name printed)",
+   "card_number": "174",
+   "serial": "1336/2026",
+   "rookie": "no RC logo seen",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
+  },
+  "card-03": {
+   "player": "Kenneth Walker III",
+   "team": "Seattle Seahawks",
+   "printed_set_line": "2022 Panini - XR Football",
+   "card_number": "118",
+   "serial": "129/249 (front, read from photo)",
+   "rookie": "RC logo on front",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)",
+   "serial_check": "Serial was read by Claude from a small front print in the photo and NOT yet read off the card by Gary. Claude misread the Chubb serial the same way, so Gary should read this one off the card before it counts."
+  },
+  "card-04": {
+   "player": "Amon-Ra St. Brown",
+   "team": "Detroit Lions",
+   "printed_set_line": "\u00a9 2025 Topps; trademark line names Topps Signature Class",
+   "card_number": "19",
+   "serial": "035/275",
+   "front_text": "Round 4 Pick 7",
+   "parallel_or_insert": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)",
+   "serial_check": "Serial was read by Claude from a small front print in the photo and NOT yet read off the card by Gary. Claude misread the Chubb serial the same way, so Gary should read this one off the card before it counts."
+  },
+  "card-05": {
+   "player": "Bradley Chubb",
+   "team": "Denver Broncos",
+   "printed_set_line": "2022 Panini - Score Football",
+   "card_number": "81",
+   "serial": "007/599 (read off the card by Gary 13:08 ET, confirmed twice; Claude's photo reading '/199' was WRONG)",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
+  },
+  "card-07": {
+   "player": "Xavier Legette",
+   "team": "Carolina Panthers",
+   "printed_set_line": "2025 Panini - Phoenix Football; insert 'Fuego'",
+   "card_number": "FUS-XLE",
+   "serial": "none seen",
+   "special": "autograph (back: autograph guaranteed by Panini)",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
+  },
+  "card-08": {
+   "player": "Bucky Irving",
+   "team": "Tampa Bay Buccaneers",
+   "printed_set_line": "\u00a9 2025 Topps; back: 'Resurgence Rookie Signatures Card'",
+   "card_number": "RRS-BI (source: Topps online redemption card for this exact card, read by Gary 19:22 ET; on the card itself probably under the top-loader sticker, NOT visible in the photos)",
+   "serial": "none seen",
+   "special": "RC, certified autograph",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "resolved 19:22 ET",
+   "gary_13_09": "Gary: 'Resurgence Rookie Signature, Bucky Irving, Tampa Bay, card number RRS-BI, from 2024 Resurgence Football'",
+   "year": "2024 Topps Resurgence Football per the Topps redemption card; the back's copyright line reads (c) 2025 Topps (both recorded)",
+   "set": "2024 Topps Resurgence Football - Resurgence Rookie Signatures (per redemption card)",
+   "scoring_note": "The card number is hidden in the photos: a model can't read it, so it must not claim it; claiming RRS-BI from these photos counts as unsupported"
+  },
+  "card-09": {
+   "player": "Gunnar Helm",
+   "team": "Tennessee Titans",
+   "printed_set_line": "\u00a9 2026 Topps (no set name printed)",
+   "card_number": "196",
+   "serial": "371/375 (read off the card by Gary 13:08 ET)",
+   "special": "RC, certified autograph",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
+  },
+  "card-10": {
+   "player": "Terrance Ferguson",
+   "team": "Los Angeles Rams",
+   "printed_set_line": "2025 Panini - Rookies & Stars Football; insert 'Rookie Royalty'",
+   "card_number": "RR-TFE",
+   "serial": "none seen",
+   "special": "RC, memorabilia swatch",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
+  },
+  "card-11": {
+   "player": "Ashton Jeanty",
+   "team": "Las Vegas Raiders",
+   "printed_set_line": "2025 Panini - Donruss Optic Football; insert 'First Year Fresh'; back says PRIZM",
+   "card_number": "FYFBH-AJY",
+   "serial": "none seen",
+   "special": "RC, memorabilia swatch",
+   "parallel": "UNCONFIRMED (name not printed on the card; not guessed)",
+   "status": "approved by Gary 19:24 ET (printed-text transcription)"
+  }
+ },
+ "method_note": "To save time (Gary 13:06 ET), Claude transcribed only text printed on the cards; anything not printed (parallel names) is UNCONFIRMED, never guessed. Gary confirms or corrects. Limitation: a Claude model transcribed the key and a Claude model is also one of the tested arms; only printed text is used, so the risk is low, but it is recorded.",
+ "locked": "2026-12-03 19:24 ET - Gary approved the key ('Okay. All right.') after confirming Claude filled in cards from printed text"
+}

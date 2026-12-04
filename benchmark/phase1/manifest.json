@@ -1,0 +1,184 @@
+{
+ "phase": 1,
+ "received": "2026-12-03 12:59-13:01 ET",
+ "source": "Gary phone camera, sent in Claude chat",
+ "ground_truth": "PENDING from Gary (not filled in by Claude)",
+ "photos": [
+  {
+   "file": "card-01-back.jpg",
+   "sha256": "4506260685cd6d7d780ed90a5041ef9ff90996b1cf18e0bf98cd665c14832848",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-01-front.jpg",
+   "sha256": "3265ce4c08c46c0fb8f8df31f3f8bacb68ee11f060060a25c5127a943b906039",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-02-back.jpg",
+   "sha256": "a8d46a8dc029b355093b214c74a23a1d86c1165eaea4360c75d25eb514ca2099",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-02-front.jpg",
+   "sha256": "6e451c3740266d161d2e4c9e74ff0feb3c6e3dbe6105a25e9de2ee92a89e5158",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-03-back.jpg",
+   "sha256": "ba6f91ebea7cdcee711e3a3e284f1f6db031813255a806c3244d66b636c53880",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-03-front.jpg",
+   "sha256": "4fd4ffd9a0e567d5dddccf33d77d4db69f6c767e2268e9091a0299fc341f2354",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-04-back.jpg",
+   "sha256": "d4f94e0a559c02eeee57331ed2fd8d753db84a6a3b0c75f6b16fd8588d91a52e",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-04-front.jpg",
+   "sha256": "0f9f1c6348437fbf9bbed7304bb9daaf4bb032b92907fe5e6b478f686f750e4e",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-05-back.jpg",
+   "sha256": "984d5be9b0e8f9ce44b58f12cf3f94acffcd71db7170cd50e9fc1923bee73f8e",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-05-front.jpg",
+   "sha256": "9e1d20abe26949990fac33f0c5001dbcfe0f2850a371cea9723b0eb606b0ba32",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-06-back.jpg",
+   "sha256": "2a231740fb4f1335b1d99b0602df768f87ada6428a98c767725ef963f7e8bfb7",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-06-front.jpg",
+   "sha256": "81452319079aadd1af155b48c9127c6c25b01913200ef358f6fe6f5db3364000",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-07-back.jpg",
+   "sha256": "edbd79d279a9104c73b572ab01390409743f7872f4ec2a010539c18162a3da71",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-07-front.jpg",
+   "sha256": "c42ce88bb30760bed1b94693d82a808a6d9b37d4bc53ec3e3f165de2164a66eb",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-08-back.jpg",
+   "sha256": "116001ee4139a879aa56bb6301dd682795cd90ea8fd552365d64b42ded183ede",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-08-front.jpg",
+   "sha256": "a0aea22d13384c19b9c3d59bf30d23ac512c8187cd4f1763fc8e3d84acbfbd72",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-09-back.jpg",
+   "sha256": "74edb41f9dd8f18a41fb8727f4a4726128e9b36c9ccc3105101d3a98a7a1bff7",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-09-front.jpg",
+   "sha256": "08088c72da9c0934df1a2fbc9489aa143caefed7fc706ef3425ae9a09b3dc34f",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-10-back.jpg",
+   "sha256": "4e66c4106c4f282e2de9c4a0182a1a5bf6af74560bca9343faae33c669ea128d",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-10-front.jpg",
+   "sha256": "6b324e5be02a18d38a707fb091b128f45a723c23210c67eace1bfcb3939295c8",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-11-back.jpg",
+   "sha256": "0a1bdb49bfc31a9141cebd423319501794d02a8033fb9ef1e3f5dc472806ac29",
+   "size": [
+    2016,
+    1512
+   ]
+  },
+  {
+   "file": "card-11-front.jpg",
+   "sha256": "d93636de8c01f4f8c4d0a47d1903bac19cccf374b9ea1aa7c3fcc1c67374ad80",
+   "size": [
+    2016,
+    1512
+   ]
+  }
+ ]
+}
