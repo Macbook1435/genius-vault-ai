@@ -15,7 +15,7 @@ export default class OpenAI {
       const key = params?.messages?.[0]?.content || params;
       const n = (attempts.get(key) || 0) + 1; attempts.set(key, n);
       const forced = Number(process.env.GV_FAKE_OPENAI_429 || 0);
-      fakes.visionCalls.push({ name, model: params?.model, max_tokens: params?.max_tokens ?? null, images: images.length,
+      fakes.visionCalls.push({ name, model: params?.model, max_tokens: params?.max_tokens ?? null, max_completion_tokens: params?.max_completion_tokens ?? null, reasoning_effort: params?.reasoning_effort ?? null, images: images.length,
         imageChars: images.reduce((s, p) => s + String(p?.image_url?.url || "").length, 0),
         details: [...new Set(images.map((p) => p?.image_url?.detail || "auto"))], promptChars: prompt.length,
         attempt: n, failed429: n <= forced });

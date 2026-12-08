@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 const SCRIPT = process.env.GV_SETUP_SCRIPT || join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "benchmark", "mac", "gv-setup.sh");
 const PW = "Tst-9xQ:r\\Lm2-Zp7Wv4-K8nB"; // contains ':' and '\' to check escaping; test-only value
 const PREFIX = "aws-1-us-west-1.pooler.supabase.com:5432:postgres:gv_bench_runner.wmnrbbhtbezrpcsxmzmx:";
+const TEST_CA = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "test-only-ca.crt"); // public, no key
+const CA_DEST = ".gv-bench/supabase-ca-wmnrbbhtbezrpcsxmzmx.crt";
 const mode = (p) => (statSync(p).mode & 0o777).toString(8);
 
 function sandbox() {
@@ -29,13 +31,13 @@ exec /bin/mv "$@"
 `); chmodSync(join(bin, "mv"), 0o755);
   return { home, bin, log: join(home, "_mv.log") };
 }
-function runSetup(sb, { input = PW + "\n", env = {}, killAfterPrompt = false } = {}) {
+function runSetup(sb, { input = PW + "\n", env = {}, killAfterPrompt = false, ca = TEST_CA } = {}) {
   return new Promise((resolve) => {
     const child = spawn("bash", ["-c", `umask 022; exec bash "${SCRIPT}"`], {
-      env: { PATH: `${sb.bin}:/usr/bin:/bin`, HOME: sb.home, GV_PSQL: join(sb.bin, "psql"), MV_LOG: sb.log, ...env },
+      env: { PATH: `${sb.bin}:/usr/bin:/bin`, HOME: sb.home, GV_PSQL: join(sb.bin, "psql"), MV_LOG: sb.log, ...(ca ? { GV_CA_FILE: ca } : {}), ...env },
     });
     let out = "";
-    child.stdout.on("data", (d) => { out += d; if (killAfterPrompt && out.includes("Paste the gv bench runner password")) child.kill("SIGTERM"); });
+    child.stdout.on("data", (d) => { out += d; if (killAfterPrompt && /Paste the gv bench runner password|already saved/.test(out)) child.kill("SIGTERM"); });
     child.stderr.on("data", (d) => { out += d; });
     child.on("close", (code, signal) => resolve({ code, signal, out }));
     if (!killAfterPrompt) child.stdin.end(input);
@@ -114,7 +116,8 @@ test("S7. safe to run twice; only its own blocks are replaced; other settings ke
   assert.equal(mode(join(sb.home, ".zshrc")), "644", ".zshrc keeps its own permissions");
   const svc = readFileSync(join(sb.home, ".pg_service.conf"), "utf8");
   assert.match(svc, /\[other\]\nhost=x/); assert.equal(svc.match(/\[gv_bench\]/g).length, 1); assert.doesNotMatch(svc, /OLD/);
-  assert.match(svc, /user=gv_bench_runner\.wmnrbbhtbezrpcsxmzmx\nsslmode=require/);
+  assert.match(svc, new RegExp(`user=gv_bench_runner\\.wmnrbbhtbezrpcsxmzmx\\nsslmode=verify-full\\nsslrootcert=${sb.home}/\\.gv-bench/supabase-ca-wmnrbbhtbezrpcsxmzmx\\.crt\\n`));
+  assert.doesNotMatch(svc, /sslmode=(require|prefer|allow|disable|verify-ca)\b/);
   assert.equal(readFileSync(join(sb.home, ".pgpass"), "utf8").trim().split("\n").length, 1);
   assert.deepEqual(leftovers(sb.home), []);
 });
@@ -126,4 +129,33 @@ test("S8. isolated test project only: no production host, no other project ID, g
   assert.ok(!/PGPASSWORD|password=/i.test(src.replace(/^#.*$/gm, "")), "no password on any command line or in the environment");
   const projectIds = [...new Set(src.match(/\b[a-z]{20}\b/g) || [])];
   assert.deepEqual(projectIds, ["wmnrbbhtbezrpcsxmzmx"], "the only project reference is the isolated test project");
+});
+
+test("S9. TLS: no CA certificate, or a file that isn't one (or holds a private key) → stops BEFORE anything is changed", async () => {
+  const sb0 = sandbox();
+  const junk = join(sb0.home, "junk.crt"); writeFileSync(junk, "not a certificate\n");
+  const withKey = join(sb0.home, "withkey.crt"); writeFileSync(withKey, readFileSync(TEST_CA, "utf8") + "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n");
+  for (const ca of [null, junk, withKey, join(sb0.home, "missing.crt")]) {
+    const sb = sandbox();
+    const r = await runSetup(sb, { ca });
+    assert.notEqual(r.code, 0, String(ca));
+    assert.match(r.out, /Stopped: .*(CA certificate is needed|not a certificate file)/s);
+    assert.doesNotMatch(r.out, /Paste the gv bench runner password/, "the password is never asked for");
+    for (const f of [".pgpass", ".pg_service.conf", CA_DEST]) assert.equal(existsSync(join(sb.home, f)), false, f);
+    assert.deepEqual(leftovers(sb.home), []);
+  }
+});
+
+test("S10. TLS: the CA is installed owner-only; a re-run keeps it and keeps the saved password when Return is pressed", async () => {
+  const sb = sandbox();
+  assert.equal((await runSetup(sb)).code, 0);
+  assert.equal(readFileSync(join(sb.home, CA_DEST), "utf8"), readFileSync(TEST_CA, "utf8"));
+  assert.equal(mode(join(sb.home, CA_DEST)), "600"); assert.equal(mode(join(sb.home, ".gv-bench")), "700");
+  const before = readFileSync(join(sb.home, ".pgpass"), "utf8");
+  const r = await runSetup(sb, { ca: null, input: "\n" });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Using the CA certificate already installed/); assert.match(r.out, /Kept the saved password/);
+  assert.equal(readFileSync(join(sb.home, ".pgpass"), "utf8"), before);
+  assert.deepEqual(leftovers(sb.home), []);
+  assert.ok(!r.out.includes("9xQ"));
 });

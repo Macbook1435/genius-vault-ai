@@ -9,7 +9,7 @@ import { cardsightConfigured, cardsightIdentify, resolveParallel, cardsightSoldC
 import { buildFieldVerification, buildMarket, integrationStatus } from "./_lib/verification.js";
 import { promptExamples } from "./_lib/prompt-examples.js";
 import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
-import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS } from "./_lib/ai-models.js";
+import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS, refusalReason, requestParams } from "./_lib/ai-models.js";
 import { writeScanLog, countApiCalls } from "./_lib/scan-log.js";
 import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
 import { readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
@@ -873,8 +873,10 @@ function resolveCardNumber(earlier, strongText) {
 // ---- Shared OpenAI vision call with one retry on rate limits ----
 async function askVision({ model, prompt, name, schema, frontImage, backImage, maxTokens, extraImages }) {
   // Refused before sending (api/_lib/ai-models.js). If either reader's setting is not allowlisted, no request is sent at all.
-  if (!visionModels().allowed) assertAllowedModel([visionModels().fast, visionModels().strong].find((m) => !ALLOWED_VISION_MODELS.includes(m)));
-  assertAllowedModel(model);
+  // Also refused when gpt-6-luna is chosen without an explicit, allow-listed reasoning effort.
+  const refusal = refusalReason();
+  if (refusal) { const e = new Error(`OpenAI settings refused: ${refusal}`); e.code = refusal; throw e; }
+  const modelParams = requestParams(model, maxTokens); // throws before sending if anything is off
   const content = [
     { type: "text", text: prompt },
     { type: "image_url", image_url: { url: frontImage, detail: "high" } },
@@ -889,7 +891,7 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
       model,
       messages: [{ role: "user", content }],
       response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-      max_tokens: maxTokens,
+      ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
     });
 
   let completion;

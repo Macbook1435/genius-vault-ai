@@ -20,6 +20,8 @@
 // money stays reserved and the request is never sent (over-reserved = safe). If a settle times out, whether it
 // was recorded is unknown, so the benchmark stops and the ledger is reconciled by hand before anything resumes.
 import { execFile } from "node:child_process";
+import { lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PROVIDERS } from "./prices.mjs";
 
 const RESERVE_KEYS = new Set(["ok", "id", "reason"]);
@@ -41,19 +43,40 @@ export const ISOLATED_TEST_TARGET = Object.freeze({
   user: "gv_bench_runner.wmnrbbhtbezrpcsxmzmx", sslmode: "verify-full",
 });
 
-function conninfo(t) {
+// TLS (Gary's 221eb46 required verify-full; completed 2026-12-08 at Gary's approval): the server certificate AND
+// hostname are verified against ONE explicitly named CA file: Supabase's CA certificate for this project, downloaded
+// by Gary from the dashboard (Database Settings > SSL Configuration) and installed by gv-setup.sh. Never "system",
+// never libpq's default ~/.postgresql/root.crt, never a weaker mode. A missing, unreadable or non-certificate file,
+// or one that holds a private key, is refused before psql starts. A wrong CA or a hostname mismatch makes psql
+// fail, which is meter_unavailable: the whole benchmark stops with nothing sent.
+export const ISOLATED_TEST_CA_FILE = ".gv-bench/supabase-ca-wmnrbbhtbezrpcsxmzmx.crt"; // under the user's home folder
+
+export function checkCaFile(caFile) {
+  if (typeof caFile !== "string" || !/^\/[A-Za-z0-9._\/-]{1,300}$/.test(caFile) || caFile.split("/").includes("..")) throw fail("bad_ca_file_path");
+  let st, pem;
+  try { st = lstatSync(caFile); } catch { throw fail("ca_file_missing"); }
+  if (!st.isFile() || st.size === 0 || st.size > 65536) throw fail("ca_file_not_a_certificate");
+  try { pem = readFileSync(caFile, "utf8"); } catch { throw fail("ca_file_missing"); }
+  if (/PRIVATE KEY/.test(pem)) throw fail("ca_file_has_private_key");
+  if (!/-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----/.test(pem)) throw fail("ca_file_not_a_certificate");
+  return caFile;
+}
+
+function conninfo(t, caFile) {
   if (!t || typeof t !== "object") throw fail("bad_target");
   if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(String(t.host))) throw fail("bad_target_host");
   if (!Number.isInteger(t.port) || t.port < 1 || t.port > 65535) throw fail("bad_target_port");
   if (!/^[A-Za-z0-9_.]{1,100}$/.test(String(t.dbname)) || !/^[A-Za-z0-9_.]{1,100}$/.test(String(t.user))) throw fail("bad_target_name");
   if (t.sslmode !== "verify-full") throw fail("bad_target_sslmode");
-  return `host=${t.host} port=${t.port} dbname=${t.dbname} user=${t.user} sslmode=${t.sslmode} connect_timeout=10`;
+  if (String(t.host).startsWith("/")) throw fail("bad_target_host"); // a Unix socket has no TLS: verify-full needs a host name
+  return `host=${t.host} port=${t.port} dbname=${t.dbname} user=${t.user} sslmode=verify-full sslrootcert=${checkCaFile(caFile)} connect_timeout=10`;
 }
 
 // pgpassFile: where the password is read from (default: libpq's ~/.pgpass via HOME). testOnlyEnv: extra variables
 // for the offline stand-in psql ONLY; the start command never passes it.
-export function psqlStore({ psqlPath = "psql", target = ISOLATED_TEST_TARGET, pgpassFile = null, expectUser = "gv_bench_runner", expectLabel = ISOLATED_TEST_LABEL, timeoutMs = 15000, testOnlyEnv = null } = {}) {
-  const conn = conninfo(target);
+// caFile: the CA certificate (default ~/.gv-bench/supabase-ca-wmnrbbhtbezrpcsxmzmx.crt).
+export function psqlStore({ psqlPath = "psql", target = ISOLATED_TEST_TARGET, caFile = process.env.HOME ? join(process.env.HOME, ISOLATED_TEST_CA_FILE) : null, pgpassFile = null, expectUser = "gv_bench_runner", expectLabel = ISOLATED_TEST_LABEL, timeoutMs = 15000, testOnlyEnv = null } = {}) {
+  const conn = conninfo(target, caFile);
   if (!/^[a-z_][a-z0-9_]*$/.test(expectUser)) throw fail("bad_expected_user");
   if (!/^[A-Za-z0-9=:._-]+$/.test(expectLabel || "")) throw fail("bad_expected_label");
   // psql gets a CLEAN environment built from scratch: nothing inherited (no PG* settings, no provider API keys,

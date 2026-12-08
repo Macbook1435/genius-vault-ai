@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IDENTIFY_PROMPT, parseAnswer, FIELDS } from "../tools/benchmark/prompt.mjs";
 import { makeProviders } from "../tools/benchmark/providers.mjs";
-import { scoreCall, scoreRun, wrongTogether } from "../tools/benchmark/score.mjs";
+import { scoreCall, scoreRun, wrongTogether, keyReadiness } from "../tools/benchmark/score.mjs";
 import { main, LIVE_CONFIRM, PHASE1_CAPS } from "../tools/benchmark/cli.mjs";
 import { memoryStore } from "../tools/benchmark/spend-meter.mjs";
 import { worstCaseMicroUsd } from "../tools/benchmark/prices.mjs";
@@ -277,11 +277,18 @@ test("R1. a reader that answered only 1 of 10 planned cards is PARTIAL (never co
 const fullKey = { fields: { player: ["Alex Anzalone"], team: ["Lions"], year: ["2024"], brand: ["Panini"], set: ["Donruss Elite"], insert: null, card_number: ["53"], parallel: null, serial_number: ["058/875"], autograph: null, rookie: null, memorabilia: null }, hidden: [] };
 const allRight = { player: F("Alex Anzalone"), team: F("Detroit Lions"), year: F("2024"), brand: F("Panini"), set: F("2024 Panini Donruss Elite Football"), card_number: F("53"), serial_number: F("058/875") };
 
-test("R2. leaving a KNOWN year or set unconfirmed is not 'correct and confirmed' (ChatGPT's reproduction)", () => {
-  assert.equal(scoreCall(answer(allRight, true), fullKey).correctAndConfirmed, true);
-  assert.equal(scoreCall(answer({ ...allRight, year: F(null, "cannot_confirm") }, true), fullKey).correctAndConfirmed, false);
-  assert.equal(scoreCall(answer({ ...allRight, set: F(null, "cannot_confirm") }, true), fullKey).correctAndConfirmed, false);
-  assert.equal(scoreCall(answer({ ...allRight, brand: F(null, "cannot_confirm") }, true), fullKey).correctAndConfirmed, false);
+test("R2. leaving a KNOWN year or set unconfirmed is not confirmed (ChatGPT's reproduction); unknown parallel blocks the WHOLE identity", () => {
+  // Updated 2026-12-08: the key doesn't know this card's insert or parallel, so under Gary's 3b0fdf6 the WHOLE
+  // identity can never be correct-and-confirmed, and verified:true on it is an overclaim. The CARD identity can be.
+  const all = scoreCall(answer(allRight, false), fullKey);
+  assert.equal(all.cardIdentityConfirmed, true); assert.equal(all.correctAndConfirmed, false); assert.equal(all.overclaimedVerified, false);
+  assert.equal(all.pricingEligible, false); assert.deepEqual(all.pricingBlockedBy, ["variant_identity_not_checkable"]);
+  for (const f of ["year", "set", "brand", "player", "card_number", "serial_number"]) {
+    const sc = scoreCall(answer({ ...allRight, [f]: F(null, "cannot_confirm") }), fullKey);
+    assert.equal(sc.cardIdentityConfirmed, false, f); assert.deepEqual(sc.pricingBlockedBy, ["card_identity_not_confirmed", "variant_identity_not_checkable"], f);
+  }
+  const v = scoreCall(answer(allRight, true), fullKey);
+  assert.equal(v.correctAndConfirmed, false); assert.equal(v.overclaimedVerified, true, "verified:true while the parallel can't be checked");
 });
 
 test("R3. a card whose identity is partly hidden (Bucky Irving's number) can never be correct-and-confirmed; verified on it is an overclaim", () => {
@@ -320,4 +327,55 @@ test("R6. the paid path uses the fixed isolated-test database target and never h
   assert.match(src, /createSpendMeter\(store \|\| psqlStore\(\)\)/);
   assert.doesNotMatch(src, /testOnlyEnv|target:|PGHOST|pg_service/);
   assert.match(src, /PLANNING ESTIMATE/);
+});
+
+// ---------- card identity vs parallel identity (2026-12-08, Gary-approved fix for 3b0fdf6) ----------
+const completeKey = { fields: { ...fullKey.fields, insert: [null], parallel: ["Base"] }, hidden: [] };
+const run1 = (ans, kc, reader = "A1/read") => scoreRun([{ card: "c", arm: reader.split("/")[0], call: "read", answer: ans }], { cards: { c: kc } }, { plannedCards: ["c"], readers: [reader] })[reader];
+
+test("R7. the card can be identified WITHOUT claiming the parallel; pricing stays blocked; not a hard fail", () => {
+  const r = run1(answer(allRight), fullKey);
+  assert.equal(r.cardIdentityConfirmed, 1); assert.equal(r.cardIdentityCheckable, 1); assert.equal(r.cardIdentityCoverage, 1);
+  assert.equal(r.correctAndConfirmed, 0); assert.equal(r.pricingEligible, 0); assert.equal(r.status, "complete"); assert.deepEqual(r.hardFails, []);
+});
+
+test("R8. no-guessing unchanged: a confirmed WRONG card field is a hard fail and the card is not identified", () => {
+  const r = run1(answer({ ...allRight, serial_number: F("068/875") }), fullKey);
+  assert.equal(r.cardIdentityConfirmed, 0); assert.equal(r.status, "eliminated"); assert.ok(r.hardFails.some((h) => /wrong serial_number/.test(h)));
+  const y = run1(answer({ ...allRight, year: F("2023") }), fullKey);
+  assert.equal(y.cardIdentityConfirmed, 0); assert.equal(y.status, "eliminated");
+});
+
+test("R9. verified:true is still a hard fail unless the WHOLE identity is checkable and confirmed (3b0fdf6 kept)", () => {
+  for (const [ans, kc] of [[answer(allRight, true), fullKey], [answer({ ...allRight, parallel: F("Gold") }, true), fullKey], [answer(allRight, true), completeKey]]) {
+    const r = run1(ans, kc);
+    assert.equal(r.overclaimedVerified, 1); assert.equal(r.status, "eliminated"); assert.equal(r.correctAndConfirmed, 0);
+  }
+  const good = run1(answer({ ...allRight, parallel: F("Base") }, true), completeKey); // complete key, all correct, insert none
+  assert.equal(good.correctAndConfirmed, 1); assert.equal(good.pricingEligible, 1); assert.equal(good.status, "complete");
+  const wrongPar = run1(answer({ ...allRight, parallel: F("Gold") }), completeKey);
+  assert.equal(wrongPar.cardIdentityConfirmed, 0, "any confirmed wrong field taints the whole read"); assert.equal(wrongPar.variantIdentityConfirmed, 0); assert.equal(wrongPar.pricingEligible, 0);
+  assert.ok(wrongPar.hardFails.some((h) => /wrong parallel/.test(h)), "a confirmed wrong parallel is still a hard fail");
+});
+
+test("R10. fail closed per layer: unknown or hidden card fields make the card uncheckable (never counted, never a pass)", () => {
+  const noYear = { fields: { ...fullKey.fields, year: null }, hidden: [] };
+  const r = run1(answer(allRight), noYear);
+  assert.equal(r.cardIdentityCheckable, 0); assert.equal(r.cardIdentityConfirmed, 0); assert.equal(r.cardIdentityCoverage, null);
+  assert.deepEqual(scoreCall(answer(allRight), noYear).pricingBlockedBy, ["card_identity_not_checkable", "variant_identity_not_checkable"]);
+  assert.equal(run1(answer({ player: F("Bucky Irving") }), keyCard).cardIdentityCheckable, 0, "Bucky Irving: number hidden under the sticker");
+  // "no serial" must be CONFIRMED by Gary ([null]); unknown (null) is not the same
+  const noSerialKnown = { fields: { ...fullKey.fields, serial_number: [null] }, hidden: [] };
+  assert.equal(scoreCall(answer({ ...allRight, serial_number: F(null, "cannot_confirm") }), noSerialKnown).cardIdentityConfirmed, true);
+  assert.equal(scoreCall(answer({ ...allRight, serial_number: F("12/99") }), noSerialKnown).fields.serial_number, "wrong");
+});
+
+test("R11. Gary's locked key, approved 10 cards: what can be checked today (no card is pricing-eligible)", () => {
+  const key = JSON.parse(readFileSync(new URL("./fixtures/phase1_answer_key_copy.json", import.meta.url), "utf8"));
+  const ten = ["card-01", "card-02", "card-03", "card-04", "card-06", "card-07", "card-08", "card-09", "card-10", "card-11"];
+  const rd = keyReadiness(key, ten);
+  assert.deepEqual(ten.filter((c) => rd[c].cardKeyComplete), ["card-01", "card-03"]);
+  assert.ok(ten.every((c) => !rd[c].variantKeyComplete), "every parallel is unknown -> no variant layer, no pricing");
+  assert.deepEqual(rd["card-07"].missingCard, ["serial_number"]); assert.deepEqual(rd["card-08"].missingCard, ["card_number", "serial_number"]);
+  assert.deepEqual(rd["card-02"].missingCard, ["year", "set"]);
 });

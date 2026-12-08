@@ -19,7 +19,7 @@ import { PHASE1_ARMS } from "./arms.mjs";
 import { makeProviders } from "./providers.mjs";
 import { createSpendMeter, memoryStore } from "./spend-meter.mjs";
 import { psqlStore } from "./spend-meter-db.mjs";
-import { scoreRun, wrongTogether } from "./score.mjs";
+import { scoreRun, wrongTogether, keyReadiness } from "./score.mjs";
 import { worstCaseMicroUsd, MODELS } from "./prices.mjs";
 import { FIELDS } from "./prompt.mjs";
 
@@ -104,7 +104,7 @@ export async function main(argv, { env = process.env, fetchImpl, store, log = co
   const readers = PHASE1_ARMS.flatMap((arm) => arm.calls.map((c) => `${arm.id}/${c.name}`));
   const scores = scoreRun(out.results, key, { plannedCards: ids, readers });
   const pair = wrongTogether(out.results, key, "A0/fast_read", "A0/strong_read");
-  const report = { mode: a.live ? "live" : "dry_run", at: now.toISOString(), cards: ids, arms: PHASE1_ARMS.map((x) => x.id), planningEstimate: p, halted: out.halted, incomplete: out.incomplete, scores, pairs: { "A0 fast+strong wrong together": pair } };
+  const report = { mode: a.live ? "live" : "dry_run", at: now.toISOString(), cards: ids, arms: PHASE1_ARMS.map((x) => x.id), planningEstimate: p, halted: out.halted, incomplete: out.incomplete, keyReadiness: keyReadiness(key, ids), scores, pairs: { "A0 fast+strong wrong together": pair } };
   mkdirSync(a.out, { recursive: true });
   const stamp = now.toISOString().replace(/[:.]/g, "-");
   writeFileSync(join(a.out, `${report.mode}-${stamp}-report.json`), JSON.stringify(report, null, 1));

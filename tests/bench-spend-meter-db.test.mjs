@@ -6,17 +6,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { psqlStore, ISOLATED_TEST_LABEL, ISOLATED_TEST_TARGET } from "../tools/benchmark/spend-meter-db.mjs";
+import { psqlStore, checkCaFile, ISOLATED_TEST_LABEL, ISOLATED_TEST_TARGET, ISOLATED_TEST_CA_FILE } from "../tools/benchmark/spend-meter-db.mjs";
 import { createSpendMeter, memoryStore } from "../tools/benchmark/spend-meter.mjs";
 import { runBenchmark } from "../tools/benchmark/run.mjs";
 import { MODELS } from "../tools/benchmark/prices.mjs";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "helpers", "fake-psql.mjs");
-const fakeStore = (mode, opts = {}) => psqlStore({ psqlPath: FAKE, testOnlyEnv: { FAKE_PSQL_MODE: mode, ...(opts.env || {}) }, timeoutMs: opts.timeoutMs ?? 5000 });
+// Public test-only CA certificate (no private key exists for it): lets Part A build the real verify-full connection string.
+const TEST_CA = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "test-only-ca.crt");
+const fakeStore = (mode, opts = {}) => psqlStore({ psqlPath: FAKE, caFile: TEST_CA, testOnlyEnv: { FAKE_PSQL_MODE: mode, ...(opts.env || {}) }, timeoutMs: opts.timeoutMs ?? 5000 });
 
 const realistic = (p, req) => ({ inputTokens: Math.ceil(req.photos.length * MODELS[req.model].imageMax * 0.5 + req.task.length / 4), outputTokens: Math.ceil(req.maxOutputTokens * 0.7) });
 function fakeProviders(usageFor = realistic) {
@@ -48,7 +50,7 @@ test("A2. every malformed or unexpected answer is refused as unexpected_result (
 });
 
 test("A3. cannot connect, psql missing, or timeout → meter_unavailable; error text from psql is never returned", async () => {
-  for (const meter of [createSpendMeter(fakeStore("connect_fail")), createSpendMeter(psqlStore({ psqlPath: "/nonexistent/psql", testOnlyEnv: { FAKE_PSQL_MODE: "disabled" } }))]) {
+  for (const meter of [createSpendMeter(fakeStore("connect_fail")), createSpendMeter(psqlStore({ caFile: TEST_CA, psqlPath: "/nonexistent/psql", testOnlyEnv: { FAKE_PSQL_MODE: "disabled" } }))]) {
     const r = await meter.reserve("openai", 100);
     assert.deepEqual(r, { ok: false, reason: "meter_unavailable" });
     assert.ok(!JSON.stringify(r).includes("password"));
@@ -83,8 +85,8 @@ test("A4c. every meter query checks login AND database label before the meter ca
     assert.ok(sql.includes(`obj_description(to_regclass('public.gv_bench_spend'), 'pg_class') is distinct from '${ISOLATED_TEST_LABEL}'`));
   }
   assert.equal(ISOLATED_TEST_LABEL, "gv-environment=isolated-test:wmnrbbhtbezrpcsxmzmx");
-  assert.throws(() => psqlStore({ expectLabel: "x' or '1'='1" }), /bad_expected_label/);
-  assert.throws(() => psqlStore({ expectLabel: "" }), /bad_expected_label/);
+  assert.throws(() => psqlStore({ caFile: TEST_CA, expectLabel: "x' or '1'='1" }), /bad_expected_label/);
+  assert.throws(() => psqlStore({ caFile: TEST_CA, expectLabel: "" }), /bad_expected_label/);
 });
 
 test("A5. bad inputs are refused before psql is ever started", async () => {
@@ -96,10 +98,10 @@ test("A5. bad inputs are refused before psql is ever started", async () => {
   assert.deepEqual(await store.settle("1 or 1=1", 5), { ok: false, reason: "bad_reservation" });
   assert.deepEqual(await store.settle(1, "5; drop"), { ok: false, reason: "negative_cost" });
   assert.equal(readFileSync(log, "utf8"), "", "psql was not started for any bad input");
-  for (const [over, code] of [[{ host: "evil host=other" }, /bad_target_host/], [{ user: "x' or '1" }, /bad_target_name/], [{ port: 0 }, /bad_target_port/], [{ sslmode: "allow" }, /bad_target_sslmode/]]) {
-    assert.throws(() => psqlStore({ target: { ...ISOLATED_TEST_TARGET, ...over } }), code);
+  for (const [over, code] of [[{ host: "evil host=other" }, /bad_target_host/], [{ user: "x' or '1" }, /bad_target_name/], [{ port: 0 }, /bad_target_port/], [{ sslmode: "allow" }, /bad_target_sslmode/], [{ sslmode: "require" }, /bad_target_sslmode/], [{ sslmode: "verify-ca" }, /bad_target_sslmode/], [{ sslmode: "disable" }, /bad_target_sslmode/], [{ host: "/tmp/socket-dir" }, /bad_target_host/]]) {
+    assert.throws(() => psqlStore({ caFile: TEST_CA, target: { ...ISOLATED_TEST_TARGET, ...over } }), code);
   }
-  assert.throws(() => psqlStore({ expectUser: "x' or '1'='1" }), /bad_expected_user/);
+  assert.throws(() => psqlStore({ caFile: TEST_CA, expectUser: "x' or '1'='1" }), /bad_expected_user/);
 });
 
 test("A6. psql gets a CLEAN environment: no inherited PG* setting, no provider key, no PGPASSWORD; target fixed in code", async () => {
@@ -107,14 +109,40 @@ test("A6. psql gets a CLEAN environment: no inherited PG* setting, no provider k
   const hostile = { PGPASSWORD: "hunter2-should-not-pass", PGHOSTADDR: "203.0.113.9", PGHOST: "evil.example", PGSERVICE: "evil", PGSERVICEFILE: "/tmp/evil", PGOPTIONS: "-c search_path=evil", PGPORT: "1", GV_BENCH_OPENAI_KEY: "test-openai-key-SHOULD-NOT-PASS" };
   const saved = Object.fromEntries(Object.keys(hostile).map((k) => [k, process.env[k]]));
   Object.assign(process.env, hostile);
-  try { await psqlStore({ psqlPath: FAKE, testOnlyEnv: { FAKE_PSQL_MODE: "disabled", FAKE_PSQL_LOG: log } }).reserve("openai", 100); }
+  try { await psqlStore({ psqlPath: FAKE, caFile: TEST_CA, testOnlyEnv: { FAKE_PSQL_MODE: "disabled", FAKE_PSQL_LOG: log } }).reserve("openai", 100); }
   finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   const rec = JSON.parse(readFileSync(log, "utf8").trim());
   assert.equal(rec.pgpassword, false);
   for (const k of rec.envKeys) assert.ok(["PATH", "HOME", "PGPASSFILE", "FAKE_PSQL_MODE", "FAKE_PSQL_LOG"].includes(k), `inherited: ${k}`);
   assert.ok(!JSON.stringify(rec).includes("hunter2") && !JSON.stringify(rec).includes("SHOULD-NOT-PASS") && !JSON.stringify(rec).includes("evil"));
-  assert.equal(rec.argv[0], "host=aws-1-us-west-1.pooler.supabase.com port=5432 dbname=postgres user=gv_bench_runner.wmnrbbhtbezrpcsxmzmx sslmode=require connect_timeout=10");
+  assert.equal(rec.argv[0], `host=aws-1-us-west-1.pooler.supabase.com port=5432 dbname=postgres user=gv_bench_runner.wmnrbbhtbezrpcsxmzmx sslmode=verify-full sslrootcert=${TEST_CA} connect_timeout=10`);
   assert.ok(rec.argv.every((a) => !/password/i.test(a)));
+});
+
+test("A9. TLS: the CA file must be a real certificate at an absolute path; anything else is refused before psql starts", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gvca-"));
+  const write = (name, text) => { const f = join(dir, name); writeFileSync(f, text); return f; };
+  const pem = readFileSync(TEST_CA, "utf8");
+  for (const [caFile, code] of [
+    [null, /bad_ca_file_path/], ["system", /bad_ca_file_path/], ["relative/ca.crt", /bad_ca_file_path/],
+    [`${dir}/../x.crt`, /bad_ca_file_path/], [`${dir}/ca file.crt`, /bad_ca_file_path/], [`${dir}/ca.crt sslmode=disable`, /bad_ca_file_path/],
+    [join(dir, "missing.crt"), /ca_file_missing/], [dir, /ca_file_not_a_certificate/],
+    [write("empty.crt", ""), /ca_file_not_a_certificate/], [write("junk.crt", "hello"), /ca_file_not_a_certificate/],
+    [write("withkey.crt", pem + "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"), /ca_file_has_private_key/],
+  ]) assert.throws(() => psqlStore({ caFile }), code, String(caFile));
+  assert.equal(checkCaFile(TEST_CA), TEST_CA);
+});
+
+test("A10. TLS: by default the CA comes from ~/.gv-bench/supabase-ca-<test project>.crt; without it, nothing can start", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gvhome-")); const saved = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    assert.throws(() => psqlStore({ psqlPath: FAKE }), /ca_file_missing/, "no CA installed -> refused");
+    mkdirSync(join(home, ".gv-bench")); copyFileSync(TEST_CA, join(home, ISOLATED_TEST_CA_FILE));
+    const log = join(home, "log"); writeFileSync(log, "");
+    await psqlStore({ psqlPath: FAKE, testOnlyEnv: { FAKE_PSQL_MODE: "disabled", FAKE_PSQL_LOG: log } }).reserve("openai", 100);
+    assert.match(JSON.parse(readFileSync(log, "utf8").trim()).argv[0], new RegExp(`sslmode=verify-full sslrootcert=${home}/\\.gv-bench/supabase-ca-wmnrbbhtbezrpcsxmzmx\\.crt `));
+  } finally { process.env.HOME = saved; }
 });
 
 test("A7. any meter fault stops the WHOLE benchmark (every arm), with zero requests sent", async () => {
@@ -141,8 +169,9 @@ test("A8. a settlement that fails or looks wrong stops the WHOLE benchmark after
 const SERVICEFILE = process.env.GV_BENCH_PGSERVICEFILE;
 const skip = SERVICEFILE ? false : "run tests/db/run-bench-spend-db-store-tests.sh for the real-PostgreSQL part";
 const dbEnv = (passfile = process.env.GV_BENCH_PGPASSFILE, extra = {}) => ({ PATH: process.env.PATH, PGSERVICEFILE: SERVICEFILE, PGPASSFILE: passfile, ...extra });
-const LOCAL = () => ({ host: process.env.GV_BENCH_SOCKET_DIR, port: 5432, dbname: "postgres", user: "gv_bench_runner", sslmode: "disable" });
-const realStore = (opts = {}) => psqlStore({ target: { ...LOCAL(), ...(opts.target || {}) }, pgpassFile: opts.pgpassFile ?? process.env.GV_BENCH_PGPASSFILE });
+// The same TLS rules as the real runner: verify-full against the throwaway CA, host name "localhost" (loopback).
+const LOCAL = () => ({ host: "localhost", port: Number(process.env.GV_BENCH_PG_PORT), dbname: "postgres", user: "gv_bench_runner", sslmode: "verify-full" });
+const realStore = (opts = {}) => psqlStore({ target: { ...LOCAL(), ...(opts.target || {}) }, caFile: opts.caFile ?? process.env.GV_BENCH_CA_FILE, pgpassFile: opts.pgpassFile ?? process.env.GV_BENCH_PGPASSFILE });
 const admin = (sql) => new Promise((res, rej) => execFile("psql", ["service=gv_bench_admin", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql], { env: dbEnv() }, (e, out) => (e ? rej(e) : res(out.trim()))));
 const books = async () => JSON.parse(await admin("select json_object_agg(provider, json_build_object('spent', spent_micro, 'reserved', reserved_micro, 'overage', overage_micro, 'enabled', enabled)) from gv_bench_spend"));
 const ledger = async () => JSON.parse(await admin("select json_build_object('n', count(*), 'open', count(*) filter (where settled_at is null), 'charged', coalesce(sum(charged), 0)) from gv_bench_reservations"));
@@ -245,7 +274,7 @@ test("B8. password only from .pgpass: wrong .pgpass or a PGPASSWORD in the envir
 
 test("B9. database goes away in the middle of a run → whole benchmark stops; nothing sent after; books consistent", { skip }, async () => {
   await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
-  const good = realStore(); const gone = realStore({ target: { host: `${process.env.GV_BENCH_SOCKET_DIR}/no-such-dir` } });
+  const good = realStore(); const gone = realStore({ target: { port: Number(process.env.GV_BENCH_PG_PORT) === 65535 ? 65534 : Number(process.env.GV_BENCH_PG_PORT) + 1 } });
   let calls = 0;
   const flaky = { reserve: (p, a) => (++calls > 3 ? gone : good).reserve(p, a), settle: (id, a) => (calls > 3 ? gone : good).settle(id, a) };
   const fake = fakeProviders();
@@ -323,6 +352,28 @@ test("B15. hostile inherited settings (PGHOSTADDR, PGHOST, PGPORT, PGSERVICE, PG
     assert.equal((await createSpendMeter(realStore()).settle(r, 0)).ok, true);
   } finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   await reset(PHASE1);
+});
+
+test("B16. TLS: a server certificate from the WRONG CA is refused (meter_unavailable); the run stops, nothing sent or reserved", { skip }, async () => {
+  await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
+  const before = await ledger();
+  const fake = fakeProviders();
+  const out = await runBenchmark({ cards: cards(2), arms: twoArms, providers: fake.providers, meter: createSpendMeter(realStore({ caFile: process.env.GV_BENCH_WRONG_CA_FILE })) });
+  assert.equal(out.halted, "meter_unavailable"); assert.equal(fake.sent.openai + fake.sent.google, 0);
+  assert.equal((await ledger()).n, before.n); assert.equal((await books()).total.reserved, 0);
+});
+
+test("B17. TLS: HOSTNAME mismatch is refused even with the right CA (127.0.0.1 is not the name on the certificate)", { skip }, async () => {
+  await reset(PHASE1); await admin("update gv_bench_spend set enabled = true");
+  const before = await ledger();
+  assert.deepEqual(await createSpendMeter(realStore({ target: { host: "127.0.0.1" } })).reserve("openai", 100), { ok: false, reason: "meter_unavailable" });
+  assert.equal((await ledger()).n, before.n);
+});
+
+test("B18. TLS: the restricted login cannot connect WITHOUT TLS at all (the server has no plain-text entry for it)", { skip }, async () => {
+  const r = await new Promise((res) => execFile("psql", [`host=localhost port=${process.env.GV_BENCH_PG_PORT} dbname=postgres user=gv_bench_runner sslmode=disable connect_timeout=5`, "-X", "-A", "-t", "-c", "select 1"],
+    { env: { PATH: process.env.PATH, PGPASSFILE: process.env.GV_BENCH_PGPASSFILE } }, (e, out, err) => res(e ? `ERROR: ${err}` : out.trim())));
+  assert.match(r, /ERROR: .*(no pg_hba\.conf entry|SSL off)/s); assert.doesNotMatch(r, /^1$/m);
 });
 
 test("B10. the test password never appears in results, logs or the database server log", { skip }, async () => {
