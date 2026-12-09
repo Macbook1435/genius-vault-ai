@@ -33,10 +33,12 @@ export const config = {
   api: { bodyParser: false },
 };
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY,
-  maxRetries: 0, // the library's own retries are off: askVision's retries are the only ones, and each is guarded
-});
+let openai;
+function getOpenAI() {
+  const apiKey = process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY;
+  if (!apiKey) { const e = new Error("Provider unavailable"); e.code = "provider_unavailable"; throw e; }
+  return openai ||= new OpenAI({ apiKey, maxRetries: 0 });
+}
 
 const CARD_SCHEMA = {
   type: "object",
@@ -893,7 +895,7 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
   // Spending guard (2026-12-08): each attempt, retries included, takes a per-scan and a daily unit first.
   const call = async () => {
     await requireSpend("openai", "A:openai");
-    return openai.chat.completions.create({
+    return getOpenAI().chat.completions.create({
       model,
       messages: [{ role: "user", content }],
       response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
@@ -1554,15 +1556,6 @@ async function scanHandler(req, res) {
       res.setHeader("Allow", "POST");
       return res.status(405).json({
         results: "Use POST only.",
-      });
-    }
-
-    if (
-      !process.env.OPENAI_API_KEY &&
-      !process.env.SPECIAL_API_KEY
-    ) {
-      return res.status(500).json({
-        results: "Missing OpenAI API key in Vercel.",
       });
     }
 
@@ -2482,6 +2475,7 @@ Strict rules:
       return res.status(503).json({ results: "Scan failed.", code: "spending_paused", spend: currentSpendGuard()?.snapshot() || null,
         error: "Scanning is paused: the daily spending limit is reached or paid requests are switched off. This attempt is not meant to use a scan." });
     }
+    if (err?.code === "provider_unavailable") return res.status(503).json({ error: "Scanning is temporarily unavailable.", code: "provider_unavailable" });
     const rateLimited = err?.status === 429 || err?.code === "insufficient_quota";
     return res.status(rateLimited ? 503 : 500).json({
       results: "Scan failed.",
