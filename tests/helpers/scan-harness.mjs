@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fakes, measurements } from "./fake-state.mjs";
+import { setSpendStoreForTests } from "../../api/_lib/spend-guard.js";
 
 register("./scan-hooks.mjs", import.meta.url);
 
@@ -57,12 +58,19 @@ export function schemaFill(schema) {
 export const FAKE_DB_HOST = "wmnrbbhtbezrpcsxmzmx.supabase.co";
 const MANAGED = ["OPENAI_VISION_MODEL", "OPENAI_TIEBREAK_MODEL", "OPENAI_REASONING_EFFORT", "OPENAI_API_KEY", "SPECIAL_API_KEY", "CARDSIGHT_API_KEY", "THECARDAPI_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET",
   "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GV_REQUIRE_SUBSCRIPTION", "GV_PIPELINE", "GV_SCAN_DEBUG_LOG",
-  "VERCEL_ENV", "GV_SCAN_LOG"];
+  "VERCEL_ENV", "GV_SCAN_LOG", "GV_SPEND_ENVIRONMENT"];
+// Spending guard (2026-12-08): by default every scenario gets a stand-in daily counter that allows everything and
+// records each take, so the older tests keep their meaning. Pass `spend: null` for "no counter configured" (the real
+// state today), or your own { take(kind) } to test switched off / limit / errors.
+export const spendTakes = [];
+export const allowAllCounter = () => ({ take: async (kind) => { spendTakes.push(kind); return { ok: true, reason: null, environment: "isolated-test" }; } });
 // Reset everything between scenarios. `answers[name]` is merged over the schema fill for that vision call
 // (or is a function (params, n) => answer). `cardsight` / `cardapi` are host route handlers (or omitted = blocked).
-export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null, supabase = null } = {}) {
+export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null, supabase = null, spend = "allow" } = {}) {
   for (const k of MANAGED) delete process.env[k];
-  Object.assign(process.env, { OPENAI_API_KEY: "offline-placeholder", ...env });
+  Object.assign(process.env, { OPENAI_API_KEY: "offline-placeholder", GV_SPEND_ENVIRONMENT: "isolated-test", ...env });
+  spendTakes.length = 0;
+  setSpendStoreForTests(spend === "allow" ? allowAllCounter() : spend);
   requests.length = 0; sockets.length = 0; fakes.visionCalls.length = 0;
   routes = {};
   if (cardsight) routes["api.cardsight.ai"] = cardsight;

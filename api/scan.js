@@ -25,6 +25,7 @@ import { summarizeSales } from "./_lib/sold-records.js";
 import { PARALLEL_CHECKLISTS } from "./_data/parallel-checklists.js";
 import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
+import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard } from "./_lib/spend-guard.js";
 
 export const config = {
   api: { bodyParser: false },
@@ -32,6 +33,7 @@ export const config = {
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY,
+  maxRetries: 0, // the library's own retries are off: askVision's retries are the only ones, and each is guarded
 });
 
 const CARD_SCHEMA = {
@@ -886,13 +888,16 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
   }
   for (const url of extraImages || []) content.push({ type: "image_url", image_url: { url, detail: "high" } });
 
-  const call = () =>
-    openai.chat.completions.create({
+  // Spending guard (2026-12-08): each attempt, retries included, takes a per-scan and a daily unit first.
+  const call = async () => {
+    await requireSpend("openai", "A:openai");
+    return openai.chat.completions.create({
       model,
       messages: [{ role: "user", content }],
       response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
       ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
     });
+  };
 
   let completion;
   try {
@@ -1532,7 +1537,12 @@ function logScanSummary({ startedAt, phases, scanResult, verification, confidenc
   }
 }
 
+// One spending guard per scan (2026-12-08): every paid request inside this scan must take its units from it.
 export default async function handler(req, res) {
+  return runWithSpendGuard(createSpendGuard(), () => scanHandler(req, res));
+}
+
+async function scanHandler(req, res) {
   let scanReservation = null;
   const startedAt = Date.now();
   const phases = {}; // debug timing, ms since start
@@ -2419,7 +2429,7 @@ Strict rules:
     // Final backstop: prices survive only with an allowed gate decision and a clean identity.
     return res.status(200).json(reconcileScanResponse({
       pricingDecision,
-      pricing: { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, requests: budget.snapshot() },
+      pricing: { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, requests: budget.snapshot(), spend: currentSpendGuard()?.snapshot() || null },
       results: "Scan completed successfully.",
       scanLogId,
       scan: scanResult,
@@ -2465,6 +2475,11 @@ Strict rules:
       }
     }
     // Never expose provider billing, authentication, or internal stack details.
+    // Spending guard refused a paid request the scan could not do without (e.g. the main AI read): say so plainly.
+    if (err?.code === "spend_refused") {
+      return res.status(503).json({ results: "Scan failed.", code: "spending_paused", spend: currentSpendGuard()?.snapshot() || null,
+        error: "Scanning is paused: the daily spending limit is reached or paid requests are switched off. This attempt is not meant to use a scan." });
+    }
     const rateLimited = err?.status === 429 || err?.code === "insufficient_quota";
     return res.status(rateLimited ? 503 : 500).json({
       results: "Scan failed.",

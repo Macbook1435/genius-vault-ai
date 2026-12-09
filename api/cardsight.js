@@ -2,6 +2,7 @@
 const BASE = "https://api.cardsight.ai";
 
 import { eligibleAuction, saleKey, exactTitleMatch, summarizeSales } from "./_lib/sold-records.js";
+import { requireSpend } from "./_lib/spend-guard.js";
 
 function key() { return process.env.CARDSIGHT_API_KEY || ""; }
 export function cardsightConfigured() { return Boolean(key()); }
@@ -12,10 +13,13 @@ let callCount = 0;
 export function takeCardsightCalls() { const n = callCount; callCount = 0; return n; }
 
 async function call(path, options = {}, attempt = 0) {
+  // Spending guard (2026-12-08): every attempt, retries included, takes a per-scan unit and a daily unit first,
+  // or it is not sent. Price lookups (/v1/pricing) and catalog/identify requests have separate per-scan caps.
+  await requireSpend("cardsight", String(path).startsWith("/v1/pricing") ? "A:cardsight-price" : "A:cardsight-verify");
   callCount += 1;
   const response = await fetch(BASE + path, { ...options, headers: { "X-API-Key": key(), ...(options.headers || {}) },
     signal: AbortSignal.timeout(25000) });
-  // Rate limited: wait briefly and retry (twice at most).
+  // Rate limited: wait briefly and retry (twice at most). Each retry takes its own units (above).
   if (response.status === 429 && attempt < 2) {
     await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
     return call(path, options, attempt + 1);

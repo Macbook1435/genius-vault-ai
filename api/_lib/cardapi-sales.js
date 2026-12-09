@@ -1,3 +1,4 @@
+import { requireSpend } from "./spend-guard.js";
 // Second sold-price source: TheCardAPI market sales (eBay sold records).
 // Used for cards the catalog does not cover. Dormant until THECARDAPI_KEY is set.
 // The key is sent only in a request header and is never logged or returned.
@@ -72,6 +73,9 @@ export async function fetchCardApiSales(card, { timeoutMs = 5000, fetchImpl = fe
   if (!cardApiConfigured()) return { ok: false, rows: [], status: "not_configured", error: null };
   const params = cardApiParams(card);
   if (params.get("q").length < 4) return { ok: false, rows: [], status: "not_searched", error: "Not enough card details to search." };
+  // Spending guard (2026-12-08): a per-scan unit and a daily unit first, or nothing is sent. Never throws.
+  try { await requireSpend("thecardapi", "A:thecardapi"); }
+  catch (e) { return { ok: false, rows: [], status: "spend_refused", error: `Sold-price request not sent (${e.reason || "refused"}).` }; }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
