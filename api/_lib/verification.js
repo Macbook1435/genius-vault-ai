@@ -107,8 +107,10 @@ export function buildFieldVerification(card, v, ctx = {}) {
 
   // --- Serial ---
   if (!present(card.serialNumber) && !card.numberedTo) {
-    fields.serial = field(null, ctx.serialImage ? "unconfirmed" : "confirmed",
-      ctx.serialImage ? "Close-up could not be confirmed." : "No serial number found (not numbered).");
+    // 2026-12-09 (first paid TEST scan, Bucky Irving card 08): not seeing a serial in the photos does not prove the
+    // card is unnumbered (a sticker, sleeve glare or an uncaptured side can hide it). Never "confirmed" from absence.
+    fields.serial = field(null, "unconfirmed",
+      ctx.serialImage ? "Close-up could not be confirmed." : "No serial number seen in these photos; that does not prove the card is unnumbered.");
   } else if (ctx.serialImage) {
     // A close-up existing is not evidence that its two reads agreed.
     const confirmed = ctx.closeupVerified === true && present(card.serialNumber);

@@ -1511,7 +1511,7 @@ function buildReadoutSummary(card, comps) {
 // Temporary troubleshooting aid: when GV_SCAN_DEBUG_LOG=1 is set in Vercel,
 // log one line per completed scan (identity, verification, price summary).
 // No photos, image data, or user identity are logged. Unset it to turn off.
-function logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, catalog, photoColor }) {
+function logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, pricingLocal, catalog, photoColor }) {
   if (process.env.GV_SCAN_DEBUG_LOG !== "1") return;
   try {
     const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? null]));
@@ -1522,7 +1522,10 @@ function logScanSummary({ startedAt, phases, scanResult, verification, confidenc
       photoColor: photoColor ?? null,
       verification: verification?.status ?? null,
       confidence,
-      identityTrusted,
+      // 2026-12-09: "identityTrusted" read as if it unlocked pricing. It is display-only (links, pickers); the
+      // pricing/catalog rule is pricingLocal (verified identity + printed evidence), logged next to it.
+      displayIdentityTrusted: identityTrusted,
+      pricingChecks: pricingLocal ? { pass: pricingLocal.pass, reasons: (pricingLocal.reasons || []).slice(0, 5) } : null,
       comps: pick(comps, ["source", "status", "count", "min", "median", "max", "mean", "error", "providerStatus", "cardApiRows", "cardApiQuery"]),
       compAudit: comps?.matchAudit ? { candidates: comps.matchAudit.candidateCount, kept: comps.matchAudit.acceptedCount,
         dropped: (comps.matchAudit.excluded || []).slice(0, 3) } : null,
@@ -2409,7 +2412,7 @@ Strict rules:
       : "No prices auto-pulled. Use the sold-comps link below.";
 
     scanReservation = null; // A completed result legitimately consumes one scan.
-    logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, catalog, photoColor: combinedCheck?.parallelColor });
+    logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, pricingLocal, catalog, photoColor: combinedCheck?.parallelColor });
     const keep = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? null]));
     const cardsightCalls = takeCardsightCalls();
     const [scanLogId] = await Promise.all([writeScanLog({

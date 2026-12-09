@@ -38,3 +38,5 @@ jobs:
         run: node tests/collection.browser.mjs
       - name: Test version picker in real Chromium (no AI calls)
         run: node tests/version-picker.browser.mjs
+      - name: Test result-screen honesty + duplicate-scan protection in real Chromium (no AI calls)
+        run: node tests/result-screen-honesty.browser.mjs

@@ -365,3 +365,18 @@ test("second source: TheCardAPI is asked at most once, only when the catalog has
 });
 
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });
+
+// ---------- 2026-12-09: replay of the FIRST PAID TEST SCAN (Bucky Irving card 08, sticker over the card number) ----------
+// The live log said identityTrusted:true. That flag is display-only; this proves such a scan can never reach CardSight
+// catalog verification or pricing even with CardSight switched ON and a daily pricing store available.
+test("case 31: today's Bucky Irving scan shape (number hidden, no serial, set blank, autograph) → zero V and P requests, no price", async () => {
+  setup({ env: CS_KEY, cardsight: catalog(), answers: card({ player: "Bucky Irving", printedName: "BUCKY IRVING", number: null, printedNumber: null,
+    checkNumber: null, strongNumber: null, parallel: null, parallelText: null, serial: null, checkSerials: [null, null],
+    setText: "TOPPS", copyright: "© 2025 The Topps Company, Inc.", autograph: true }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res);
+  assert.notEqual(res.body.verification.status, "verified");
+  assert.equal(res.body.scan.serialNumber ?? null, null);
+  assert.notEqual(res.body.pipeline?.fields?.serial?.status, "confirmed", "an unseen serial is never 'confirmed'");
+});

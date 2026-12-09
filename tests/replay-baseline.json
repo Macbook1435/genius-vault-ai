@@ -29,7 +29,7 @@
    },
    "serial": {
     "value": null,
-    "status": "confirmed"
+    "status": "unconfirmed"
    }
   }
  },
@@ -63,7 +63,7 @@
    },
    "serial": {
     "value": null,
-    "status": "confirmed"
+    "status": "unconfirmed"
    }
   }
  },
@@ -97,7 +97,7 @@
    },
    "serial": {
     "value": null,
-    "status": "confirmed"
+    "status": "unconfirmed"
    }
   }
  },
@@ -131,7 +131,7 @@
    },
    "serial": {
     "value": null,
-    "status": "confirmed"
+    "status": "unconfirmed"
    }
   }
  },
@@ -162,7 +162,7 @@
    },
    "serial": {
     "value": null,
-    "status": "confirmed"
+    "status": "unconfirmed"
    }
   }
  },
@@ -193,7 +193,7 @@
    },
    "serial": {
     "value": null,
-    "status": "confirmed"
+    "status": "unconfirmed"
    }
   }
  },
