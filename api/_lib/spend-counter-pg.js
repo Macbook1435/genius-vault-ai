@@ -6,7 +6,7 @@
 // - Target is pinned in code to the isolated TEST project's session pooler; only the password comes from settings.
 // - TLS: full certificate AND host name verification against Supabase's CA certificate (public), never weaker.
 // - Any problem (no settings, no CA, cannot connect, slow, error) is a refusal: the guard sends nothing.
-import fs from "node:fs";
+import { SUPABASE_TEST_CA_PEM } from "../_data/supabase-ca-wmnrbbhtbezrpcsxmzmx.js";
 
 export const TEST_COUNTER_TARGET = Object.freeze({
   host: "aws-1-us-west-1.pooler.supabase.com",
@@ -14,10 +14,9 @@ export const TEST_COUNTER_TARGET = Object.freeze({
   database: "postgres",
   user: "gv_billable_counter.wmnrbbhtbezrpcsxmzmx", // pooler user name = role + "." + project
 });
-const CA_URL = new URL("../_data/supabase-ca-wmnrbbhtbezrpcsxmzmx.crt", import.meta.url);
 
 function readCa(ca) {
-  const pem = ca ?? (() => { try { return fs.readFileSync(CA_URL, "utf8"); } catch { return null; } })();
+  const pem = ca === undefined ? SUPABASE_TEST_CA_PEM : ca;
   if (typeof pem !== "string" || /PRIVATE KEY/.test(pem) || !/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----/.test(pem)) return null;
   return pem;
 }

@@ -93,7 +93,9 @@ test("P7. missing settings → no counter at all (every paid request refused)", 
   assert.equal(counterFromEnv({}, { ca: ca(), loadPg }), null, "no password setting");
   assert.equal(counterFromEnv({ GV_SPEND_COUNTER_PASSWORD: "x" }, { ca: "not a certificate", loadPg }), null, "bad CA");
   assert.equal(counterFromEnv({ GV_SPEND_COUNTER_PASSWORD: "x" }, { ca: ca() + "-----BEGIN PRIVATE KEY-----\nAA\n-----END PRIVATE KEY-----\n", loadPg }), null, "CA file with a key");
-  assert.equal(counterFromEnv({ GV_SPEND_COUNTER_PASSWORD: "x" }, { loadPg }), null, "no Supabase CA file in api/_data yet");
+  // The real Supabase CA (Supabase Root 2021 CA, SHA-256 80:70:25:AD:...:E6:CA:FA) is now in api/_data: with the
+  // password setting present a counter is built (it connects only when a paid request asks for a unit).
+  assert.notEqual(counterFromEnv({ GV_SPEND_COUNTER_PASSWORD: "x" }, { loadPg }), null, "Supabase CA file in api/_data");
 });
 
 test("P8. the restricted login can only run the counter: reading or changing the tables is refused", { skip }, async () => {
