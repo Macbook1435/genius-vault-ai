@@ -17,6 +17,15 @@ const raw = {
   strong: { playerNameText: "ALEX DEMARCO", cardNumberText: "RA-XYS", jerseyNumberText: "12", stampedSerial: null },
 };
 const verification = { identity: { yearOk: true }, outside: { catalog: { status: "not_configured" } }, parallelId: { status: "none" } };
+// 2026-12-09 release-year rule: these reads carry no printed product line and no catalog match, so the year is not
+// confirmed; the product is still found, but its set and parallel cannot be confirmed (both were "confirmed" before).
+const r0 = await runPipelineV2({ scan, raw, verification, serialImage: false, tiebreak: null });
+assert.equal(r0.product.id, "2025-topps-chrome-football");
+assert.notEqual(r0.pipeline.fields.year.status, "confirmed");
+assert.notEqual(r0.pipeline.fields.set.status, "confirmed");
+assert.notEqual(r0.pipeline.fields.parallel.status, "confirmed");
+// The same card with a printed product line naming 2025: everything below holds as before.
+raw.strong.productYearText = "2025 TOPPS CHROME FOOTBALL";
 const r = await runPipelineV2({ scan, raw, verification, serialImage: false, tiebreak: null });
 assert.equal(r.scan.player, "ALEX DEMARCO");
 assert.equal(r.scan.cardNumber, "RA-XYS");

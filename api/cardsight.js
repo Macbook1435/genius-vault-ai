@@ -283,6 +283,16 @@ export function pickCatalogCard(cards, { player, number, year, set, brand, autog
   return { status: fits.length ? "ambiguous" : "no_match", card: null, count: fits.length, candidates };
 }
 
+// ID-only query (release-year lookup): the raw catalog rows for last name + card number, no year filter.
+// The caller decides with a strict exact match (api/_lib/identity-year-lookup.js); nothing is picked here.
+export async function cardsightCatalogCards({ player, number } = {}) {
+  const last = words(player).pop();
+  if (!last || !code(number)) return [];
+  const qs = new URLSearchParams({ name: last, number: String(number).replace(/^#/, ""), take: "50" });
+  const body = await call(`/v1/catalog/cards?${qs}`);
+  return Array.isArray(body?.cards) ? body.cards : [];
+}
+
 export async function cardsightFindByDetails(details) {
   const last = words(details?.player).pop();
   if (!last || !code(details?.number)) return { status: "not_enough_details", card: null, count: 0 };

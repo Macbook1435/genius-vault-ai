@@ -8,7 +8,8 @@
 //   Unconfirmed = anything else: missing, conflicting, only read from the photo with
 //                 nothing to check it against, or only suggested by eBay listings.
 //
-import { COPYRIGHT_ONLY_NOTE } from "./release-year.js";
+// No imports here: tests/offline.test.mjs runs this file as a plain script. Same text as release-year.js.
+const COPYRIGHT_ONLY_NOTE = "Read from the copyright line only; the release year is not confirmed (a set released early in a year carries that year's ©, so the card can be from the year before).";
 // No individual cards are hard-coded here; checklists live in api/_data and are per product.
 
 const FIELDS = ["year", "set", "cardNumber", "parallel", "serial"];
@@ -42,6 +43,8 @@ export function buildFieldVerification(card, v, ctx = {}) {
       ebay.suggestedYear ? `Not read from the card. eBay listings suggest ${ebay.suggestedYear} (not proof).` : "Not readable on the card.");
   } else if (catalogOk && Number(catalog.match?.year) === Number(card.year)) {
     fields.year = field(card.year, "confirmed", "Matches the catalog (CardSight).");
+  } else if (v?.outside?.yearLookup?.status === "matched" && v.outside.yearLookup.year === Number(card.year)) {
+    fields.year = field(card.year, "confirmed", `Unique exact catalog match on player, card number, manufacturer and set (${v.outside.yearLookup.source === "local" ? "local catalog" : "CardSight"}, ID lookup).`);
   } else if (checklist && checklist.year === Number(card.year) && idn.yearOk) {
     // idn.yearOk is true only for a printed product line naming the year (or a catalog match), never a © line.
     fields.year = field(card.year, "confirmed", `Printed product line names ${card.year} and matches the ${checklist.label || checklist.id} checklist.`);

@@ -13,11 +13,11 @@
    },
    "year": {
     "value": 2025,
-    "status": "confirmed"
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Signature Class Football",
-    "status": "confirmed"
+    "value": "Topps FIRST CLASS",
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "FC-2",
@@ -46,12 +46,12 @@
     "status": "confirmed"
    },
    "year": {
-    "value": 2025,
-    "status": "confirmed"
+    "value": null,
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Signature Class Football",
-    "status": "confirmed"
+    "value": "Topps FIRST CLASS",
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "FC-2",
@@ -81,11 +81,11 @@
    },
    "year": {
     "value": 2025,
-    "status": "confirmed"
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Signature Class Football",
-    "status": "confirmed"
+    "value": "Topps FIRST CLASS",
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "FC-2",
@@ -115,11 +115,11 @@
    },
    "year": {
     "value": 2025,
-    "status": "confirmed"
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Signature Class Football",
-    "status": "confirmed"
+    "value": "Topps FIRST CLASS",
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "FC-2",
@@ -273,11 +273,11 @@
    },
    "year": {
     "value": 2025,
-    "status": "confirmed"
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Resurgence Football — Rookie Signatures",
-    "status": "confirmed"
+    "value": null,
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "131",
@@ -369,11 +369,11 @@
    },
    "year": {
     "value": 2025,
-    "status": "confirmed"
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Chrome Football — Rookie Autographs",
-    "status": "confirmed"
+    "value": "Topps Chrome",
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "RA-ITS",
@@ -403,11 +403,11 @@
    },
    "year": {
     "value": 2025,
-    "status": "confirmed"
+    "status": "unconfirmed"
    },
    "set": {
-    "value": "2025 Topps Chrome Football — Rookie Autographs",
-    "status": "confirmed"
+    "value": "Topps Chrome",
+    "status": "unconfirmed"
    },
    "cardNumber": {
     "value": "RA-ITS",

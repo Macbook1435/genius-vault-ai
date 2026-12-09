@@ -112,11 +112,20 @@ test("case 1: needs_review identity → no prices, zero V and P requests", async
   assert.equal(res.body.verification.status, "needs_review");
 });
 
+// 2026-12-09 release-year rule: a © line no longer counts as a proven year, so "3 of 4" needs a printed product line.
+const LINE = "2025 BOWMAN CHROME PROSPECTS"; // printed product line naming the year (made-up fixture text)
 test("case 2: likely identity (3 of 4 identifiers) → no prices, zero V and P requests", async () => {
-  setup({ env: CS_KEY, answers: card({ setText: null }), cardsight: catalog() });
+  setup({ env: CS_KEY, answers: card({ setText: null, yearText: LINE }), cardsight: catalog() });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan();
   assertIneligible(res, /identity_likely/);
+});
+test("case 2b: set unreadable and year only from the © line (2 proven identifiers) → needs review, no ID lookup, zero V and P requests", async () => {
+  setup({ env: CS_KEY, answers: card({ setText: null }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res, /identity_needs_review/);
+  assert.equal(res.body.verification.outside?.yearLookup ?? null, null, "the ID lookup runs only when the year is the one missing identifier");
 });
 
 test("case 3: rejected scan (year contradicts the printed copyright line) → no prices, zero V and P requests", async () => {
@@ -146,7 +155,8 @@ test("case 5: the card-number reads conflict (BCP-1 vs BCP-11) → no prices, ze
 test("case 6: catalog lookup ambiguous (2 versions) → no prices, no parallel list or pricing request; reference-only version list", async () => {
   // Two catalog cards that the printed details cannot tell apart (same player, number, year, release and set).
   const chrome = { ...CARD1, id: "card-1" }, twin = { ...CARD1, id: "card-3" };
-  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ cards: [chrome, twin] }) });
+  // Year proven by a printed product line, so this exercises the pricing-stage details lookup as before.
+  setup({ env: CS_KEY, answers: card({ yearText: LINE }), cardsight: catalog({ cards: [chrome, twin] }) });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan();
   assertNoPrices(res, /catalog_card_not_unique/);
@@ -154,6 +164,17 @@ test("case 6: catalog lookup ambiguous (2 versions) → no prices, no parallel l
   assert.ok(catalogVerifyCalls().length <= 2 && catalogVerifyCalls().every((r) => r.path === "/v1/catalog/cards"), JSON.stringify(catalogVerifyCalls()));
   const vp = res.body.versionPicker;
   if (vp) for (const c of vp.candidates) assert.deepEqual(Object.keys(c).sort(), ["id", "name", "number", "release", "set", "year"]);
+});
+test("case 6b: © year only and two catalog cards fit → the ID lookup settles nothing, one V request, no prices", async () => {
+  const chrome = { ...CARD1, id: "card-1" }, twin = { ...CARD1, id: "card-3" };
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ cards: [chrome, twin] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /identity_likely/);
+  assertNoPaidPricingRequests();
+  assert.equal(res.body.verification.outside.yearLookup.status, "ambiguous");
+  assert.equal(catalogVerifyCalls().length, 1, JSON.stringify(catalogVerifyCalls()));
+  assert.equal(res.body.pricing.requests.used["V:yearLookup"], 1);
 });
 
 test("case 7: catalog card number differs from the printed number → no prices, no pricing request", async () => {
@@ -229,12 +250,21 @@ test("case 14: TheCardAPI not configured and scan ineligible → no TheCardAPI o
 test("case 15: catalog lookups failing → no retry and no request for an ineligible scan; failure for an eligible scan makes no pricing request", async () => {
   setup({ env: CS_KEY, answers: card({ setText: null }), cardsight: catalog({ fail: { "/v1/catalog/cards": true } }) });
   assertIneligible(await scan());
-  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ fail: { "/v1/catalog/cards": true } }) });
+  // Year proven by a printed product line: the pricing-stage details lookup fails, retries once, then stops.
+  setup({ env: CS_KEY, answers: card({ yearText: LINE }), cardsight: catalog({ fail: { "/v1/catalog/cards": true } }) });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan();
   assertNoPrices(res, /catalog_card_not_unique/);
   assertNoPaidPricingRequests();
   assert.equal(hostCalls(CS, "/v1/catalog/cards").length, 2, "one lookup plus one retry, then stop (cap V:findByDetails = 2)");
+  // © year only: the one ID lookup fails → year unconfirmed, no retry, no details lookup, no pricing request.
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog({ fail: { "/v1/catalog/cards": true } }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res2 = await scan();
+  assertNoPrices(res2, /identity_likely/);
+  assertNoPaidPricingRequests();
+  assert.equal(res2.body.verification.outside.yearLookup.status, "error");
+  assert.equal(hostCalls(CS, "/v1/catalog/cards").length, 1, "exactly one ID lookup (cap V:yearLookup = 1), then stop");
 });
 
 test("cases 16, 17, 31: no title-search or eBay request for any ineligible scan, even with eBay and TheCardAPI keys set", async () => {
@@ -362,6 +392,52 @@ test("second source: TheCardAPI is asked at most once, only when the catalog has
   for (const i of b.comps.items) assert.match(i.title, /Red Refractor/);
   assert.ok(!b.comps.items.some((i) => i.price === 70), "a different parallel's sale never counts");
   for (const h of ["www.ebay.com", "api.ebay.com", "api.openai.com"]) assert.deepEqual(hostCalls(h), [], h);
+});
+
+// ---------- 2026-12-09: ID-only release-year lookup (© line only; owner direction, TEST only) ----------
+test("case 33: © year only + exactly one catalog card fits player, number, manufacturer and set → year settled by one ID lookup, then priced as before", async () => {
+  const store = dailyStore();
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ parallels: [GOLD, RED] }) });
+  setDailyPricingStoreForTests(store);
+  const res = await scan();
+  const b = res.body;
+  assert.equal(b.verification.outside.yearLookup.status, "matched");
+  assert.equal(b.verification.outside.yearLookup.year, 2025);
+  assert.equal(b.pricing.requests.used["V:yearLookup"], 1, "one ID lookup, counted apart from pricing");
+  assert.equal(b.pricingDecision.allowed, true);
+  assert.equal(store.used(), 1, "the ID lookup takes no paid-pricing unit");
+});
+test("case 34: © 2025 but the only fitting catalog card is from 2023 → copyright conflict, no year, no prices", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ cards: [{ ...CARD1, releaseYear: 2023 }] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /identity_likely/);
+  assertNoPaidPricingRequests();
+  assert.equal(res.body.verification.outside.yearLookup.status, "copyright_conflict");
+});
+test("case 35: © 2025 fits a 2024 and a 2025 edition of the same card → never picks one, no prices", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ cards: [{ ...CARD1, id: "c24", releaseYear: 2024 }, { ...CARD1, id: "c25", releaseYear: 2025 }] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /identity_likely/);
+  assertNoPaidPricingRequests();
+  assert.equal(res.body.verification.outside.yearLookup.status, "ambiguous");
+  assert.notEqual(res.body.pipeline?.fields?.year?.status, "confirmed");
+});
+test("case 36: catalog card from another manufacturer (same player + number) → no match, no prices", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ cards: [{ ...CARD1, releaseName: "Topps Chrome", setName: "Prospects" }] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res, /identity_likely/);
+  assert.equal(res.body.verification.outside.yearLookup.status, "no_match");
+});
+test("case 37: catalog not configured → no ID lookup is possible, year stays unconfirmed, no prices", async () => {
+  setup({ env: {}, answers: baseCard(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res);
+  assert.equal(res.body.verification.outside.yearLookup.status, "catalog_unavailable");
+  assert.deepEqual(hostCalls(CS, "/v1/catalog"), []);
 });
 
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });

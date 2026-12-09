@@ -3,6 +3,7 @@
 export const SCAN_CAPS = Object.freeze({
   "V:findByDetails": 2,   // lookup + one retry without year/set
   "V:cardInfo": 1,        // parallel list for the matched card
+  "V:yearLookup": 1,      // ID only: one exact lookup to settle a copyright-only release year (never pricing)
   "P:cardsightSold": 1,
   "P:thecardapiSold": 1,
   "P:ebaySold": 0,        // removed: unverifiable title matching

@@ -90,7 +90,8 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
     years = yearEvidence(main, A, B, raw.copyright);
   }
   // An accepted catalog match (player + card number already agree) is the exact card: its year decides the product.
-  const catalogYear = catalogOk ? Number(catalog.match?.year) || null : null;
+  const idYear = verification?.outside?.yearLookup?.status === "matched" ? Number(verification.outside.yearLookup.year) || null : null;
+  const catalogYear = catalogOk ? Number(catalog.match?.year) || null : idYear; // unique exact ID lookup also settles it
   // Release-year rule (api/_lib/release-year.js): a printed product line names the year; a © year only rules out.
   const productLine = resolveProductLineYear([B.productYearText, main.evidence?.yearText]);
   if (productLine.status === "disagree") notes.push(`Year: product-line reads disagree (${productLine.reads.join(", ")}); not used.`);
@@ -227,6 +228,7 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
   // Year (the product year; the copyright line may show the next year, e.g. a 2025 set released in 2026)
   const readList = years.reads.map((r) => `${r.year} (${r.by})`).join(", ") || "none";
   if (catalogOk && Number(catalog.match?.year) === Number(card.year)) f.year = C(card.year, "Matches the catalog (CardSight).");
+  else if (!catalogOk && verification?.outside?.yearLookup?.status === "matched" && verification.outside.yearLookup.year === Number(card.year)) f.year = C(card.year, "Unique exact catalog match on player, card number, manufacturer and set (ID lookup).");
   else if (product && productYearConfirmed) f.year = C(product.year, `Printed product line names ${product.year}${ysup.fit ? `; copyright read${ysup.fit > 1 ? "s" : ""} ${ysup.fitYears.join(", ")} fit` : ""} (${product.label}).`);
   else if (product) f.year = U(card.year, `${COPYRIGHT_ONLY_NOTE} (copyright reads: ${readList}${years.ignored.length ? `; ignored ${years.ignored.join(", ")} as earlier than a year printed on the card` : ""}).`);
   else if (!present(card.year)) f.year = U(null, "Not readable on the card.");

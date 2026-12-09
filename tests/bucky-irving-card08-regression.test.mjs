@@ -97,3 +97,43 @@ test("2024 Topps Resurgence checklist: RRS-BI fits Resurgence Rookie Signatures;
   assert.ok(p.sources.length >= 3);
   assert.ok(!p.copyrightYears.includes(2026));
 });
+
+test("saved live readings: no year is confirmed without a printed product line or an exact catalog match", async () => {
+  const fs = await import("node:fs");
+  const dir = new URL("../test/fixtures/", import.meta.url).pathname;
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const fx = JSON.parse(fs.readFileSync(dir + f, "utf8"));
+    const r = await runPipelineV2({ scan: fx.scanV1, raw: fx.raw, verification: fx.verification, serialImage: fx.serialImage, tiebreak: null });
+    if (r.pipeline.fields.year.status !== "confirmed") continue;
+    const line = resolveProductLineYear([fx.raw?.strong?.productYearText, fx.raw?.main?.evidence?.yearText]).year;
+    const catalogYear = fx.verification?.outside?.catalog?.status === "accepted";
+    assert.ok(line || catalogYear, `${f}: year confirmed from a © read alone`);
+  }
+});
+
+test("2024 Topps Resurgence: the disputed Electron parallel (Topps /13 vs checklists /14) stays unconfirmed", () => {
+  const p = getProduct("2024-topps-resurgence-football");
+  const rpa = p.subsets.find((s) => s.id === "rookie_relic_autos");
+  const electron = rpa.parallels.find((x) => x.key === "electron");
+  assert.equal(electron.verified, false);
+  assert.ok(electron.conflicts?.some((c) => c.numberedTo === 13));
+});
+
+test("local catalog: never decisive unless every edition the © allows (Y-1 and Y) has a complete card list", async () => {
+  const { localIdentityLookup, exactIdentityMatch } = await import("../api/_lib/identity-year-lookup.js");
+  const sub = (cards) => ({ id: "rookie_auto", label: "Rookie Signatures", auto: true, numberFormats: [{ regex: "^RRS-[A-Z]{2,5}$" }], cardsComplete: true, cards });
+  const prod = (year, cards) => ({ id: `${year}-x`, label: `${year} Topps Resurgence Football`, year, brand: "Topps", product: "Resurgence", subsets: [sub(cards)] });
+  const want = { player: "Bucky Irving", number: "RRS-BI", brand: "Topps", set: "Resurgence", autograph: true, copyrightYear: 2025 };
+  // Only the 2024 edition loaded: a 2025 edition could hold the same number → defer (the card-08 mistake).
+  assert.equal(localIdentityLookup(want, [prod(2024, [{ number: "RRS-BI", player: "Bucky Irving" }])]).status, "no_complete_local_list");
+  // Both editions loaded, card in exactly one → matched.
+  const both = [prod(2024, [{ number: "RRS-BI", player: "Bucky Irving" }]), prod(2025, [{ number: "RRS-XX", player: "Someone Else" }])];
+  assert.deepEqual([localIdentityLookup(want, both).status, localIdentityLookup(want, both).year], ["matched", 2024]);
+  // In both editions → ambiguous, never picked.
+  const twice = [prod(2024, [{ number: "RRS-BI", player: "Bucky Irving" }]), prod(2025, [{ number: "RRS-BI", player: "Bucky Irving" }])];
+  assert.equal(localIdentityLookup(want, twice).status, "ambiguous");
+  // Missing manufacturer or set → not enough details, nothing matched.
+  assert.equal(exactIdentityMatch([], { ...want, set: null }).status, "not_enough_details");
+  // Shipped registry has no per-card lists yet → always defers to the remote ID lookup.
+  assert.equal(localIdentityLookup(want).status, "no_complete_local_list");
+});

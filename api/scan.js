@@ -5,7 +5,8 @@ import fs from "fs";
 import OpenAI from "openai";
 import { cardsightConfigured, cardsightIdentify, resolveParallel, cardsightSoldComps, cardsightFindByDetails,
   cardsightCardInfo, pickParallel, parallelCompsPlan, baseLookalikes, parallelOptions, suggestOptionIds,
-  isAutoCard, isRelicCard, takeCardsightCalls } from "./cardsight.js";
+  isAutoCard, isRelicCard, takeCardsightCalls, cardsightCatalogCards } from "./cardsight.js";
+import { lookupReleaseYear } from "./_lib/identity-year-lookup.js";
 import { buildFieldVerification, buildMarket, integrationStatus } from "./_lib/verification.js";
 import { promptExamples } from "./_lib/prompt-examples.js";
 import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
@@ -658,7 +659,10 @@ function verifyIdentity(card) {
   else if (playerOk && strong >= 4) status = "verified";
   else if (playerOk && strong >= 3) status = "likely";
 
-  return { status, warnings, rejected, cleared, strongIdentifiers: strong, identity: { playerOk, yearOk, numberOk, setOk } };
+  // Year read and consistent with a © line, but not proven: an ID-only lookup may settle it (identity-year-lookup.js).
+  const yearPending = Boolean(card.year && !yearOk && copyrightYears.length && !rejected.some((r) => r.startsWith("Year ")));
+  return { status, warnings, rejected, cleared, strongIdentifiers: strong,
+    identity: { playerOk, yearOk, numberOk, setOk, yearPending, copyrightYear: copyrightYears.length ? Math.max(...copyrightYears) : null } };
 }
 
 // Second, independent read focused only on serial numbers.
@@ -1872,8 +1876,34 @@ Strict rules:
       scanResult.evidence.yearSource = "catalog";
     }
 
-    const verification = verifyIdentity(scanResult);
-    verification.outside = { catalog, ebay: ebayMatches };
+    let verification = verifyIdentity(scanResult);
+    // ID-only release-year lookup (owner direction 2026-12-09): only when the year is the ONE missing identifier and
+    // rests on a © line. Local catalog first, then at most one CardSight identification query (class V, its own
+    // per-scan unit, never a pricing request). Exactly one card must fit player + number + manufacturer + set.
+    let yearLookup = null;
+    const idn0 = verification.identity;
+    if (!verification.rejected.length && idn0.yearPending && idn0.playerOk && idn0.numberOk && idn0.setOk) {
+      const want = { player: scanResult.player, number: scanResult.cardNumber, brand: scanResult.brand, set: scanResult.set,
+        autograph: typeof scanResult.autograph === "boolean" ? scanResult.autograph : undefined,
+        memorabilia: typeof scanResult.memorabilia === "boolean" ? scanResult.memorabilia : undefined,
+        copyrightYear: idn0.copyrightYear };
+      const remote = cardsightConfigured() ? () => (budget.take("V:yearLookup") ? cardsightCatalogCards(want) : Promise.reject(new Error("ID lookup limit reached"))) : null;
+      yearLookup = await lookupReleaseYear(want, { fetchCards: remote });
+      mark("yearLookup");
+      if (yearLookup.status === "matched") {
+        if (Number(scanResult.year) !== yearLookup.year) {
+          detailWarnings.push(`Year set to ${yearLookup.year} by a unique exact catalog match (the © line read ${idn0.copyrightYear}).`);
+        }
+        scanResult.year = yearLookup.year;
+        if (scanResult.evidence) { scanResult.evidence.yearText = String(yearLookup.year); scanResult.evidence.yearSource = "catalog"; }
+        verification = verifyIdentity(scanResult);
+      } else {
+        detailWarnings.push(yearLookup.status === "ambiguous"
+          ? `Year not confirmed: ${yearLookup.candidates.length} catalog cards fit this player, number, manufacturer and set (${[...new Set(yearLookup.candidates.map((c) => c.year))].join(", ")}); no price until the exact card is known.`
+          : "Year not confirmed: no unique exact catalog match; no price until the release year is confirmed.");
+      }
+    }
+    verification.outside = { catalog, ebay: ebayMatches, ...(yearLookup ? { yearLookup } : {}) };
 
     verification.warnings.push(...detailWarnings);
     verification.detailCheck = combinedCheck;
