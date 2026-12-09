@@ -1,9 +1,12 @@
 // Server-only Supabase authentication and scan allowance enforcement.
 // Enable with GV_REQUIRE_SUBSCRIPTION=1 after configuring Supabase and Stripe.
-const configured = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const headers = (key, bearer) => ({apikey:key,Authorization:'Bearer '+(bearer||key),'Content-Type':'application/json'});
 export async function supabaseRequest(path,{method='GET',body,admin=false,token,prefer}={}) {
-  if (!configured()) throw new Error('Subscription database is not configured');
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY || (admin && !process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+    const e = new Error('Subscription database is not configured');
+    e.code = 'gv_config_missing';
+    throw e;
+  }
   const key=admin?process.env.SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_ANON_KEY;
   const response=await fetch(process.env.SUPABASE_URL.replace(/\/$/,'')+path,{method,headers:{...headers(key,token||key),...(prefer?{Prefer:prefer}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const text=await response.text();let data;try{data=JSON.parse(text)}catch{data=text}
@@ -16,7 +19,7 @@ export async function authenticatedUser(req){
   try {const u=await supabaseRequest('/auth/v1/user',{token:bearer});return u?.id?u:null;}catch(e){
     // Log only a fixed classification and numeric HTTP status, never credentials or response bodies.
     const status = /^Database request failed \((\d{3})\)$/.exec(String(e?.message || ""))?.[1];
-    console.warn("GV auth verification failed", status ? Number(status) : "configuration_or_transport");
+    console.warn("GV auth verification failed", status ? Number(status) : e?.code === "gv_config_missing" ? "configuration_missing" : "transport_failure");
     return null;
   }
 }
