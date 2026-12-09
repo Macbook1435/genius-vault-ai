@@ -16,6 +16,12 @@ const code = (v) => String(v ?? "").toUpperCase().replace(/^#/, "").replace(/[^A
 const GENERIC = new Set(["base", "set", "series", "card", "cards", "football", "baseball", "basketball", "hockey", "soccer", "the"]);
 const AUTO = /autograph|\bauto\b|signature|\bsigs?\b|\bmarks\b|\bink\b/i;
 const RELIC = /relic|memorabilia|patch|jersey|swatch/i;
+// Full player name, exactly: accents, punctuation and name suffixes ignored, nothing else (no last-name-only match).
+const SUFFIX = new Set(["jr", "sr", "ii", "iii", "iv", "v"]);
+export function normName(v) {
+  return String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’.]/g, "")
+    .split(/[^a-z0-9]+/).filter((w) => w && !SUFFIX.has(w)).join(" ");
+}
 
 /** Latest release year a copyright year allows. Any EARLIER year is allowed too: a card (a redemption especially)
  *  can be printed years after its product year, so a later © never rules an earlier product out. */
@@ -36,18 +42,21 @@ function setWords(set, brand) {
  * @param want   { player, number, brand, set, autograph?, memorabilia?, copyrightYear }
  */
 export function exactIdentityMatch(cards, want = {}) {
-  const last = words(want.player).pop();
+  const name = normName(want.player);
   const num = code(want.number);
   const brandWords = words(want.brand);
   const needSet = setWords(want.set, want.brand);
-  if (!last || !num || !brandWords.length || !needSet.length) return { status: "not_enough_details", candidates: [] };
+  if (!name.includes(" ") || !num || !brandWords.length || !needSet.length) return { status: "not_enough_details", candidates: [] };
   const latest = latestYearAllowedByCopyright(want.copyrightYear);
   const fits = (Array.isArray(cards) ? cards : []).filter((c) => {
     if (!c?.id || c.variationOf || c.isParallelOnly) return false;
-    if (code(c.number) !== num || !words(c.name).includes(last)) return false;
-    const text = new Set(words(`${c.manufacturer || ""} ${c.releaseName || ""} ${c.setName || ""}`));
-    if (!brandWords.every((w) => text.has(w))) return false;            // manufacturer
-    if (!needSet.every((w) => text.has(w))) return false;               // set
+    // Owner safeguard 2026-12-09: exact fields only, no fuzzy matching, ranking or partial names.
+    if (code(c.number) !== num) return false;                                         // card number, exactly
+    if (normName(c.name) !== name) return false;                                      // full player name, exactly
+    const mfr = c.manufacturer ? words(c.manufacturer) : words(c.releaseName).slice(0, brandWords.length);
+    if (mfr.join(" ") !== brandWords.join(" ")) return false;                        // manufacturer, exactly
+    const text = new Set(words(`${c.releaseName || ""} ${c.setName || ""}`));
+    if (!needSet.every((w) => text.has(w))) return false;                             // every set word read, as whole words
     const auto = (c.attributes || []).some((a) => /^auto/i.test(String(a))) || AUTO.test(`${c.setName || ""} ${c.releaseName || ""}`);
     if (want.autograph === true && !auto) return false;
     if (want.autograph === false && auto) return false;
@@ -127,6 +136,27 @@ export function productEvidenceYear(evidence, want = {}) {
  * Run the lookup: owner evidence first, then local, then at most one remote query (caller supplies `fetchCards` and has already taken
  * the per-scan ID budget unit). Returns { status, year?, source, candidates }.
  */
+// Duplicate-request protection for ID lookups (owner safeguard 2026-12-09): the same player + number asked twice
+// (a double tap, a re-scan, two scans at once) shares one request. Per server instance; 10 minutes; successes only.
+// Every request that IS sent still goes through the spending guard (api/cardsight.js call() -> requireSpend).
+const ID_TTL_MS = 10 * 60 * 1000, ID_MAX = 200;
+let idCache = new Map(); // key -> { at, cards } | { pending: Promise }
+export function resetIdLookupCacheForTests() { idCache = new Map(); }
+async function cachedCards(want, fetchCards, now = Date.now()) {
+  const key = `${code(want.number)}|${normName(want.player)}`;
+  const hit = idCache.get(key);
+  if (hit?.pending) return { cards: await hit.pending, shared: true };
+  if (hit && now - hit.at < ID_TTL_MS) return { cards: hit.cards, shared: true };
+  const pending = Promise.resolve().then(() => fetchCards({ player: want.player, number: want.number }));
+  idCache.set(key, { pending });
+  try {
+    const cards = await pending;
+    if (idCache.size >= ID_MAX) idCache.delete(idCache.keys().next().value);
+    idCache.set(key, { at: now, cards });
+    return { cards, shared: false };
+  } catch (e) { idCache.delete(key); throw e; }
+}
+
 export async function lookupReleaseYear(want, { fetchCards = null, products = PRODUCTS, evidence = null } = {}) {
   const ev = productEvidenceYear(evidence, want);
   if (ev.status === "matched" || ev.status === "copyright_conflict") return ev; // a conflict settles nothing, and is not overridden
@@ -134,8 +164,8 @@ export async function lookupReleaseYear(want, { fetchCards = null, products = PR
   if (local.status === "matched" || local.status === "ambiguous" || local.status === "copyright_conflict") return local;
   const note = ev.status !== "none" ? { evidence: ev } : {};
   if (typeof fetchCards !== "function") return { status: "catalog_unavailable", source: null, local: local.status, candidates: [], ...note };
-  let cards;
-  try { cards = await fetchCards({ player: want.player, number: want.number }); }
+  let got;
+  try { got = await cachedCards(want, fetchCards); }
   catch (e) { return { status: "error", source: "cardsight", error: String(e?.message || e).slice(0, 120), local: local.status, candidates: [] }; }
-  return { ...exactIdentityMatch(cards, want), source: "cardsight", local: local.status, ...note };
+  return { ...exactIdentityMatch(got.cards, want), source: "cardsight", local: local.status, reusedEarlierLookup: got.shared, ...note };
 }

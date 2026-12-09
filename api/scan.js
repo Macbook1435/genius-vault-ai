@@ -6,7 +6,7 @@ import OpenAI from "openai";
 import { cardsightConfigured, cardsightIdentify, resolveParallel, cardsightSoldComps, cardsightFindByDetails,
   cardsightCardInfo, pickParallel, parallelCompsPlan, baseLookalikes, parallelOptions, suggestOptionIds,
   isAutoCard, isRelicCard, takeCardsightCalls, cardsightCatalogCards } from "./cardsight.js";
-import { lookupReleaseYear } from "./_lib/identity-year-lookup.js";
+import { lookupReleaseYear, productEvidenceYear, MANUFACTURER_HOSTS } from "./_lib/identity-year-lookup.js";
 import { buildFieldVerification, buildMarket, integrationStatus } from "./_lib/verification.js";
 import { promptExamples } from "./_lib/prompt-examples.js";
 import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
@@ -1592,6 +1592,10 @@ async function scanHandler(req, res) {
       const rawEv = Array.isArray(formFields?.productEvidence) ? formFields.productEvidence[0] : formFields?.productEvidence;
       if (rawEv && String(rawEv).length <= 1000) productEvidence = JSON.parse(String(rawEv));
     } catch { productEvidence = null; }
+    // Optional owner-entered card number, used ONLY when no photo read saw any number (e.g. a sticker covers it) and an
+    // official manufacturer checklist listing that exact number is supplied (owner safeguard 2026-12-09).
+    const rawManual = Array.isArray(formFields?.manualCardNumber) ? formFields.manualCardNumber[0] : formFields?.manualCardNumber;
+    const manualCardNumber = rawManual && String(rawManual).trim().length <= 20 ? cleanPart(String(rawManual)).replace(/^#/, "") || null : null;
     const ex = promptExamples(v2Mode !== "off");
 
     const frontFile =
@@ -1719,6 +1723,8 @@ Strict rules:
 
     // Card number: strong read decides, checked against the two cheaper reads.
     const secondCardNumber = cleanPart(combinedCheck?.cardNumberText).replace(/^#/, "");
+    // True only when NO read saw any card number at all (hidden/obscured), not when reads disagreed.
+    const numberReadsEmpty = !firstCardNumber && !secondCardNumber && !cleanPart(strongCheck?.cardNumberText);
     if (strongCheck) {
       const resolved = resolveCardNumber([firstCardNumber, secondCardNumber], strongCheck.cardNumberText);
       scanResult.cardNumber = resolved.value;
@@ -1882,6 +1888,23 @@ Strict rules:
       scanResult.evidence.yearSource = "catalog";
     }
 
+    // Manual card number (owner safeguard 2026-12-09): only for a number no read could see, and only with an official
+    // manufacturer checklist (https, allowlisted manufacturer domain) that lists this exact number for this product.
+    let manualNumber = null;
+    if (manualCardNumber) {
+      const ev = productEvidence?.kind === "manufacturer_checklist" ? productEvidenceYear(productEvidence, {
+        player: scanResult.player, number: manualCardNumber, brand: scanResult.brand, set: scanResult.set, copyrightYear: null }) : { status: "evidence_missing" };
+      if (!numberReadsEmpty) manualNumber = { status: "rejected", reason: "a card number was read from the photos; a manual entry cannot replace it" };
+      else if (ev.status !== "matched") manualNumber = { status: "rejected", reason: `needs an official manufacturer checklist listing this exact number (${ev.reason || ev.status})` };
+      else {
+        manualNumber = { status: "accepted", value: manualCardNumber, source: String(productEvidence.sourceUrl) };
+        scanResult.cardNumber = manualCardNumber;
+        if (scanResult.evidence) { scanResult.evidence.cardNumberText = manualCardNumber; scanResult.evidence.cardNumberSource = "owner_entry_manufacturer_checklist"; }
+        detailWarnings.push(`Card number ${manualCardNumber} entered by the owner (not readable on the card) and listed on an official manufacturer checklist.`);
+      }
+      if (manualNumber.status === "rejected") detailWarnings.push(`Manual card number not used: ${manualNumber.reason}.`);
+    }
+
     let verification = verifyIdentity(scanResult);
     // ID-only release-year lookup (owner direction 2026-12-09): only when the year is the ONE missing identifier and
     // rests on a © line. Local catalog first, then at most one CardSight identification query (class V, its own
@@ -1996,6 +2019,12 @@ Strict rules:
         if (v2Mode === "primary" && v2?.scan) {
           for (const k of ["player", "cardNumber", "parallel"]) scanResult[k] = v2.scan[k];
           if (scanResult.evidence) scanResult.evidence.cardNumberText = v2.scan.cardNumber;
+          if (manualNumber?.status === "accepted") { // v2 saw no number (it is hidden): keep the accepted manual entry
+            scanResult.cardNumber = manualNumber.value;
+            if (scanResult.evidence) scanResult.evidence.cardNumberText = manualNumber.value;
+            if (v2.pipeline?.fields) v2.pipeline.fields.cardNumber = { value: manualNumber.value, status: "confirmed",
+              basis: `Entered by the owner (hidden on the card); listed on an official manufacturer checklist (${new URL(manualNumber.source).hostname}).` };
+          }
           // Year and set from the checklist only when v2 confirmed them; otherwise keep the read.
           const vf = v2.pipeline?.fields || {};
           if (vf.year?.status === "confirmed" && vf.year.value) scanResult.year = vf.year.value;
@@ -2046,6 +2075,8 @@ Strict rules:
         identity: verification.identity,
         strongCheck,
       });
+      if (manualNumber?.status === "accepted" && pipeline?.fields) pipeline.fields.cardNumber = { value: manualNumber.value, status: "confirmed",
+        basis: `Entered by the owner (hidden on the card); listed on an official manufacturer checklist (${new URL(manualNumber.source).hostname}).` };
     } catch (e) {
       console.error("pipeline error:", e);
     }
@@ -2481,6 +2512,15 @@ Strict rules:
       pricing: { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, requests: budget.snapshot(), spend: currentSpendGuard()?.snapshot() || null },
       results: "Scan completed successfully.",
       scanLogId,
+      // Offer, never assume: when no photo read saw a card number, tell the app what would let the owner continue.
+      ...(numberReadsEmpty && manualNumber?.status !== "accepted" ? { manualEntry: {
+        field: "cardNumber",
+        reason: "The card number could not be read from the photos (it may be covered by a sticker or glare).",
+        needs: ["the card number as printed", `a link to the official manufacturer checklist listing that number (https on ${MANUFACTURER_HOSTS.join(", ")})`, "the product name as printed, starting with its year"],
+        costsAnotherScan: true,
+        ...(manualNumber ? { previousAttempt: manualNumber } : {}),
+      } } : {}),
+      ...(manualNumber ? { manualNumber } : {}),
       scan: scanResult,
       memorabiliaEvidence: describeMemorabiliaEvidence(scanResult.notes, scanResult),
       confidence,

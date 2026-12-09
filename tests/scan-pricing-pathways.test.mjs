@@ -486,6 +486,78 @@ test("case 41: catalog off, redemption evidence settles the year → still no pr
   assert.deepEqual(hostCalls(CS), []);
 });
 
+// ---------- 2026-12-09 owner safeguards: hidden card number, spending controls and duplicate protection on ID lookups ----------
+const HIDDEN = { number: null, printedNumber: null, checkNumber: null, strongNumber: null };
+const OFFICIAL = (over = {}) => ({ manualCardNumber: ["BCP-1"], productEvidence: [JSON.stringify({ kind: "manufacturer_checklist",
+  text: "2025 Bowman Chrome Prospects", sourceUrl: "https://www.topps.com/checklists/2025-bowman-chrome", cardNumber: "BCP-1", ...over })] });
+test("case 42: number hidden, no manual entry → the response offers manual entry; no ID or pricing request", async () => {
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertIneligible(res);
+  assert.equal(res.body.manualEntry.field, "cardNumber");
+  assert.equal(res.body.manualEntry.costsAnotherScan, true);
+});
+test("case 43: number hidden + manual number + official manufacturer checklist listing it → accepted; year from the checklist; exact catalog card still required before pricing", async () => {
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog({ parallels: [GOLD, RED] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: OFFICIAL() });
+  const b = res.body;
+  assert.equal(b.manualNumber.status, "accepted");
+  assert.equal(b.scan.cardNumber, "BCP-1");
+  assert.equal(b.manualEntry, undefined);
+  assert.equal(b.verification.outside.yearLookup.source, "manufacturer_checklist");
+  assert.equal(b.pricingDecision.allowed, true, JSON.stringify(b.pricing?.reasons));
+  assert.ok(hostCalls(CS, "/v1/catalog/cards").length >= 1, "the exact catalog card was looked up before pricing");
+});
+test("case 44: manual number with a non-official checklist link → rejected, manual entry offered again, no prices", async () => {
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: OFFICIAL({ sourceUrl: "https://www.checklistinsider.com/2025-bowman-chrome" }) });
+  assertIneligible(res);
+  assert.equal(res.body.manualNumber.status, "rejected");
+  assert.equal(res.body.manualEntry.previousAttempt.status, "rejected");
+  assert.equal(res.body.scan.cardNumber ?? null, null);
+});
+test("case 45: a number WAS read from the photos → a manual entry can never replace it", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: { ...OFFICIAL({ cardNumber: "BCP-99" }), manualCardNumber: ["BCP-99"] } });
+  assert.equal(res.body.manualNumber.status, "rejected");
+  assert.equal(res.body.scan.cardNumber, "BCP-1");
+});
+test("case 46: manual number that differs from the one the checklist lists → rejected", async () => {
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: { ...OFFICIAL(), manualCardNumber: ["BCP-2"] } });
+  assert.equal(res.body.manualNumber.status, "rejected");
+  assertIneligible(res);
+});
+test("case 47: spending guard refuses CardSight → the ID lookup is never sent; year unconfirmed; no prices", async () => {
+  const refuse = { take: async (kind) => (kind === "openai" ? { ok: true, environment: "isolated-test" } : { ok: false, reason: "disabled", environment: "isolated-test" }) };
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog(), spend: refuse });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assertNoPrices(res);
+  assert.deepEqual(hostCalls(CS, "/v1/catalog"), [], "no catalog request without a spending unit");
+  assert.equal(res.body.verification.outside.yearLookup.status, "error");
+});
+test("case 48: the same card scanned twice → the second scan reuses the first ID lookup (no duplicate request)", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ parallels: [GOLD, RED] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const first = await scan();
+  // ID lookups are the catalog searches sent without a year (the pricing-stage search carries the year).
+  const idCalls = () => hostCalls(CS, "/v1/catalog/cards").filter((r) => r.path === "/v1/catalog/cards" && !r.query?.year).length;
+  const afterFirst = idCalls();
+  const second = await scan();
+  assert.equal(first.body.verification.outside.yearLookup.reusedEarlierLookup, false);
+  assert.equal(second.body.verification.outside.yearLookup.reusedEarlierLookup, true);
+  assert.equal(second.body.verification.outside.yearLookup.status, "matched");
+  assert.equal(afterFirst, 1, "the first scan sent exactly one ID lookup");
+  assert.equal(idCalls(), afterFirst, "no second ID request");
+  assert.equal(second.body.pricing.requests.used["V:yearLookup"] ?? 0, 0, "no ID budget unit used for a reused result");
+});
+
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });
 
 // ---------- 2026-12-09: replay of the FIRST PAID TEST SCAN (Bucky Irving card 08, sticker over the card number) ----------

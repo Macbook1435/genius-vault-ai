@@ -27,7 +27,7 @@ jobs:
       - name: Scan handler pricing pathways (fake AI/catalog, network blocked)
         run: node --test tests/scan-pricing-pathways.test.mjs tests/spend-guard.test.mjs
       - name: Replay saved live readings and model-safety tests (offline)
-        run: node --test tests/replay-fixtures.test.mjs tests/ai-model-safety.test.mjs
+        run: node --test tests/replay-fixtures.test.mjs tests/ai-model-safety.test.mjs tests/bucky-irving-card08-regression.test.mjs
       - name: Benchmark spend meter (simulated providers only)
         run: node --test tests/bench-spend-meter.test.mjs tests/bench-spend-meter-db.test.mjs tests/mac-setup-script.test.mjs tests/bench-runner-live-parts.test.mjs
       - name: Install browser test runner and Chromium
@@ -40,3 +40,5 @@ jobs:
         run: node tests/version-picker.browser.mjs
       - name: Test result-screen honesty + duplicate-scan protection in real Chromium (no AI calls)
         run: node tests/result-screen-honesty.browser.mjs
+      - name: Test manual card-number entry (hidden number, official checklist) in real Chromium (no AI calls)
+        run: node tests/manual-entry.browser.mjs

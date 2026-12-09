@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fakes, measurements } from "./fake-state.mjs";
 import { setSpendStoreForTests } from "../../api/_lib/spend-guard.js";
+import { resetIdLookupCacheForTests } from "../../api/_lib/identity-year-lookup.js";
 
 register("./scan-hooks.mjs", import.meta.url);
 
@@ -70,6 +71,7 @@ export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, { OPENAI_API_KEY: "offline-placeholder", GV_SPEND_ENVIRONMENT: "isolated-test", ...env });
   spendTakes.length = 0;
+  resetIdLookupCacheForTests(); // each test starts with no remembered ID lookups (2026-12-09)
   setSpendStoreForTests(spend === "allow" ? allowAllCounter() : spend);
   requests.length = 0; sockets.length = 0; fakes.visionCalls.length = 0;
   routes = {};
