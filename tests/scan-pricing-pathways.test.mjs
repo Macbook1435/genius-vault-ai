@@ -407,8 +407,17 @@ test("case 33: © year only + exactly one catalog card fits player, number, manu
   assert.equal(b.pricingDecision.allowed, true);
   assert.equal(store.used(), 1, "the ID lookup takes no paid-pricing unit");
 });
-test("case 34: © 2025 but the only fitting catalog card is from 2023 → copyright conflict, no year, no prices", async () => {
+test("case 34: © 2025 and the only fitting catalog card is from 2023 → a later print is allowed: year settled as 2023 by the unique match", async () => {
+  // Owner safeguard 2026-12-09: a card (a redemption especially) can be printed years after its product year.
   setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ cards: [{ ...CARD1, releaseYear: 2023 }] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assert.equal(res.body.verification.outside.yearLookup.status, "matched");
+  assert.equal(res.body.verification.outside.yearLookup.year, 2023);
+  assert.equal(res.body.scan.year, 2023);
+});
+test("case 34b: © 2025 but the only fitting catalog card is a 2026 product → impossible (printed before its product year): no year, no prices", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ cards: [{ ...CARD1, releaseYear: 2026 }] }) });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan();
   assertNoPrices(res, /identity_likely/);
@@ -438,6 +447,43 @@ test("case 37: catalog not configured → no ID lookup is possible, year stays u
   assertNoPrices(res);
   assert.equal(res.body.verification.outside.yearLookup.status, "catalog_unavailable");
   assert.deepEqual(hostCalls(CS, "/v1/catalog"), []);
+});
+
+// ---------- 2026-12-09 owner safeguard: verified redemption / official manufacturer evidence settles the YEAR only ----------
+const REDEEM = (text) => ({ productEvidence: [JSON.stringify({ kind: "redemption", text })] });
+test("case 38: redemption card names the product year → year settled without any ID lookup; pricing still needs the exact catalog card", async () => {
+  const store = dailyStore();
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ parallels: [GOLD, RED] }) });
+  setDailyPricingStoreForTests(store);
+  const res = await scan({ fields: REDEEM("2025 Bowman Chrome Prospects") });
+  assert.equal(res.body.verification.outside.yearLookup.source, "redemption");
+  assert.equal(res.body.verification.outside.yearLookup.year, 2025);
+  assert.equal(res.body.pricing.requests.used["V:yearLookup"] ?? 0, 0, "no catalog query was needed for the year");
+  assert.equal(res.body.pricingDecision.allowed, true, "the exact catalog card was still found before pricing");
+});
+test("case 39: redemption evidence names another manufacturer or set → ignored; normal ID lookup decides", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ cards: [CARD1, { ...CARD1, id: "card-3" }] }) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: REDEEM("2024 Topps Resurgence Football") });
+  assertNoPrices(res, /identity_likely/);
+  assert.equal(res.body.verification.outside.yearLookup.status, "ambiguous");
+  assert.equal(res.body.verification.outside.yearLookup.evidence.status, "evidence_mismatch");
+});
+test("case 40: redemption evidence but the card number is unreadable (card 08's sticker) → no ID step at all, no prices", async () => {
+  setup({ env: CS_KEY, answers: baseCard({ number: null, printedNumber: null, checkNumber: null, strongNumber: null }), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: REDEEM("2025 Bowman Chrome Prospects") });
+  assertNoPrices(res);
+  assertNoPaidPricingRequests();
+  assert.equal(res.body.verification.outside?.yearLookup ?? null, null);
+});
+test("case 41: catalog off, redemption evidence settles the year → still no prices (no exact catalog card)", async () => {
+  setup({ env: {}, answers: baseCard(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: REDEEM("2025 Bowman Chrome Prospects") });
+  assert.equal(res.body.verification.outside.yearLookup.status, "matched");
+  assertNoPrices(res);
+  assert.deepEqual(hostCalls(CS), []);
 });
 
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });

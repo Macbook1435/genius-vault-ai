@@ -4,11 +4,12 @@
 //   1. the local catalog first (product checklists with complete per-card lists; none are loaded yet), then
 //   2. one CardSight catalog query (class V, identification only; never a pricing request).
 // A match counts only when exactly ONE card fits player + card number + manufacturer + set (and autograph/relic
-// when the scan saw them), and its release year is consistent with the copyright line (same year or one before).
+// when the scan saw them), and its release year is not later than the copyright year (earlier is fine: late printing).
 // Several fitting cards, or none, settle nothing: the year stays unconfirmed and pricing is withheld.
 // Pure apart from the injected `fetchCards`; nothing here knows about a specific card or player.
 import { PRODUCTS } from "../_data/checklists/index.js";
 import { fitsFormat } from "./card-number.js";
+import { productLineYear } from "./release-year.js";
 
 const words = (v) => String(v ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
 const code = (v) => String(v ?? "").toUpperCase().replace(/^#/, "").replace(/[^A-Z0-9]/g, "");
@@ -16,10 +17,11 @@ const GENERIC = new Set(["base", "set", "series", "card", "cards", "football", "
 const AUTO = /autograph|\bauto\b|signature|\bsigs?\b|\bmarks\b|\bink\b/i;
 const RELIC = /relic|memorabilia|patch|jersey|swatch/i;
 
-/** Release years a copyright year allows: the same year or the year before (a set released early in Y+1). */
-export function yearsAllowedByCopyright(copyrightYear) {
+/** Latest release year a copyright year allows. Any EARLIER year is allowed too: a card (a redemption especially)
+ *  can be printed years after its product year, so a later © never rules an earlier product out. */
+export function latestYearAllowedByCopyright(copyrightYear) {
   const y = Number(copyrightYear);
-  return Number.isInteger(y) && y > 1800 ? [y - 1, y] : null;
+  return Number.isInteger(y) && y > 1800 ? y : null;
 }
 
 /** Set words that must appear in the catalog record (brand and generic words removed). */
@@ -39,7 +41,7 @@ export function exactIdentityMatch(cards, want = {}) {
   const brandWords = words(want.brand);
   const needSet = setWords(want.set, want.brand);
   if (!last || !num || !brandWords.length || !needSet.length) return { status: "not_enough_details", candidates: [] };
-  const allowed = yearsAllowedByCopyright(want.copyrightYear);
+  const latest = latestYearAllowedByCopyright(want.copyrightYear);
   const fits = (Array.isArray(cards) ? cards : []).filter((c) => {
     if (!c?.id || c.variationOf || c.isParallelOnly) return false;
     if (code(c.number) !== num || !words(c.name).includes(last)) return false;
@@ -59,7 +61,7 @@ export function exactIdentityMatch(cards, want = {}) {
   if (fits.length > 1) return { status: "ambiguous", candidates };
   const year = Number(fits[0].releaseYear) || null;
   if (!year) return { status: "no_year", candidates };
-  if (allowed && !allowed.includes(year)) return { status: "copyright_conflict", candidates };
+  if (latest && year > latest) return { status: "copyright_conflict", candidates }; // printed before its product year: impossible
   return { status: "matched", year, card: candidates[0], candidates };
 }
 
@@ -69,17 +71,22 @@ export function exactIdentityMatch(cards, want = {}) {
  * with a complete list; otherwise a missing edition could hold the card (the card-08 mistake), so it defers.
  */
 export function localIdentityLookup(want = {}, products = PRODUCTS) {
-  const allowed = yearsAllowedByCopyright(want.copyrightYear);
-  if (!allowed) return { status: "no_copyright_year" };
+  const latest = latestYearAllowedByCopyright(want.copyrightYear);
+  if (!latest) return { status: "no_copyright_year" };
   const brand = words(want.brand);
   const need = setWords(want.set, want.brand);
   const fitsProduct = (p) => brand.length && need.length
     && [p.brand, ...(p.brandAliases || [])].some((b) => brand.every((w) => words(b).includes(w)))
     && need.every((w) => words(`${p.product} ${p.label}`).includes(w));
-  const editions = products.filter((p) => fitsProduct(p) && allowed.includes(p.year));
+  // Every registered edition up to the © year must carry a complete list, and at least the © year and the year
+  // before must be registered. An older edition missing from the registry is still a risk, noted for review.
+  const editions = products.filter((p) => fitsProduct(p) && p.year <= latest);
   const withList = editions.filter((p) => p.subsets.some((s) => s.cardsComplete === true && Array.isArray(s.cards)
     && fitsFormat(want.number, s.numberFormats)));
-  if (!editions.length || withList.length < allowed.length) return { status: "no_complete_local_list", editions: editions.map((p) => p.id) };
+  const years = new Set(editions.map((p) => p.year));
+  if (!editions.length || withList.length < editions.length || !years.has(latest) || !years.has(latest - 1)) {
+    return { status: "no_complete_local_list", editions: editions.map((p) => p.id) };
+  }
   const cards = withList.flatMap((p) => p.subsets.filter((s) => s.cardsComplete === true && fitsFormat(want.number, s.numberFormats))
     .flatMap((s) => s.cards.map((c) => ({ id: `${p.id}/${s.id}/${c.number}`, name: c.player, number: c.number, releaseYear: p.year,
       releaseName: `${p.brand} ${p.product}`, setName: s.label, manufacturer: p.brand, attributes: s.auto ? ["auto"] : [] }))));
@@ -87,16 +94,48 @@ export function localIdentityLookup(want = {}, products = PRODUCTS) {
   return { ...r, source: "local" };
 }
 
+// Owner-supplied product evidence (owner safeguard 2026-12-09): the printed product name on a redemption card, or
+// an official manufacturer checklist that lists this exact card number. It can settle the product YEAR only; the
+// player, card number and set must still be proven from the card itself before any pricing step.
+export const MANUFACTURER_HOSTS = Object.freeze(["topps.com", "paniniamerica.net", "upperdeck.com", "leaftradingcards.com"]);
+const officialHost = (u) => { try { const h = new URL(u).hostname.toLowerCase(); return new URL(u).protocol === "https:" && MANUFACTURER_HOSTS.some((m) => h === m || h.endsWith("." + m)); } catch { return false; } };
+
 /**
- * Run the lookup: local first, then at most one remote query (caller supplies `fetchCards` and has already taken
+ * @param evidence { kind: "redemption"|"manufacturer_checklist", text, sourceUrl?, cardNumber? }
+ *   text: the product name exactly as printed, e.g. "2024 Topps Resurgence Football" (must start with the year).
+ */
+export function productEvidenceYear(evidence, want = {}) {
+  if (!evidence || typeof evidence !== "object") return { status: "none" };
+  const kind = evidence.kind;
+  if (!["redemption", "manufacturer_checklist"].includes(kind)) return { status: "evidence_invalid", reason: "unknown kind" };
+  const year = productLineYear(evidence.text);
+  if (!year) return { status: "evidence_invalid", reason: "text must be the printed product name starting with its year" };
+  const have = new Set(words(evidence.text));
+  const brand = words(want.brand), need = setWords(want.set, want.brand);
+  if (!brand.length || !need.length) return { status: "not_enough_details" };
+  if (!brand.every((w) => have.has(w)) || !need.every((w) => have.has(w))) return { status: "evidence_mismatch", reason: "manufacturer or set differs from the card" };
+  if (kind === "manufacturer_checklist") {
+    if (!officialHost(evidence.sourceUrl)) return { status: "evidence_invalid", reason: "not an official manufacturer https page" };
+    if (!code(evidence.cardNumber) || code(evidence.cardNumber) !== code(want.number)) return { status: "evidence_mismatch", reason: "checklist card number differs from the card" };
+  }
+  const latest = latestYearAllowedByCopyright(want.copyrightYear);
+  if (latest && year > latest) return { status: "copyright_conflict", reason: "product year later than the printed ©" };
+  return { status: "matched", year, source: kind, candidates: [] };
+}
+
+/**
+ * Run the lookup: owner evidence first, then local, then at most one remote query (caller supplies `fetchCards` and has already taken
  * the per-scan ID budget unit). Returns { status, year?, source, candidates }.
  */
-export async function lookupReleaseYear(want, { fetchCards = null, products = PRODUCTS } = {}) {
+export async function lookupReleaseYear(want, { fetchCards = null, products = PRODUCTS, evidence = null } = {}) {
+  const ev = productEvidenceYear(evidence, want);
+  if (ev.status === "matched" || ev.status === "copyright_conflict") return ev; // a conflict settles nothing, and is not overridden
   const local = localIdentityLookup(want, products);
   if (local.status === "matched" || local.status === "ambiguous" || local.status === "copyright_conflict") return local;
-  if (typeof fetchCards !== "function") return { status: "catalog_unavailable", source: null, local: local.status, candidates: [] };
+  const note = ev.status !== "none" ? { evidence: ev } : {};
+  if (typeof fetchCards !== "function") return { status: "catalog_unavailable", source: null, local: local.status, candidates: [], ...note };
   let cards;
   try { cards = await fetchCards({ player: want.player, number: want.number }); }
   catch (e) { return { status: "error", source: "cardsight", error: String(e?.message || e).slice(0, 120), local: local.status, candidates: [] }; }
-  return { ...exactIdentityMatch(cards, want), source: "cardsight", local: local.status };
+  return { ...exactIdentityMatch(cards, want), source: "cardsight", local: local.status, ...note };
 }

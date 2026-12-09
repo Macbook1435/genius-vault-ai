@@ -137,3 +137,24 @@ test("local catalog: never decisive unless every edition the © allows (Y-1 and 
   // Shipped registry has no per-card lists yet → always defers to the remote ID lookup.
   assert.equal(localIdentityLookup(want).status, "no_complete_local_list");
 });
+
+test("owner evidence: redemption text and official manufacturer checklists settle the product year only when they fit", async () => {
+  const { productEvidenceYear } = await import("../api/_lib/identity-year-lookup.js");
+  const want = { player: "Bucky Irving", number: "RRS-BI", brand: "Topps", set: "Resurgence", copyrightYear: 2025 };
+  // Card 08: redemption card says "2024 Resurgence Football", the card's © says 2025 → 2024 (printed later is fine).
+  assert.deepEqual([productEvidenceYear({ kind: "redemption", text: "2024 Topps Resurgence Football" }, want).status,
+    productEvidenceYear({ kind: "redemption", text: "2024 Topps Resurgence Football" }, want).year], ["matched", 2024]);
+  // A product year LATER than the © is impossible.
+  assert.equal(productEvidenceYear({ kind: "redemption", text: "2026 Topps Resurgence Football" }, want).status, "copyright_conflict");
+  // Other set or manufacturer, or a © line instead of a product name → not accepted.
+  assert.equal(productEvidenceYear({ kind: "redemption", text: "2024 Topps Chrome Football" }, want).status, "evidence_mismatch");
+  assert.equal(productEvidenceYear({ kind: "redemption", text: "© 2024 The Topps Company" }, want).status, "evidence_invalid");
+  // Manufacturer checklist: official https page AND this exact card number.
+  const ok = { kind: "manufacturer_checklist", text: "2024 Topps Resurgence Football", sourceUrl: "https://ripped.topps.com/checklist", cardNumber: "RRS-BI" };
+  assert.equal(productEvidenceYear(ok, want).status, "matched");
+  assert.equal(productEvidenceYear({ ...ok, sourceUrl: "https://www.checklistinsider.com/x" }, want).status, "evidence_invalid");
+  assert.equal(productEvidenceYear({ ...ok, sourceUrl: "http://www.topps.com/x" }, want).status, "evidence_invalid");
+  assert.equal(productEvidenceYear({ ...ok, sourceUrl: "https://topps.com.evil.example/x" }, want).status, "evidence_invalid");
+  assert.equal(productEvidenceYear({ ...ok, cardNumber: "RRS-XX" }, want).status, "evidence_mismatch");
+  assert.equal(productEvidenceYear({ kind: "guess", text: "2024 Topps Resurgence Football" }, want).status, "evidence_invalid");
+});

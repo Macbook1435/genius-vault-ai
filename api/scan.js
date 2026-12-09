@@ -576,11 +576,11 @@ function verifyIdentity(card) {
   if (card.year && (card.year < 1880 || card.year > currentYear + 1)) {
     rejected.push(`Year ${card.year} is not a possible card year.`);
   } else if (card.year && copyrightYears.length && !copyrightYears.includes(card.year)) {
-    // Card copyright years are usually the release year (or one year earlier for some sets).
+    // Owner safeguard 2026-12-09: a card can be printed (and ©-dated) years after its product year, redemptions
+    // especially, so an EARLIER year is never rejected by a later ©; it simply stays unproven. Only a year more than
+    // one after the © is impossible (some sets carry a © from the year before their product year).
     const closest = Math.max(...copyrightYears);
-    // A product line like "2023 PANINI - FLAWLESS FOOTBALL" can carry a © one year later.
-    const productLine = yearsIn(ev.yearText).includes(card.year) && card.year === closest - 1;
-    if (card.year !== closest + 1 && !productLine) {
+    if (card.year > closest + 1) {
       rejected.push(
         `Year ${card.year} does not match the copyright line (${copyrightYears.join(", ")}).`,
       );
@@ -1586,6 +1586,12 @@ async function scanHandler(req, res) {
     // Pipeline v2: "off" (default, today's scanner), "shadow" (test only: runs v2 next to
     // v1 and returns it under "v2"), or "primary" (only when GV_PIPELINE=v2 is set).
     const v2Mode = pipelineV2Mode(formFields);
+    // Optional owner product evidence (redemption card text / official manufacturer checklist), JSON. Year only.
+    let productEvidence = null;
+    try {
+      const rawEv = Array.isArray(formFields?.productEvidence) ? formFields.productEvidence[0] : formFields?.productEvidence;
+      if (rawEv && String(rawEv).length <= 1000) productEvidence = JSON.parse(String(rawEv));
+    } catch { productEvidence = null; }
     const ex = promptExamples(v2Mode !== "off");
 
     const frontFile =
@@ -1888,11 +1894,12 @@ Strict rules:
         memorabilia: typeof scanResult.memorabilia === "boolean" ? scanResult.memorabilia : undefined,
         copyrightYear: idn0.copyrightYear };
       const remote = cardsightConfigured() ? () => (budget.take("V:yearLookup") ? cardsightCatalogCards(want) : Promise.reject(new Error("ID lookup limit reached"))) : null;
-      yearLookup = await lookupReleaseYear(want, { fetchCards: remote });
+      yearLookup = await lookupReleaseYear(want, { fetchCards: remote, evidence: productEvidence });
       mark("yearLookup");
       if (yearLookup.status === "matched") {
         if (Number(scanResult.year) !== yearLookup.year) {
-          detailWarnings.push(`Year set to ${yearLookup.year} by a unique exact catalog match (the © line read ${idn0.copyrightYear}).`);
+          const by = yearLookup.source === "redemption" ? "the owner's redemption card" : yearLookup.source === "manufacturer_checklist" ? "an official manufacturer checklist" : "a unique exact catalog match";
+          detailWarnings.push(`Year set to ${yearLookup.year} by ${by} (the © line read ${idn0.copyrightYear}; a card can be printed after its product year).`);
         }
         scanResult.year = yearLookup.year;
         if (scanResult.evidence) { scanResult.evidence.yearText = String(yearLookup.year); scanResult.evidence.yearSource = "catalog"; }

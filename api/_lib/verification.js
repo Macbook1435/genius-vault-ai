@@ -44,7 +44,7 @@ export function buildFieldVerification(card, v, ctx = {}) {
   } else if (catalogOk && Number(catalog.match?.year) === Number(card.year)) {
     fields.year = field(card.year, "confirmed", "Matches the catalog (CardSight).");
   } else if (v?.outside?.yearLookup?.status === "matched" && v.outside.yearLookup.year === Number(card.year)) {
-    fields.year = field(card.year, "confirmed", `Unique exact catalog match on player, card number, manufacturer and set (${v.outside.yearLookup.source === "local" ? "local catalog" : "CardSight"}, ID lookup).`);
+    fields.year = field(card.year, "confirmed", ({ redemption: "Product year from the owner's redemption card; player, number and set proven from the card.", manufacturer_checklist: "Product year from an official manufacturer checklist listing this card number.", local: "Unique exact catalog match on player, card number, manufacturer and set (local catalog, ID lookup).", cardsight: "Unique exact catalog match on player, card number, manufacturer and set (CardSight, ID lookup)." })[v.outside.yearLookup.source] || "Unique exact identity match (ID lookup)");
   } else if (checklist && checklist.year === Number(card.year) && idn.yearOk) {
     // idn.yearOk is true only for a printed product line naming the year (or a catalog match), never a © line.
     fields.year = field(card.year, "confirmed", `Printed product line names ${card.year} and matches the ${checklist.label || checklist.id} checklist.`);

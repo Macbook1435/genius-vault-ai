@@ -228,7 +228,7 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
   // Year (the product year; the copyright line may show the next year, e.g. a 2025 set released in 2026)
   const readList = years.reads.map((r) => `${r.year} (${r.by})`).join(", ") || "none";
   if (catalogOk && Number(catalog.match?.year) === Number(card.year)) f.year = C(card.year, "Matches the catalog (CardSight).");
-  else if (!catalogOk && verification?.outside?.yearLookup?.status === "matched" && verification.outside.yearLookup.year === Number(card.year)) f.year = C(card.year, "Unique exact catalog match on player, card number, manufacturer and set (ID lookup).");
+  else if (!catalogOk && verification?.outside?.yearLookup?.status === "matched" && verification.outside.yearLookup.year === Number(card.year)) f.year = C(card.year, verification.outside.yearLookup.source === "redemption" ? "Product year from the owner's redemption card." : verification.outside.yearLookup.source === "manufacturer_checklist" ? "Product year from an official manufacturer checklist listing this card number." : "Unique exact catalog match on player, card number, manufacturer and set (ID lookup).");
   else if (product && productYearConfirmed) f.year = C(product.year, `Printed product line names ${product.year}${ysup.fit ? `; copyright read${ysup.fit > 1 ? "s" : ""} ${ysup.fitYears.join(", ")} fit` : ""} (${product.label}).`);
   else if (product) f.year = U(card.year, `${COPYRIGHT_ONLY_NOTE} (copyright reads: ${readList}${years.ignored.length ? `; ignored ${years.ignored.join(", ")} as earlier than a year printed on the card` : ""}).`);
   else if (!present(card.year)) f.year = U(null, "Not readable on the card.");
@@ -310,7 +310,10 @@ function yearEvidence(main, A, B, closeup) {
   return { reads, valid, ignored, superseded, latestEvent, closeup: closeAgree ? close[0].year : null, closeupStatus: closeup?.status || null, closeupFallback: closeup?.usedFallback || false };
 }
 
+// A © read fits a product when it is the product year or LATER: cards (redemptions especially) can be printed
+// years after the product year, so a later © never rules an earlier product out (owner safeguard 2026-12-09).
+// A © EARLIER than the product year is impossible and counts against it.
 function yearSupport(p, years) {
-  const fits = years.valid.filter((r) => p.year === r.year || (p.copyrightYears || [p.year]).includes(r.year));
+  const fits = years.valid.filter((r) => r.year >= p.year || (p.copyrightYears || []).includes(r.year));
   return { fit: fits.length, against: years.valid.length - fits.length, fitYears: [...new Set(fits.map((r) => r.year))] };
 }

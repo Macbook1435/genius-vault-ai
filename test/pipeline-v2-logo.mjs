@@ -52,8 +52,14 @@ assert.equal(r.pipeline.fields.set.status, "unconfirmed");
 assert.equal(r.pipeline.fields.year.status, "unconfirmed");
 assert.equal(r.year.ignored.length, 2);
 
-// A year that fits neither the product nor its copyright years blocks the product.
+// A © LATER than the product year no longer rules the product out (owner safeguard 2026-12-09: cards, redemptions
+// especially, can be printed years later). Was: no_product. The product is a candidate, but nothing is confirmed.
 r = await run(reads({ copyrightYearSeen: "2028", eventYears: [] }, { copyrightYearText: "2028" }));
+assert.equal(r.product.id, LOGO);
+assert.equal(r.pipeline.fields.year.status, "unconfirmed");
+assert.equal(r.pipeline.fields.set.status, "unconfirmed");
+// A © EARLIER than every product year is impossible and still blocks the product.
+r = await run(reads({ copyrightYearSeen: "2024", eventYears: [] }, { copyrightYearText: "2024" }), { ...base, set: "Chrome", cardNumber: "350", autograph: false, numberedTo: null });
 assert.equal(r.product.status, "no_product");
 
 // Printed set name + © next year → product found, year NOT confirmed by the © alone (was: confirmed).
