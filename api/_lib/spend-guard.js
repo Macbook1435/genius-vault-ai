@@ -27,6 +27,15 @@ export const STORE_TIMEOUT_MS = 2000;
 let store = null;
 export function spendStore() { return store; }
 export function setSpendStoreForTests(s) { store = s; }
+// The real counter (api/_lib/spend-counter-pg.js) is built once from the deployment's settings; null if any is missing.
+let defaultFactory = null;
+let defaultCounter;
+export function setDefaultCounterFactory(fn) { defaultFactory = fn; defaultCounter = undefined; }
+function resolveCounter() {
+  if (store) return store;
+  if (defaultCounter === undefined) { try { defaultCounter = defaultFactory ? defaultFactory() : null; } catch { defaultCounter = null; } }
+  return defaultCounter;
+}
 
 function withTimeout(promise, ms) {
   let t;
@@ -36,7 +45,7 @@ function withTimeout(promise, ms) {
 
 // expectEnvironment: the database answer must name this environment (e.g. "isolated-test"), so a TEST deployment
 // can never be counted by a different database. Unset = refused.
-export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = store, expectEnvironment = process.env.GV_SPEND_ENVIRONMENT } = {}) {
+export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = resolveCounter(), expectEnvironment = process.env.GV_SPEND_ENVIRONMENT } = {}) {
   const used = Object.create(null);
   const log = [];
   const deny = (kind, attemptKind, reason) => { log.push({ kind, attemptKind, allowed: false, reason }); return { allowed: false, reason }; };

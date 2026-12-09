@@ -58,7 +58,7 @@ export function schemaFill(schema) {
 export const FAKE_DB_HOST = "wmnrbbhtbezrpcsxmzmx.supabase.co";
 const MANAGED = ["OPENAI_VISION_MODEL", "OPENAI_TIEBREAK_MODEL", "OPENAI_REASONING_EFFORT", "OPENAI_API_KEY", "SPECIAL_API_KEY", "CARDSIGHT_API_KEY", "THECARDAPI_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET",
   "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GV_REQUIRE_SUBSCRIPTION", "GV_PIPELINE", "GV_SCAN_DEBUG_LOG",
-  "VERCEL_ENV", "GV_SCAN_LOG", "GV_SPEND_ENVIRONMENT"];
+  "VERCEL_ENV", "GV_SCAN_LOG", "GV_SPEND_ENVIRONMENT", "GV_SPEND_COUNTER_PASSWORD"];
 // Spending guard (2026-12-08): by default every scenario gets a stand-in daily counter that allows everything and
 // records each take, so the older tests keep their meaning. Pass `spend: null` for "no counter configured" (the real
 // state today), or your own { take(kind) } to test switched off / limit / errors.

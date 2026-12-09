@@ -25,7 +25,9 @@ import { summarizeSales } from "./_lib/sold-records.js";
 import { PARALLEL_CHECKLISTS } from "./_data/parallel-checklists.js";
 import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
-import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard } from "./_lib/spend-guard.js";
+import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard, setDefaultCounterFactory } from "./_lib/spend-guard.js";
+import { counterFromEnv } from "./_lib/spend-counter-pg.js";
+setDefaultCounterFactory(() => counterFromEnv()); // inactive until the counter password setting and CA file exist
 
 export const config = {
   api: { bodyParser: false },
