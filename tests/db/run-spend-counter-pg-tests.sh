@@ -30,5 +30,5 @@ PW="$(openssl rand -hex 24)"
 $A -c "alter role gv_billable_counter password '$PW'" >/dev/null
 printf '%s' "$PW" > "$TMP/pw"; chmod 644 "$TMP/pw"; PW=""
 cd "$ROOT" && env -i PATH="$PATH" HOME="$TMP" GV_COUNTER_PG_PORT="$PORT" GV_COUNTER_ADMIN_SOCKET="$TMP" \
-  GV_COUNTER_CA_FILE="$TMP/tls/ca.crt" GV_COUNTER_WRONG_CA_FILE="$TMP/tls/other-ca.crt" GV_COUNTER_PW_FILE="$TMP/pw" \
+  GV_COUNTER_CA_FILE="$TMP/tls/ca.crt" GV_COUNTER_WRONG_CA_FILE="$TMP/tls/other-ca.crt" GV_COUNTER_PW_FILE="$TMP/pw" GV_COUNTER_CAP9_SQL="$HERE/30_openai_cap_9_test_day.sql" \
   node --test tests/spend-counter-pg.test.mjs

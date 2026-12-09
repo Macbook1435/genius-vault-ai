@@ -130,3 +130,16 @@ test("P10. many takes arriving together on one instance still use ONE connection
   assert.ok(out.every((r) => r.ok === true));
   assert.equal(await admin("select count(*) from pg_stat_activity where usename = 'gv_billable_counter'"), "1");
 });
+
+test("P11. TEST-day cap: lowered to 9 → 15 simultaneous OpenAI takes give EXACTLY 9; table rule also holds; login rights unchanged", { skip }, async () => {
+  await reset(true);
+  await new Promise((res, rej) => execFile("psql", ["-h", E.GV_COUNTER_ADMIN_SOCKET, "-p", E.GV_COUNTER_PG_PORT, "-U", "postgres", "-d", "postgres", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", E.GV_COUNTER_CAP9_SQL],
+    { env: { PATH: E.PATH } }, (e, o, err) => (e ? rej(new Error(err)) : res())));
+  const cs = Array.from({ length: 3 }, () => counter());
+  const out = await Promise.all(Array.from({ length: 15 }, (_, i) => cs[i % 3].take("openai")));
+  assert.equal(out.filter((r) => r.ok === true).length, 9);
+  assert.ok(out.filter((r) => r.ok !== true).every((r) => r.reason === "limit"));
+  assert.equal(await admin("select used from gv_openai_daily"), "9");
+  await assert.rejects(admin("update gv_openai_daily set used = 10"), /gv_openai_daily_used_check/, "the table itself refuses a 10th");
+  assert.equal(await admin("select has_function_privilege('gv_billable_counter', 'public.gv_take_openai()', 'EXECUTE')::text || has_function_privilege('anon', 'public.gv_take_openai()', 'EXECUTE')::text"), "truefalse");
+});

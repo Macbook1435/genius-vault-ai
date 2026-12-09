@@ -894,8 +894,9 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
 
   // Spending guard (2026-12-08): each attempt, retries included, takes a per-scan and a daily unit first.
   const call = async () => {
+    const client = getOpenAI(); // no key -> "provider unavailable" BEFORE any spending unit is taken (2026-12-09)
     await requireSpend("openai", "A:openai");
-    return getOpenAI().chat.completions.create({
+    return client.chat.completions.create({
       model,
       messages: [{ role: "user", content }],
       response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },

@@ -130,3 +130,23 @@ test("S5. limit reached mid-scan: the main read goes out, later paid requests ar
 });
 
 test("S6. no test in this file reached a real network socket", () => assert.equal(sockets.length, 0));
+
+// ---------- 2026-12-09: controlled one-card test safeguards (Reviewer: "retries must not bypass the 9-request limit") ----------
+test("S7. daily OpenAI allowance of 9 + OpenAI answering 429 twice on EVERY request → at most 9 requests ever reach OpenAI", async () => {
+  process.env.GV_FAKE_OPENAI_429 = "2";
+  let granted = 0;
+  setup({ answers: card(), spend: counter((kind) => (kind === "openai" && granted < 9 ? (granted++, { ok: true, environment: "isolated-test" }) : { ok: false, reason: "limit", environment: "isolated-test" })) });
+  await scan();
+  assert.equal(fakes.openaiClientOptions.maxRetries, 0, "the library's hidden retries are off");
+  assert.ok(fakes.visionCalls.length <= 9, `${fakes.visionCalls.length} requests reached OpenAI (failed 429 attempts included)`);
+  assert.equal(fakes.visionCalls.length, granted, "every request that reached OpenAI took exactly one daily unit");
+  assert.ok(spendTakes.filter((k) => k === "openai").length > 9, "further attempts were asked for and refused, not sent");
+});
+
+test("S8. no OpenAI key configured → 'temporarily unavailable', and NO spending unit is taken", async () => {
+  setup({ env: { OPENAI_API_KEY: "" }, answers: card() });
+  const res = await scan();
+  assert.equal(res.statusCode, 503); assert.equal(res.body.code, "provider_unavailable");
+  assert.equal(spendTakes.filter((k) => k === "openai").length, 0);
+  assert.equal(fakes.visionCalls.length, 0);
+});
