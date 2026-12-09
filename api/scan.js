@@ -27,6 +27,7 @@ import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
 import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard, setDefaultCounterFactory } from "./_lib/spend-guard.js";
 import { counterFromEnv } from "./_lib/spend-counter-pg.js";
+import { productLineYear, COPYRIGHT_ONLY_NOTE } from "./_lib/release-year.js";
 setDefaultCounterFactory(() => counterFromEnv()); // inactive until the counter password setting and CA file exist
 
 export const config = {
@@ -534,6 +535,13 @@ function parseSerial(v) {
 // Hard conflicts -> "rejected" (no title, no pricing).
 // Unsupported details -> field is cleared and a warning is added.
 // Confidence never comes from the model's own matchScore.
+// Release-year rule (api/_lib/release-year.js): the copyright line can only rule a year out. The year counts as a
+// strong identifier only when a printed product line names it, or an accepted catalog match supplies it.
+function releaseYearProven(card, ev) {
+  if (ev.yearSource === "product_line" || ev.yearSource === "catalog") return true;
+  return Boolean(card.year) && productLineYear(ev.yearText) === Number(card.year);
+}
+
 function verifyIdentity(card) {
   const ev = card.evidence || {};
   const warnings = [];
@@ -575,14 +583,15 @@ function verifyIdentity(card) {
       rejected.push(
         `Year ${card.year} does not match the copyright line (${copyrightYears.join(", ")}).`,
       );
-    } else yearOk = true;
+    } else yearOk = releaseYearProven(card, ev);
   } else if (card.year && evidenceYears.length && !evidenceYears.includes(card.year)) {
     rejected.push(`Year ${card.year} does not match the year printed on the card.`);
   } else if (card.year && evidenceYears.length) {
-    yearOk = true;
+    yearOk = releaseYearProven(card, ev);
   } else {
     warnings.push("Year/copyright line was not readable.");
   }
+  if (card.year && !yearOk && !rejected.some((r) => r.startsWith("Year "))) warnings.push(COPYRIGHT_ONLY_NOTE);
 
   // --- Card number: must match the printed card number exactly ---
   let numberOk = false;
@@ -1730,7 +1739,10 @@ Strict rules:
       detailWarnings.push(scanResult.year ? `Year changed from ${scanResult.year} to ${productYear}: the product line on the back says ${productYear}.` : `Year ${productYear} read from the product line on the back.`);
       scanResult.year = productYear;
     }
-    if (productYearOk && scanResult.evidence) scanResult.evidence.yearText = `${productYear} (product line)`;
+    if (productYearOk && scanResult.evidence) {
+      scanResult.evidence.yearText = `${productYear} (product line)`;
+      scanResult.evidence.yearSource = "product_line";
+    }
     // Otherwise the stronger model reads the copyright year independently.
     const strongYear = productYearOk ? null : copyrightRead;
     const tooEarly = (y) => latestEvent && y < latestEvent;
@@ -1857,6 +1869,7 @@ Strict rules:
     if (catalog.status === "accepted" && scanResult.evidence && scanResult.year) {
       scanResult.evidence.yearText = String(scanResult.year);
       scanResult.evidence.copyrightLineText = `© ${scanResult.year}`;
+      scanResult.evidence.yearSource = "catalog";
     }
 
     const verification = verifyIdentity(scanResult);

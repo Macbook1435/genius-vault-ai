@@ -1,0 +1,401 @@
+{
+ "id": "2024-topps-resurgence-football",
+ "sourcesDir": "resurgence24-fb",
+ "label": "2024 Topps Resurgence Football",
+ "year": 2024,
+ "sport": "football",
+ "brand": "Topps",
+ "product": "Resurgence",
+ "match": {
+  "include": [
+   "resurgence"
+  ],
+  "exclude": []
+ },
+ "headerRules": [
+  {
+   "subset": "base_vet",
+   "all": [
+    "base"
+   ],
+   "none": [
+    "rookie",
+    "signature",
+    "auto"
+   ]
+  },
+  {
+   "subset": "base_rookie",
+   "all": [
+    "rookie"
+   ],
+   "none": [
+    "signature",
+    "auto",
+    "relic",
+    "patch"
+   ]
+  },
+  {
+   "subset": "rookie_auto",
+   "all": [
+    "rookie",
+    "signature"
+   ],
+   "none": [
+    "relic",
+    "patch"
+   ]
+  },
+  {
+   "subset": "base_auto",
+   "all": [
+    "resurgence",
+    "signature"
+   ],
+   "none": [
+    "rookie",
+    "protectors"
+   ]
+  },
+  {
+   "subset": "amped_up",
+   "all": [
+    "amped"
+   ]
+  },
+  {
+   "subset": "ignite",
+   "all": [
+    "ignite"
+   ]
+  },
+  {
+   "subset": "rookie_relic_autos",
+   "all": [
+    "resurgence",
+    "rookie",
+    "relic"
+   ]
+  },
+  {
+   "subset": "rookie_relic_autos",
+   "all": [
+    "resurgence",
+    "rookie",
+    "patch"
+   ]
+  },
+  {
+   "subset": "arc_flash",
+   "all": [
+    "arc"
+   ]
+  },
+  {
+   "subset": "molecular",
+   "all": [
+    "molecular"
+   ]
+  },
+  {
+   "subset": "radial_marks",
+   "all": [
+    "radial"
+   ]
+  },
+  {
+   "subset": "surge_protectors",
+   "all": [
+    "protectors"
+   ]
+  },
+  {
+   "subset": "circuit_breakers",
+   "all": [
+    "circuit"
+   ]
+  },
+  {
+   "subset": "conductors",
+   "all": [
+    "conductors"
+   ]
+  },
+  {
+   "subset": "electro_lights",
+   "all": [
+    "electro"
+   ]
+  },
+  {
+   "subset": "glimmer_gleam",
+   "all": [
+    "glimmer"
+   ]
+  },
+  {
+   "subset": "retro_vision",
+   "all": [
+    "retro"
+   ]
+  },
+  {
+   "subset": "sign_off",
+   "all": [
+    "sign",
+    "off"
+   ]
+  },
+  {
+   "subset": "voltaic",
+   "all": [
+    "voltaic"
+   ]
+  },
+  {
+   "subset": "wired",
+   "all": [
+    "wired"
+   ]
+  }
+ ],
+ "subsets": [
+  {
+   "id": "base_vet",
+   "label": "Base",
+   "rookie": false,
+   "auto": false,
+   "numberFormats": [
+    {
+     "range": [
+      1,
+      100
+     ]
+    }
+   ]
+  },
+  {
+   "id": "base_rookie",
+   "label": "Base Rookies",
+   "rookie": true,
+   "auto": false,
+   "numberFormats": [
+    {
+     "range": [
+      101,
+      200
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rookie_auto",
+   "label": "Resurgence Rookie Signatures",
+   "rookie": true,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^RRS-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "base_auto",
+   "label": "Resurgence Signatures",
+   "rookie": false,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^RS-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "amped_up",
+   "label": "Amped Up Rookie Relic Autographs",
+   "rookie": true,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^AU-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "ignite",
+   "label": "Ignite Rookie Relic Autographs",
+   "rookie": true,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^IPA-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "rookie_relic_autos",
+   "label": "Resurgence Rookie Relic Autographs",
+   "rookie": true,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^RPA-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "arc_flash",
+   "label": "Arc Flash Autographs",
+   "rookie": false,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^AFA-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "molecular",
+   "label": "Molecular Marks",
+   "rookie": false,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^MM-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "radial_marks",
+   "label": "Radial Marks",
+   "rookie": false,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^RM-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "surge_protectors",
+   "label": "Surge Protectors Signatures",
+   "rookie": false,
+   "auto": true,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^SPS-[A-Z]{2,5}$"
+    }
+   ]
+  },
+  {
+   "id": "circuit_breakers",
+   "label": "Circuit Breakers",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^CB-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "conductors",
+   "label": "Conductors",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^C-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "electro_lights",
+   "label": "Electro Lights",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^EL-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "glimmer_gleam",
+   "label": "Glimmer and Gleam",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^GG-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "retro_vision",
+   "label": "Retro Vision",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^RV-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "sign_off",
+   "label": "Sign Off",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^SO-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "voltaic",
+   "label": "Voltaic",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^V-\\d{1,2}$"
+    }
+   ]
+  },
+  {
+   "id": "wired",
+   "label": "Wired",
+   "rookie": false,
+   "auto": false,
+   "insert": true,
+   "numberFormats": [
+    {
+     "regex": "^W-\\d{1,2}$"
+    }
+   ]
+  }
+ ],
+ "copyrightYears": [
+  2024,
+  2025
+ ]
+}

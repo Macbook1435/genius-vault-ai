@@ -8,6 +8,7 @@
 //   Unconfirmed = anything else: missing, conflicting, only read from the photo with
 //                 nothing to check it against, or only suggested by eBay listings.
 //
+import { COPYRIGHT_ONLY_NOTE } from "./release-year.js";
 // No individual cards are hard-coded here; checklists live in api/_data and are per product.
 
 const FIELDS = ["year", "set", "cardNumber", "parallel", "serial"];
@@ -42,10 +43,11 @@ export function buildFieldVerification(card, v, ctx = {}) {
   } else if (catalogOk && Number(catalog.match?.year) === Number(card.year)) {
     fields.year = field(card.year, "confirmed", "Matches the catalog (CardSight).");
   } else if (checklist && checklist.year === Number(card.year) && idn.yearOk) {
-    fields.year = field(card.year, "confirmed", `Copyright line agrees and matches the ${checklist.label || checklist.id} checklist.`);
+    // idn.yearOk is true only for a printed product line naming the year (or a catalog match), never a © line.
+    fields.year = field(card.year, "confirmed", `Printed product line names ${card.year} and matches the ${checklist.label || checklist.id} checklist.`);
   } else {
     fields.year = field(card.year, "unconfirmed",
-      idn.yearOk ? "Read from the copyright line; no catalog/checklist to check it against." : "Copyright line not confirmed.");
+      idn.yearOk ? "Printed product line names this year; no catalog/checklist to check it against." : COPYRIGHT_ONLY_NOTE);
   }
 
   // --- Set ---

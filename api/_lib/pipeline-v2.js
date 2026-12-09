@@ -10,6 +10,7 @@ import { resolveCardNumberReads, cleanCardNumber } from "./card-number.js";
 import { resolvePlayerNameReads } from "./player-name.js";
 import { findProduct, findSubset, logoProducts, getProduct } from "./checklist-registry.js";
 import { fitsFormat } from "./card-number.js";
+import { resolveProductLineYear, COPYRIGHT_ONLY_NOTE } from "./release-year.js";
 import { matchParallel, isCardTypeNotParallel } from "./parallel-match.js";
 import { buildFieldVerification } from "./verification.js";
 
@@ -90,10 +91,15 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
   }
   // An accepted catalog match (player + card number already agree) is the exact card: its year decides the product.
   const catalogYear = catalogOk ? Number(catalog.match?.year) || null : null;
+  // Release-year rule (api/_lib/release-year.js): a printed product line names the year; a © year only rules out.
+  const productLine = resolveProductLineYear([B.productYearText, main.evidence?.yearText]);
+  if (productLine.status === "disagree") notes.push(`Year: product-line reads disagree (${productLine.reads.join(", ")}); not used.`);
   const yearTest = (p) => {
     if (catalogYear) return p.year === catalogYear;
     const { fit, against } = yearSupport(p, years);
-    return fit > 0 ? fit > against : !years.valid.length && (!years.latestEvent || p.year >= years.latestEvent);
+    const copyrightOk = fit > 0 ? fit > against : !years.valid.length && (!years.latestEvent || p.year >= years.latestEvent);
+    if (productLine.year) return p.year === productLine.year && (copyrightOk || !years.valid.length);
+    return copyrightOk; // consistency filter only: several products can pass, and none is confirmed by it
   };
   let prod = findProduct(card, undefined, { yearTest });
   let route = prod.product ? "printed_name" : null;
@@ -119,8 +125,12 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
   }
   const product = prod.product;
   const ysup = product ? yearSupport(product, years) : null;
-  // The product (and so its checklist) is only trusted when the year is backed by a copyright read.
-  const productYearConfirmed = Boolean(product && (catalogYear ? product.year === catalogYear : ysup.fit >= 1 && ysup.fit > ysup.against));
+  // The product (and so its checklist) is only trusted when its release year is confirmed: an accepted catalog match,
+  // or a printed product line naming that year with no © read against it. A © read alone never confirms
+  // (2026-12-09: "© 2025" on a 2024 Topps Resurgence card was "confirmed" as 2025 by elimination).
+  const productYearConfirmed = Boolean(product && (catalogYear
+    ? product.year === catalogYear
+    : productLine.year === product.year && ysup.against === 0));
   if (product && catalogYear) notes.push(`Product: ${product.label} checklist used; year ${catalogYear} from the accepted catalog match.`);
   if (product && productYearConfirmed) card.year = product.year;
   const allFormats = product ? product.subsets.flatMap((s) => s.numberFormats) : [];
@@ -217,8 +227,8 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
   // Year (the product year; the copyright line may show the next year, e.g. a 2025 set released in 2026)
   const readList = years.reads.map((r) => `${r.year} (${r.by})`).join(", ") || "none";
   if (catalogOk && Number(catalog.match?.year) === Number(card.year)) f.year = C(card.year, "Matches the catalog (CardSight).");
-  else if (product && productYearConfirmed) f.year = C(product.year, `${years.closeup ? "Zoomed-in copyright line read twice:" : `Copyright read${ysup.fit > 1 ? "s" : ""}`} ${ysup.fitYears.join(", ")} fit the ${product.label} (${product.copyrightYears.join(" or ")} copyright).`);
-  else if (product) f.year = U(card.year, `Copyright year not confirmed (reads: ${readList}${years.ignored.length ? `; ignored ${years.ignored.join(", ")} as earlier than a year printed on the card` : ""}).`);
+  else if (product && productYearConfirmed) f.year = C(product.year, `Printed product line names ${product.year}${ysup.fit ? `; copyright read${ysup.fit > 1 ? "s" : ""} ${ysup.fitYears.join(", ")} fit` : ""} (${product.label}).`);
+  else if (product) f.year = U(card.year, `${COPYRIGHT_ONLY_NOTE} (copyright reads: ${readList}${years.ignored.length ? `; ignored ${years.ignored.join(", ")} as earlier than a year printed on the card` : ""}).`);
   else if (!present(card.year)) f.year = U(null, "Not readable on the card.");
   else f.year = U(card.year, "No catalog/checklist for this product yet.");
 
@@ -228,7 +238,7 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
   else if (product && productYearConfirmed) f.set = C(`${product.label}${sub && sub.status === "matched" ? ` — ${sub.subset.label}` : ""}`, route === "logo"
     ? `No set name printed; 2+ of 3 checks matched the ${product.label} logo, the card number fits ${sub?.subset.label || "its numbering"}, and the copyright year fits (${product.sources.length} sources).`
     : `Matches the ${product.label} checklist (${product.sources.length} sources).`);
-  else if (product) f.set = U(card.set ? setText : null, `Probably ${product.label}${route === "logo" ? " (logo + card number)" : ""}, but the copyright year was not confirmed.`);
+  else if (product) f.set = U(card.set ? setText : null, `Possibly ${product.label}${route === "logo" ? " (logo + card number)" : ""}, but its release year is not confirmed (a copyright year alone cannot confirm it).`);
   else if (prod.status === "ambiguous") f.set = U(setText, `Could be ${prod.candidates.join(" or ")}; sport/set not clear enough.`);
   else f.set = U(setText, "No catalog/checklist for this product yet.");
 
