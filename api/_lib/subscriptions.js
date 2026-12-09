@@ -13,7 +13,12 @@ export async function supabaseRequest(path,{method='GET',body,admin=false,token,
 export async function authenticatedUser(req){
   const bearer=String(req.headers.authorization||'').match(/^Bearer\s+(.+)$/i)?.[1];
   if(!bearer)return null;
-  try {const u=await supabaseRequest('/auth/v1/user',{token:bearer});return u?.id?u:null;}catch{return null;}
+  try {const u=await supabaseRequest('/auth/v1/user',{token:bearer});return u?.id?u:null;}catch(e){
+    // Log only a fixed classification and numeric HTTP status, never credentials or response bodies.
+    const status = /^Database request failed \((\d{3})\)$/.exec(String(e?.message || ""))?.[1];
+    console.warn("GV auth verification failed", status ? Number(status) : "configuration_or_transport");
+    return null;
+  }
 }
 export async function reserveScan(userId,requestId){
   const data=await supabaseRequest('/rest/v1/rpc/gv_reserve_scan',{method:'POST',admin:true,body:{p_user_id:userId,p_request_id:requestId}});
