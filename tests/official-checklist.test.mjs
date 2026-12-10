@@ -68,3 +68,68 @@ test("fetch: failures, errors, wrong type and oversized pages are refusals", asy
   assert.equal((await r(html(PAGE + " ".repeat(PAGE_MAX_BYTES)))).status, "too_large");
   assert.equal((await verifyOfficialListing({ url: "https://www.checklistinsider.com/x", ...WANT }, { fetchImpl: fakeFetch({}) })).status, "not_official");
 });
+
+// ---------- v2 entry-level evidence (reviewer finding 2026-12-10): no proximity guessing across card entries ----------
+const H1 = "<h1>2024 Topps Resurgence Football Checklist</h1>";
+const chk = (body, want = WANT) => pageListsCard(pageText(H1 + body), want);
+const WRONG = { ...WANT, cardNumber: "RRS-BB" }; // Bucky Irving is NOT RRS-BB
+test("entries: positive layouts — table row, <br> lines, <li> items, <p> per card, plain text lines, uppercase names", () => {
+  const ok = {
+    "table": "<table><tr><td>RRS-BB</td><td>Brock Bowers</td></tr><tr><td>RRS-BI</td><td>Bucky Irving</td></tr></table>",
+    "br lines": "<p>RRS-BB Brock Bowers<br>RRS-BI Bucky Irving<br>RRS-BN Bo Nix</p>",
+    "list items": "<ul><li>RRS-BB Brock Bowers</li><li>RRS-BI Bucky Irving - Tampa Bay Buccaneers</li></ul>",
+    "paragraph per card": "<p>RRS-BB Brock Bowers</p><p>#RRS-BI Bucky Irving RC</p>",
+    "uppercase": "<table><tr><td>RRS-BI</td><td>BUCKY IRVING</td></tr></table>",
+  };
+  for (const [why, body] of Object.entries(ok)) assert.deepEqual(chk(body), { listed: true, reason: null }, why);
+  assert.equal(pageListsCard("2024 Topps Resurgence Football\nRRS-BB Brock Bowers\nRRS-BI Bucky Irving\n", WANT).listed, true, "text/plain lines");
+});
+test("entries: negative — the player sits next to an ADJACENT card number in every layout", () => {
+  const layouts = {
+    "table": "<table><tr><td>RRS-BB</td><td>Brock Bowers</td></tr><tr><td>RRS-BI</td><td>Bucky Irving</td></tr></table>",
+    "br lines": "<p>RRS-BB Brock Bowers<br>RRS-BI Bucky Irving</p>",
+    "comma paragraph": "<p>RRS-BB Brock Bowers, RRS-BI Bucky Irving, RRS-BN Bo Nix</p>",
+    "inline spans": "<div><span>RRS-BB Brock Bowers</span> <span>RRS-BI Bucky Irving</span></div>",
+    "number then name of next entry": "<p>RRS-BB, RRS-BI Bucky Irving</p>",
+  };
+  for (const [why, body] of Object.entries(layouts)) assert.equal(chk(body, WRONG).listed, false, why);
+});
+test("entries: ambiguous layouts are REJECTED even for the right card (reject rather than guess)", () => {
+  const amb = {
+    "comma paragraph": "<p>RRS-BB Brock Bowers, RRS-BI Bucky Irving, RRS-BN Bo Nix</p>",
+    "inline spans in one block": "<div><span>RRS-BB Brock Bowers</span> <span>RRS-BI Bucky Irving</span></div>",
+    "two cards in one table row": "<table><tr><td>RRS-BB</td><td>Brock Bowers</td><td>RRS-BI</td><td>Bucky Irving</td></tr></table>",
+    "other-subset code in the row": "<table><tr><td>RRS-BI</td><td>Bucky Irving</td><td>see also RA-BI</td></tr></table>",
+    "same number twice in one entry": "<p>RRS-BI Bucky Irving / RRS-BI Bo Nix</p>",
+    "prose longer than an entry": "<p>RRS-BI Bucky Irving " + "lorem ipsum ".repeat(20) + "</p>",
+  };
+  for (const [why, body] of Object.entries(amb)) {
+    const r = chk(body);
+    assert.equal(r.listed, false, why); assert.equal(r.layout, "ambiguous", why);
+  }
+});
+test("entries: plain numeric card numbers — other numbers in the entry make it ambiguous; print runs and the year do not", () => {
+  const W = { cardNumber: "163", player: "Tyler Shough", productText: "2025 Topps Resurgence Football" };
+  const H = "<h1>2025 Topps Resurgence Football</h1>";
+  const c = (body) => pageListsCard(pageText(H + body), W);
+  assert.equal(c("<table><tr><td>163</td><td>Tyler Shough</td><td>/250</td><td>2025</td></tr></table>").listed, true);
+  assert.equal(c("<p>163 Tyler Shough #/99</p>").listed, true);
+  assert.equal(c("<p>162 Someone Else, 163 Tyler Shough</p>").layout, "ambiguous");
+  assert.equal(c("<p>163 Someone Else</p><p>164 Tyler Shough</p>").listed, false, "name is on the neighbouring entry");
+  assert.equal(c("<p>1163 Tyler Shough</p>").listed, false, "longer number");
+});
+test("entries: names must be the full name; a different player in the entry does not count", () => {
+  assert.equal(chk("<table><tr><td>RRS-BI</td><td>Irving</td></tr></table>").listed, false);
+  assert.equal(chk("<table><tr><td>RRS-BI</td><td>Bucky Irvingson</td></tr></table>").listed, false);
+  assert.equal(chk("<table><tr><td>RRS-BI</td><td>Bo Nix</td></tr><tr><td>Bucky Irving</td></tr></table>").listed, false, "name alone on another row");
+});
+test("fetch: an ambiguous page is reported as ambiguous_layout and is not used", async () => {
+  const body = `<html>${H1}<p>RRS-BB Brock Bowers, RRS-BI Bucky Irving, RRS-BN Bo Nix</p></html>`;
+  const r = await verifyOfficialListing({ url: U, ...WANT }, { fetchImpl: fakeFetch({ [U]: html(body) }) });
+  assert.equal(r.status, "ambiguous_layout");
+  assert.match(r.reason, /cannot be tied together/);
+});
+test("entries: a JSON page is flattened to one entry, so several cards in it are ambiguous (rejected)", () => {
+  const json = JSON.stringify({ title: "2024 Topps Resurgence Football", cards: [{ n: "RRS-BB", p: "Brock Bowers" }, { n: "RRS-BI", p: "Bucky Irving" }] });
+  assert.equal(pageListsCard(pageText(json, "application/json"), WANT).listed, false);
+});

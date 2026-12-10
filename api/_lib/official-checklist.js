@@ -1,6 +1,9 @@
 // Official manufacturer checklist check (owner safeguard 2026-12-09): an owner-supplied link is trusted only after the
 // server itself opens that official page and finds THIS card on it: the exact card number and the player's full name
-// on the same checklist line, and the product year and name on the page. Anything else is a refusal.
+// in ONE checklist entry that lists no other card, and the product year and name on the page. Anything else is a refusal.
+// v2 (2026-12-10, reviewer finding): the old "within 160 characters" rule accepted a player from the NEXT card when a
+// page ran several cards together in one paragraph or one block of inline elements. Entries are now table rows or lines;
+// an entry that also contains another card number (or is longer than a checklist entry) is ambiguous and is rejected.
 //
 // Safety: https only; host must be an allowlisted manufacturer domain (also after every redirect); at most 2 redirects;
 // 8 s timeout; at most 2 MB read; text/html, text/plain or JSON only; no cookies or credentials sent; the URL may not
@@ -11,7 +14,7 @@ import { productLineYear } from "./release-year.js";
 export const PAGE_TIMEOUT_MS = 8000;
 export const PAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const MAX_REDIRECTS = 2;
-export const NEAR_CHARS = 160; // card number and player must sit this close together (one checklist line/row)
+export const MAX_ENTRY_CHARS = 200; // a checklist entry (one row or line) is short; anything longer is not trusted as one
 
 export function officialUrl(u) {
   let url; try { url = new URL(u); } catch { return null; }
@@ -40,9 +43,31 @@ function numberPattern(cardNumber) {
   return new RegExp(`(?<![A-Za-z0-9])#?${parts.map(esc).join("[\\s-]?")}(?![A-Za-z0-9])`, "gi");
 }
 
+// Other card numbers that may sit in the same entry. Built from the wanted number's own shape, plus generic coded
+// numbers, plus (for plain numeric card numbers) other stand-alone numbers that are not the product year or a print run.
+function otherNumberPatterns(cardNumber, year) {
+  const raw = String(cardNumber ?? "").toUpperCase().replace(/^#/, "");
+  const parts = raw.split(/[^A-Z0-9]+/).filter(Boolean);
+  const pats = [/(?<![A-Za-z0-9])[A-Z]{1,6}-[A-Z0-9]{1,6}(?![A-Za-z0-9])/g]; // generic codes: BCP-1, RRS-BB, X-1
+  if (parts.length > 1 && /^[A-Z]+$/.test(parts[0])) pats.push(new RegExp(`(?<![A-Za-z0-9])${esc(parts[0])}[\\s-]?[A-Z0-9]{1,6}(?![A-Za-z0-9])`, "g"));
+  if (/^\d+$/.test(raw)) pats.push({ numeric: true, re: /(?<![\d/#.,$])\d{1,4}(?![\d/,.%])/g, year: String(year ?? "") });
+  return pats;
+}
+function entryHasOtherNumber(entry, targetIndex, targetLen, pats) {
+  for (const p of pats) {
+    const re = p.re || p;
+    for (const m of entry.matchAll(new RegExp(re.source, "g"))) {
+      if (m.index < targetIndex + targetLen && m.index + m[0].length > targetIndex) continue; // the wanted number itself
+      if (p.numeric && m[0] === p.year) continue; // the product year printed in the entry is not another card
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Pure check of already-fetched page text.
- * @returns {{ listed: boolean, reason: string|null }}
+ * Pure check of already-fetched page text (see pageText: table rows and block elements become lines).
+ * @returns {{ listed: boolean, reason: string|null, layout?: "ambiguous" }}
  */
 export function pageListsCard(text, { cardNumber, player, productText }) {
   const re = numberPattern(cardNumber);
@@ -53,14 +78,21 @@ export function pageListsCard(text, { cardNumber, player, productText }) {
   const flat = normName(text); // same normalisation as the name, for the page-wide product check
   if (!year || !new RegExp(`(?<![0-9])${year}(?![0-9])`).test(text)) return { listed: false, reason: `product year ${year ?? "?"} not on the page` };
   if (!productWords.every((w) => flat.split(" ").includes(w))) return { listed: false, reason: "product name not on the page" };
-  // Card number and full name on the same checklist line (within NEAR_CHARS, no line break between them).
-  for (const m of text.matchAll(re)) {
-    const from = Math.max(0, m.index - NEAR_CHARS), to = Math.min(text.length, m.index + m[0].length + NEAR_CHARS);
-    const lineStart = text.lastIndexOf("\n", m.index) + 1, lineEndRaw = text.indexOf("\n", m.index);
-    const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
-    const windowText = text.slice(Math.max(from, lineStart), Math.min(to, lineEnd));
-    if (` ${normName(windowText)} `.includes(` ${name} `)) return { listed: true, reason: null };
+  const pats = otherNumberPatterns(cardNumber, year);
+  const hasName = (entry) => ` ${normName(entry)} `.includes(` ${name} `);
+  let sawNumber = false, ambiguousWithName = false;
+  for (const line of String(text).split("\n")) {
+    const entry = line.trim();
+    const hits = [...entry.matchAll(new RegExp(re.source, "gi"))];
+    if (!hits.length) continue;
+    sawNumber = true;
+    const ambiguous = hits.length > 1 || entry.length > MAX_ENTRY_CHARS || entryHasOtherNumber(entry, hits[0].index, hits[0][0].length, pats);
+    if (!ambiguous && hasName(entry)) return { listed: true, reason: null };
+    if (ambiguous && hasName(entry)) ambiguousWithName = true;
   }
+  if (ambiguousWithName) return { listed: false, layout: "ambiguous",
+    reason: "the page lists this card number and player only inside an entry that also lists other cards, so they cannot be tied together" };
+  if (!sawNumber) return { listed: false, reason: "this card number is not on the page" };
   return { listed: false, reason: "this card number and player are not listed together on the page" };
 }
 
@@ -98,7 +130,7 @@ export async function verifyOfficialListing({ url, cardNumber, player, productTe
       } else { body = await res.text(); if (body.length > PAGE_MAX_BYTES) return { status: "too_large", reason: "page too large", host: current.hostname }; }
     } catch { return { status: "fetch_failed", reason: "page could not be read", host: current.hostname }; }
     const check = pageListsCard(pageText(body, type), { cardNumber, player, productText });
-    return { status: check.listed ? "listed" : "not_listed", reason: check.reason, host: current.hostname };
+    return { status: check.listed ? "listed" : check.layout === "ambiguous" ? "ambiguous_layout" : "not_listed", reason: check.reason, host: current.hostname };
   }
   return { status: "fetch_failed", reason: "too many redirects", host: current.hostname };
 }
