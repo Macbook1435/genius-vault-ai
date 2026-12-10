@@ -25,7 +25,7 @@ jobs:
       - name: Run offline regression tests (no API keys)
         run: node --test tests/offline.test.mjs tests/endpoint-safety.test.mjs tests/pricing-safety.test.mjs tests/exact-pricing-gate.test.mjs tests/phase3-serial-stamp-integrity.test.mjs tests/phase3-pricing-negative-paths.test.mjs tests/catalog-exact-comps-gate.test.mjs tests/scan-response-policy.test.mjs
       - name: Scan handler pricing pathways (fake AI/catalog, network blocked)
-        run: node --test tests/scan-pricing-pathways.test.mjs tests/spend-guard.test.mjs tests/official-checklist.test.mjs tests/scan-claims-ownership.test.mjs
+        run: node --test tests/scan-pricing-pathways.test.mjs tests/spend-guard.test.mjs tests/official-checklist.test.mjs tests/scan-claims-ownership.test.mjs tests/vercel-config-static.test.mjs
       - name: Replay saved live readings and model-safety tests (offline)
         run: node --test tests/replay-fixtures.test.mjs tests/ai-model-safety.test.mjs tests/bucky-irving-card08-regression.test.mjs
       - name: Benchmark spend meter (simulated providers only)

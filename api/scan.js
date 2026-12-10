@@ -40,7 +40,9 @@ setDefaultScanClaimFactory(() => counterFromEnv());
 export const config = {
   api: { bodyParser: false },
   // 2026-12-10: explicit limit, well under the Hobby plan's 300 s maximum and the 120 s claim lease (api/_lib/scan-timing.js).
-  maxDuration: FUNCTION_MAX_DURATION_S,
+  // MUST be a plain number: Vercel reads this block without running the code and rejects names ("Unhandled type:
+  // Identifier"). tests/vercel-config-static.test.mjs checks it is a literal equal to FUNCTION_MAX_DURATION_S.
+  maxDuration: 60,
 };
 assertTimingInvariants(); // refuses to load if the time limits ever stop leaving the safety margin
 
