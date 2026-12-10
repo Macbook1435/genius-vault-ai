@@ -28,8 +28,13 @@ import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
 import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard, setDefaultCounterFactory } from "./_lib/spend-guard.js";
 import { counterFromEnv } from "./_lib/spend-counter-pg.js";
+import { scanFingerprint, claimScan, finishScanClaim, releaseScanClaim, setDefaultScanClaimFactory } from "./_lib/scan-claims.js";
+import { verifyOfficialListing } from "./_lib/official-checklist.js";
 import { productLineYear, COPYRIGHT_ONLY_NOTE } from "./_lib/release-year.js";
 setDefaultCounterFactory(() => counterFromEnv()); // inactive until the counter password setting and CA file exist
+// Duplicate-scan claims use the same restricted login. Until database/scan-claims.sql is approved and applied, every
+// claim fails and every scan is refused before any paid request (fail closed, 2026-12-09).
+setDefaultScanClaimFactory(() => counterFromEnv());
 
 export const config = {
   api: { bodyParser: false },
@@ -1565,6 +1570,7 @@ export default async function handler(req, res) {
 
 async function scanHandler(req, res) {
   let scanReservation = null;
+  let scanClaim = null; // cross-server duplicate-scan claim (fingerprint), released if the scan fails
   const startedAt = Date.now();
   const phases = {}; // debug timing, ms since start
   const mark = (k) => { phases[k] = Date.now() - startedAt; };
@@ -1592,6 +1598,8 @@ async function scanHandler(req, res) {
       const rawEv = Array.isArray(formFields?.productEvidence) ? formFields.productEvidence[0] : formFields?.productEvidence;
       if (rawEv && String(rawEv).length <= 1000) productEvidence = JSON.parse(String(rawEv));
     } catch { productEvidence = null; }
+    if (!productEvidence || typeof productEvidence !== "object" || Array.isArray(productEvidence)) productEvidence = null;
+    else { delete productEvidence.pageVerified; delete productEvidence.pageCheck; } // only the server may set these
     // Optional owner-entered card number, used ONLY when no photo read saw any number (e.g. a sticker covers it) and an
     // official manufacturer checklist listing that exact number is supplied (owner safeguard 2026-12-09).
     const rawManual = Array.isArray(formFields?.manualCardNumber) ? formFields.manualCardNumber[0] : formFields?.manualCardNumber;
@@ -1626,10 +1634,33 @@ async function scanHandler(req, res) {
       });
     }
 
+    // Cross-server duplicate-scan protection (owner safeguard 2026-12-09): one atomic claim per exact scan BEFORE the
+    // scan allowance or any paid request. A double tap, retry or the same photos on another server get nothing charged.
+    {
+      const read = (f) => (f?.filepath ? fs.readFileSync(f.filepath) : null);
+      const fp = scanFingerprint({ memberId: member?.id || null, images: [read(frontFile), read(backFile), read(serialFile)],
+        details: { manualCardNumber, productEvidence: productEvidence ? JSON.stringify(productEvidence) : null } });
+      const rawRepeat = Array.isArray(formFields?.allowRepeat) ? formFields.allowRepeat[0] : formFields?.allowRepeat;
+      const claim = await claimScan(fp, { allowRepeat: String(rawRepeat || "") === "1" });
+      if (!claim.ok) {
+        const unavailable = claim.reason === "duplicate_protection_unavailable" || claim.reason === "duplicate_protection_error";
+        return res.status(unavailable ? 503 : 409).json({
+          code: unavailable ? "duplicate_protection_unavailable" : "duplicate_scan",
+          duplicate: unavailable ? null : { reason: claim.reason, scanLogId: claim.scanLogId ?? null, secondsAgo: claim.secondsAgo ?? null },
+          error: unavailable
+            ? "Scanning is paused: duplicate-scan protection is not available, so the scan was not started. Nothing was charged."
+            : claim.reason === "in_flight"
+              ? "These exact photos are already being scanned. Nothing more was charged."
+              : "You scanned these exact photos a few minutes ago. Nothing was charged. Confirm if you want to scan them again.",
+        });
+      }
+      scanClaim = fp;
+    }
+
     if (member) {
       const requestId = randomUUID();
       const allowed = await reserveScan(member.id, requestId);
-      if (!allowed) return res.status(402).json({ error: "No scans available on your current plan." });
+      if (!allowed) { await releaseScanClaim(scanClaim); scanClaim = null; return res.status(402).json({ error: "No scans available on your current plan." }); }
       scanReservation = { userId: member.id, requestId };
     }
 
@@ -1888,6 +1919,19 @@ Strict rules:
       scanResult.evidence.yearSource = "catalog";
     }
 
+    // Official checklist page (owner safeguard 2026-12-09): before a manufacturer checklist link counts for anything, the
+    // server opens it once and must find this card on it (number + full player name on one line, product year + name).
+    let officialPage = null;
+    if (productEvidence?.kind === "manufacturer_checklist") {
+      officialPage = budget.take("I:checklistPage")
+        ? await verifyOfficialListing({ url: productEvidence.sourceUrl, cardNumber: productEvidence.cardNumber, player: scanResult.player, productText: productEvidence.text })
+        : { status: "fetch_failed", reason: "checklist page limit reached for this scan", host: null };
+      mark("checklistPage");
+      productEvidence.pageVerified = officialPage.status === "listed";
+      productEvidence.pageCheck = officialPage;
+      if (officialPage.status !== "listed") detailWarnings.push(`Official checklist link not used: ${officialPage.reason || officialPage.status}.`);
+    }
+
     // Manual card number (owner safeguard 2026-12-09): only for a number no read could see, and only with an official
     // manufacturer checklist (https, allowlisted manufacturer domain) that lists this exact number for this product.
     let manualNumber = null;
@@ -1933,7 +1977,7 @@ Strict rules:
           : "Year not confirmed: no unique exact catalog match; no price until the release year is confirmed.");
       }
     }
-    verification.outside = { catalog, ebay: ebayMatches, ...(yearLookup ? { yearLookup } : {}) };
+    verification.outside = { catalog, ebay: ebayMatches, ...(yearLookup ? { yearLookup } : {}), ...(officialPage ? { officialPage } : {}) };
 
     verification.warnings.push(...detailWarnings);
     verification.detailCheck = combinedCheck;
@@ -2506,6 +2550,7 @@ Strict rules:
       parallel_name: catalog?.parallelComps?.name || null,
       comps: keep(comps, ["source", "status", "count", "min", "median", "max"]),
     }), countApiCalls("cardsight", cardsightCalls), countApiCalls("thecardapi", comps.cardApiRows || 0)]);
+    if (scanClaim) { await finishScanClaim(scanClaim, scanLogId || null); scanClaim = null; }
     // Final backstop: prices survive only with an allowed gate decision and a clean identity.
     return res.status(200).json(reconcileScanResponse({
       pricingDecision,
@@ -2556,6 +2601,7 @@ Strict rules:
     }));
   } catch (err) {
     console.error("scan error:", err);
+    if (scanClaim) await releaseScanClaim(scanClaim); // a failed scan gives its claim back so the owner can retry
     if (scanReservation) {
       try {
         await releaseScan(scanReservation.userId, scanReservation.requestId);

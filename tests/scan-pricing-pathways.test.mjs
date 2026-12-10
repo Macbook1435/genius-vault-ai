@@ -7,7 +7,7 @@
 // zero catalog-verification (class V) requests, and no eBay or TheCardAPI host contacted.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setup, scan, requests, sockets, fakes, hostCalls, FAKE_DB_HOST } from "./helpers/scan-harness.mjs";
+import { setup, scan, requests, sockets, fakes, hostCalls, FAKE_DB_HOST, claimStore } from "./helpers/scan-harness.mjs";
 import { setDailyPricingStoreForTests } from "../api/_lib/request-budget.js";
 
 const CS = "api.cardsight.ai";
@@ -98,7 +98,10 @@ function assertIneligible(res, reasonPattern) {
   assertNoPrices(res, reasonPattern);
   assertNoPaidPricingRequests();
   assert.deepEqual(catalogVerifyCalls(), [], "no catalog-verification request (case 30)");
-  assert.deepEqual(res.body.pricing.requests.used, {}, "no V or P budget used");
+  // Only classes V (catalog verification) and P (pricing) are checked here, as the message says. Class I (2026-12-09)
+  // is the free official-checklist page an owner may supply to identify the card; it is neither catalog nor pricing.
+  const vp = Object.fromEntries(Object.entries(res.body.pricing.requests.used).filter(([k]) => /^[VP]:/.test(k)));
+  assert.deepEqual(vp, {}, "no V or P budget used");
 }
 
 test.afterEach(() => setDailyPricingStoreForTests(null));
@@ -301,10 +304,13 @@ test("case 32: replaying an eligible scan consumes an allowance each time; with 
   const store = dailyStore();
   setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase });
   setDailyPricingStoreForTests(store);
-  for (let i = 0; i < 2; i++) assert.equal((await scan({ token: "test-session" })).statusCode, 200);
+  // 2026-12-09: a replay of the exact same photos now needs the owner's confirmation (allowRepeat), else it is
+  // refused as a duplicate with nothing charged (case 49). Confirmed replays keep this test's meaning.
+  const REPEAT = { allowRepeat: ["1"] };
+  for (let i = 0; i < 2; i++) assert.equal((await scan({ token: "test-session", fields: i ? REPEAT : {} })).statusCode, 200);
   assert.equal(reserved.length, 2); assert.equal(new Set(reserved).size, 2, "each replay reserves its own allowance");
   const pricedSoFar = pricingCalls().length; const visionSoFar = fakes.visionCalls.length;
-  const res = await scan({ token: "test-session" });
+  const res = await scan({ token: "test-session", fields: REPEAT });
   assert.equal(res.statusCode, 402);
   assert.equal(pricingCalls().length, pricedSoFar, "no pricing without an allowance");
   assert.equal(fakes.visionCalls.length, visionSoFar, "no AI call without an allowance");
@@ -488,6 +494,8 @@ test("case 41: catalog off, redemption evidence settles the year → still no pr
 
 // ---------- 2026-12-09 owner safeguards: hidden card number, spending controls and duplicate protection on ID lookups ----------
 const HIDDEN = { number: null, printedNumber: null, checkNumber: null, strongNumber: null };
+const TOPPS_PAGE = `<html><h1>2025 Bowman Chrome Prospects Checklist</h1><table><tr><td>BCP-1</td><td>Mason Graham</td></tr><tr><td>BCP-2</td><td>Other Player</td></tr></table></html>`;
+const toppsHost = (body = TOPPS_PAGE, status = 200, headers = { "content-type": "text/html" }) => ({ "www.topps.com": async () => new Response(body, { status, headers }) });
 const OFFICIAL = (over = {}) => ({ manualCardNumber: ["BCP-1"], productEvidence: [JSON.stringify({ kind: "manufacturer_checklist",
   text: "2025 Bowman Chrome Prospects", sourceUrl: "https://www.topps.com/checklists/2025-bowman-chrome", cardNumber: "BCP-1", ...over })] });
 test("case 42: number hidden, no manual entry → the response offers manual entry; no ID or pricing request", async () => {
@@ -499,10 +507,12 @@ test("case 42: number hidden, no manual entry → the response offers manual ent
   assert.equal(res.body.manualEntry.costsAnotherScan, true);
 });
 test("case 43: number hidden + manual number + official manufacturer checklist listing it → accepted; year from the checklist; exact catalog card still required before pricing", async () => {
-  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog({ parallels: [GOLD, RED] }) });
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog({ parallels: [GOLD, RED] }), hosts: toppsHost() });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan({ fields: OFFICIAL() });
   const b = res.body;
+  assert.equal(b.verification.outside.officialPage.status, "listed", "the server opened the official page and found the card");
+  assert.equal(hostCalls("www.topps.com").length, 1, "the page was opened exactly once");
   assert.equal(b.manualNumber.status, "accepted");
   assert.equal(b.scan.cardNumber, "BCP-1");
   assert.equal(b.manualEntry, undefined);
@@ -549,13 +559,109 @@ test("case 48: the same card scanned twice → the second scan reuses the first 
   // ID lookups are the catalog searches sent without a year (the pricing-stage search carries the year).
   const idCalls = () => hostCalls(CS, "/v1/catalog/cards").filter((r) => r.path === "/v1/catalog/cards" && !r.query?.year).length;
   const afterFirst = idCalls();
-  const second = await scan();
+  const second = await scan({ fields: { allowRepeat: ["1"] } }); // owner-confirmed repeat (else refused as a duplicate)
   assert.equal(first.body.verification.outside.yearLookup.reusedEarlierLookup, false);
   assert.equal(second.body.verification.outside.yearLookup.reusedEarlierLookup, true);
   assert.equal(second.body.verification.outside.yearLookup.status, "matched");
   assert.equal(afterFirst, 1, "the first scan sent exactly one ID lookup");
   assert.equal(idCalls(), afterFirst, "no second ID request");
   assert.equal(second.body.pricing.requests.used["V:yearLookup"] ?? 0, 0, "no ID budget unit used for a reused result");
+});
+
+// ---------- 2026-12-09 owner safeguard: cross-server duplicate-scan protection (claims shared through the database) ----------
+test("case 49: same photos again without confirmation → 409 duplicate; no allowance, AI or paid request", async () => {
+  let reservedCount = 0;
+  const supabase = async (url) => {
+    if (url.pathname === "/auth/v1/user") return { id: "00000000-0000-4000-8000-000000000001" };
+    if (url.pathname === "/rest/v1/rpc/gv_reserve_scan") { reservedCount++; return true; }
+    return new Response("{}", { status: 404 });
+  };
+  setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase });
+  setDailyPricingStoreForTests(dailyStore());
+  assert.equal((await scan({ token: "test-session" })).statusCode, 200);
+  const v0 = fakes.visionCalls.length, r0 = reservedCount, cs0 = hostCalls(CS).length;
+  const dup = await scan({ token: "test-session" });
+  assert.equal(dup.statusCode, 409);
+  assert.equal(dup.body.code, "duplicate_scan");
+  assert.equal(dup.body.duplicate.reason, "recent_duplicate");
+  assert.equal(fakes.visionCalls.length, v0, "no AI call"); assert.equal(reservedCount, r0, "no scan allowance used");
+  assert.equal(hostCalls(CS).length, cs0, "no CardSight request");
+});
+test("case 50: simultaneous identical requests (double tap / two servers) → exactly one runs, the others 409 with nothing charged", async () => {
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  await scan(); const oneScan = fakes.visionCalls.length; // AI calls one scan of this card makes
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const results = await Promise.all([scan(), scan(), scan(), scan(), scan()]);
+  const codes = results.map((r) => r.statusCode).sort();
+  assert.deepEqual(codes, [200, 409, 409, 409, 409]);
+  for (const r of results.filter((x) => x.statusCode === 409)) assert.equal(r.body.duplicate.reason, "in_flight");
+  assert.equal(fakes.visionCalls.length, oneScan, "AI calls for ONE scan only");
+});
+test("case 51: duplicate protection not configured or failing → scan refused before any charge (fail closed)", async () => {
+  for (const claims of [null, { claimScan: async () => { throw new Error("db down"); } }, { claimScan: () => new Promise(() => {}) }]) {
+    setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims });
+    const res = await scan();
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.body.code, "duplicate_protection_unavailable");
+    assert.equal(fakes.visionCalls.length, 0); assert.deepEqual(hostCalls(CS), []);
+  }
+});
+test("case 52: a failed scan gives its claim back, so the owner can retry the same photos at once", async () => {
+  setup({ env: CS_KEY, answers: { sports_card_identification: () => { throw Object.assign(new Error("boom"), { status: 500 }); } }, cardsight: catalog() });
+  const first = await scan();
+  assert.equal(first.statusCode, 500);
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims: claimStore });
+  assert.equal((await scan()).statusCode, 200, "the retry was not blocked as a duplicate");
+});
+test("case 53: different photos, or the same photos with different entered details, are different scans", async () => {
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  assert.equal((await scan()).statusCode, 200);
+  assert.equal((await scan({ files: ["front"] })).statusCode, 200, "front only = different scan");
+  assert.equal((await scan({ fields: { manualCardNumber: ["BCP-1"] } })).statusCode, 200, "entered details = different scan");
+});
+
+// ---------- 2026-12-09 owner safeguard: the official page must actually list the card ----------
+test("case 54: official link whose page does NOT list this card (number with another player) → manual number rejected, no prices", async () => {
+  const page = TOPPS_PAGE.replace("<td>Mason Graham</td>", "<td>Someone Else</td>");
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog(), hosts: toppsHost(page) });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan({ fields: OFFICIAL() });
+  assert.equal(res.body.verification.outside.officialPage.status, "not_listed");
+  assert.equal(res.body.manualNumber.status, "rejected");
+  assert.equal(res.body.scan.cardNumber ?? null, null);
+  assertIneligible(res);
+});
+test("case 55: the client cannot claim the page was checked (pageVerified sent by the app is ignored)", async () => {
+  setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog(), hosts: toppsHost(TOPPS_PAGE.replace(/BCP-1/g, "BCP-9")) });
+  setDailyPricingStoreForTests(dailyStore());
+  const ev = JSON.stringify({ kind: "manufacturer_checklist", text: "2025 Bowman Chrome Prospects", sourceUrl: "https://www.topps.com/checklists/x",
+    cardNumber: "BCP-1", pageVerified: true, pageCheck: { status: "listed" } });
+  const res = await scan({ fields: { manualCardNumber: ["BCP-1"], productEvidence: [ev] } });
+  assert.equal(res.body.verification.outside.officialPage.status, "not_listed");
+  assert.equal(res.body.manualNumber.status, "rejected");
+  assertIneligible(res);
+});
+test("case 56: official page unreachable, redirecting off-site or not a web page → manual number rejected (fail closed)", async () => {
+  for (const hosts of [toppsHost("down", 503), { "www.topps.com": async () => new Response(null, { status: 302, headers: { location: "https://evil.example/list" } }) },
+    toppsHost("%PDF-1.7", 200, { "content-type": "application/pdf" })]) {
+    setup({ env: CS_KEY, answers: baseCard(HIDDEN), cardsight: catalog(), hosts });
+    setDailyPricingStoreForTests(dailyStore());
+    const res = await scan({ fields: OFFICIAL() });
+    assert.notEqual(res.body.verification.outside.officialPage.status, "listed");
+    assert.equal(res.body.manualNumber.status, "rejected");
+    assert.deepEqual(hostCalls("evil.example"), [], "never followed off the manufacturer's site");
+    assertIneligible(res);
+  }
+});
+test("case 57: a manufacturer checklist used only for the YEAR is also opened and must list the card", async () => {
+  setup({ env: CS_KEY, answers: baseCard(), cardsight: catalog({ parallels: [GOLD, RED] }), hosts: toppsHost(TOPPS_PAGE.replace(/2025/g, "2023")) });
+  setDailyPricingStoreForTests(dailyStore());
+  const ev = JSON.stringify({ kind: "manufacturer_checklist", text: "2025 Bowman Chrome Prospects", sourceUrl: "https://www.topps.com/checklists/x", cardNumber: "BCP-1" });
+  const res = await scan({ fields: { productEvidence: [ev] } });
+  assert.equal(res.body.verification.outside.officialPage.status, "not_listed", "page is for another year");
+  assert.notEqual(res.body.verification.outside.yearLookup.source, "manufacturer_checklist", "the unconfirmed page did not settle the year");
 });
 
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });

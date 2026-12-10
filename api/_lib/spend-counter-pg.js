@@ -54,5 +54,14 @@ export function counterFromEnv(env = process.env, { target = TEST_COUNTER_TARGET
       const r = out?.rows?.[0]?.r;
       return r && typeof r === "object" ? r : { ok: false, reason: "malformed" };
     },
+    // Duplicate-scan claims (database/scan-claims.sql, PROPOSED 2026-12-09): same restricted login, same pool.
+    async claimScan(fp, allowRepeat, windowS, staleS) {
+      const p = await getPool();
+      const out = await p.query("select public.gv_claim_scan($1, $2, $3, $4) as r", [fp, allowRepeat === true, windowS, staleS]);
+      const r = out?.rows?.[0]?.r;
+      return r && typeof r === "object" ? r : { ok: false, reason: "malformed" };
+    },
+    async finishScan(fp, scanLogId) { const p = await getPool(); await p.query("select public.gv_finish_scan($1, $2)", [fp, scanLogId || null]); },
+    async releaseScan(fp) { const p = await getPool(); await p.query("select public.gv_release_scan_claim($1)", [fp]); },
   };
 }

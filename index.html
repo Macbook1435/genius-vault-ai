@@ -319,6 +319,8 @@ function scanFailureMessage(status,data){
  if(status===401)return 'Sign in again before scanning.';
  if(status===413)return 'Photo upload is too large. Try smaller images.';
  if(status===429)return 'Too many requests right now. Wait briefly and try again.';
+ if(status===409&&fromServer)return fromServer.slice(0,250); // duplicate scan: nothing was charged (2026-12-09)
+ if(status===503&&data?.code==='duplicate_protection_unavailable'&&fromServer)return fromServer.slice(0,250);
  if(status===503)return 'Scanning is temporarily unavailable. Please try later.';
  if(status>=500)return 'The scanner service had a problem. Please try again later.';
  if(fromServer)return fromServer.slice(0,250);
@@ -334,12 +336,15 @@ async function aiScan(extra=null) {
  // 2026-12-09: the same photos were scanned twice by accident (the 6-second pop-up was unreadable). Each scan is paid,
  // so re-sending the exact same photos needs an explicit yes.
  const fingerprint=[front,back,serial].map(f=>f?[f.name,f.size,f.lastModified,f.type].join(':'):'-').join('|')+(extra?'|'+JSON.stringify(extra):'');
- if(window.gvLastScanFingerprint===fingerprint&&!confirm('You already scanned these exact photos. Scan them again? This uses another scan.')){notice('Not scanned again. Your last result is still below.');return;}
+ const sameAsLast=window.gvLastScanFingerprint===fingerprint;
+ if(sameAsLast&&!(extra&&extra.allowRepeat==='1')&&!confirm('You already scanned these exact photos. Scan them again? This uses another scan.')){notice('Not scanned again. Your last result is still below.');return;}
+ // The server refuses the same photos again unless the owner confirmed (cross-server duplicate protection, 2026-12-09).
+ if(sameAsLast&&!(extra&&extra.allowRepeat))extra={...(extra||{}),allowRepeat:'1'};
  setScanStatus('');
  const button=document.getElementById('scanButton'); button.disabled=true; button.textContent='Identifying your card…';
  for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).disabled=true;
  window.gvLast=null;document.getElementById('saveCard').disabled=true;document.getElementById('resultBody').hidden=true;document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Reading card details and checking matching sales…';
- let scanStage='preparing images';
+ let scanStage='preparing images';let askRepeat=false;
  try {
  const form=new FormData();
  for(const [key,file] of [['image',front],['back',back],['serial',serial]])if(file){scanStage='preparing '+key+' photo';form.append(key,await compressImage(file),key+'.jpg');}
@@ -350,12 +355,14 @@ async function aiScan(extra=null) {
  scanStage='reading scan response';
  const raw=await response.text();let data;
  try{data=JSON.parse(raw);}catch{throw new Error(response.ok?'The scanner returned an unreadable response. Please try again.':scanFailureMessage(response.status,null));}
+ if(response.status===409&&data?.duplicate?.reason==='recent_duplicate'&&!(extra&&extra.allowRepeat))askRepeat=true; // e.g. after a page reload
  if(!response.ok||data.error)throw new Error(scanFailureMessage(response.status,data));
  if(!data.scan)throw new Error('No card identification returned. Try clear front and back photos.');
  scanStage='displaying scan result';
  window.gvLast=data;window.gvOrigParallel=data.scan.parallel||'';renderScan(data);window.gvLastScanFingerprint=fingerprint;setScanStatus('Scan complete. Review the details below; anything marked Unconfirmed was not verified.');notice('Scan complete.');
  }catch(e){console.error('Genius Vault scan failed at:',scanStage,e);document.getElementById('emptyResult').textContent=e.name==='AbortError'?'The scanner took too long to respond. Its final processing status is unknown; please check before retrying.':e instanceof TypeError&&scanStage==='sending scan request'?'Network connection failed. Check your internet and try again.':('Scan failed while '+scanStage+': '+(e.message||'Please try again.'));notice('No completed scan result was received.');}
  finally{button.disabled=false;button.textContent='Identify card';for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).disabled=false;}
+ if(askRepeat&&confirm('These exact photos were scanned a few minutes ago. Scan them again? This uses another scan.'))return aiScan({...(extra||{}),allowRepeat:'1'});
 }
 // 2026-12-09 (owner safeguard): when no photo read saw a card number (e.g. a sticker covers it), offer a manual entry
 // backed by an official manufacturer checklist instead of leaving the owner stuck. Never prefilled; re-scanning is paid.

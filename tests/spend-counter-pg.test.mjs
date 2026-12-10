@@ -143,3 +143,26 @@ test("P11. TEST-day cap: lowered to 9 → 15 simultaneous OpenAI takes give EXAC
   await assert.rejects(admin("update gv_openai_daily set used = 10"), /gv_openai_daily_used_check/, "the table itself refuses a 10th");
   assert.equal(await admin("select has_function_privilege('gv_billable_counter', 'public.gv_take_openai()', 'EXECUTE')::text || has_function_privilege('anon', 'public.gv_take_openai()', 'EXECUTE')::text"), "truefalse");
 });
+
+// ---------- Duplicate-scan claims through the real connector (database/scan-claims.sql, PROPOSED 2026-12-09) ----------
+test("D1. claims through the restricted login over TLS: first ok, simultaneous duplicates refused, finish, confirmed repeat", { skip }, async () => {
+  await admin("truncate gv_scan_claims");
+  const fp = "c".repeat(64);
+  const a = counter(), b = counter(); // two "servers", each with its own pool
+  const both = await Promise.all([a.claimScan(fp, false, 600, 300), b.claimScan(fp, false, 600, 300)]);
+  assert.deepEqual(both.map((r) => r.ok).sort(), [false, true], JSON.stringify(both));
+  assert.equal(both.find((r) => !r.ok).reason, "in_flight");
+  await a.finishScan(fp, null);
+  assert.equal((await b.claimScan(fp, false, 600, 300)).reason, "recent_duplicate");
+  assert.equal((await b.claimScan(fp, true, 600, 300)).ok, true);
+  await b.releaseScan(fp);
+  assert.equal(await admin(`select count(*) from gv_scan_claims where fingerprint = '${fp}'`), "0");
+});
+test("D2. the restricted login still cannot read or change the claims table directly", { skip }, async () => {
+  const pgc = new pgFromApi.Client({ ...LOCAL(), password: pw(), ssl: { ca: ca(), rejectUnauthorized: true, servername: "localhost" } });
+  await pgc.connect();
+  try {
+    await assert.rejects(pgc.query("select count(*) from gv_scan_claims"), /permission denied/);
+    await assert.rejects(pgc.query("delete from gv_scan_claims"), /permission denied/);
+  } finally { await pgc.end(); }
+});

@@ -26,6 +26,8 @@ A="psql -h $TMP -p $PORT -U postgres -d postgres -X -A -t -q -v ON_ERROR_STOP=1"
 for f in 00_supabase_like.sql 10_counter_v3_migration.sql 11_openai_guard_migration.sql 20_counter_role.sql; do
   $A -f "$HERE/$f" >/dev/null || { echo "FAIL apply $f"; exit 1; }
 done
+# Proposed duplicate-scan claims (2026-12-09), so the connector's claim methods are tested against the real SQL.
+$A -f "$HERE/../../database/scan-claims.sql" >/dev/null || { echo "FAIL apply scan-claims.sql"; exit 1; }
 PW="$(openssl rand -hex 24)"
 $A -c "alter role gv_billable_counter password '$PW'" >/dev/null
 printf '%s' "$PW" > "$TMP/pw"; chmod 644 "$TMP/pw"; PW=""

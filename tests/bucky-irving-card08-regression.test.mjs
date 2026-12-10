@@ -150,8 +150,11 @@ test("owner evidence: redemption text and official manufacturer checklists settl
   assert.equal(productEvidenceYear({ kind: "redemption", text: "2024 Topps Chrome Football" }, want).status, "evidence_mismatch");
   assert.equal(productEvidenceYear({ kind: "redemption", text: "© 2024 The Topps Company" }, want).status, "evidence_invalid");
   // Manufacturer checklist: official https page AND this exact card number.
-  const ok = { kind: "manufacturer_checklist", text: "2024 Topps Resurgence Football", sourceUrl: "https://ripped.topps.com/checklist", cardNumber: "RRS-BI" };
+  // pageVerified is set only by the server after it opened the page and found the card (2026-12-09 safeguard).
+  const ok = { kind: "manufacturer_checklist", text: "2024 Topps Resurgence Football", sourceUrl: "https://ripped.topps.com/checklist", cardNumber: "RRS-BI", pageVerified: true };
   assert.equal(productEvidenceYear(ok, want).status, "matched");
+  assert.equal(productEvidenceYear({ ...ok, pageVerified: false }, want).status, "evidence_unverified");
+  assert.equal(productEvidenceYear({ ...ok, pageVerified: undefined }, want).status, "evidence_unverified");
   assert.equal(productEvidenceYear({ ...ok, sourceUrl: "https://www.checklistinsider.com/x" }, want).status, "evidence_invalid");
   assert.equal(productEvidenceYear({ ...ok, sourceUrl: "http://www.topps.com/x" }, want).status, "evidence_invalid");
   assert.equal(productEvidenceYear({ ...ok, sourceUrl: "https://topps.com.evil.example/x" }, want).status, "evidence_invalid");

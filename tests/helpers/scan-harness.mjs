@@ -11,6 +11,7 @@ import path from "node:path";
 import { fakes, measurements } from "./fake-state.mjs";
 import { setSpendStoreForTests } from "../../api/_lib/spend-guard.js";
 import { resetIdLookupCacheForTests } from "../../api/_lib/identity-year-lookup.js";
+import { setScanClaimStoreForTests, memoryClaimStore } from "../../api/_lib/scan-claims.js";
 
 register("./scan-hooks.mjs", import.meta.url);
 
@@ -67,17 +68,23 @@ export const spendTakes = [];
 export const allowAllCounter = () => ({ take: async (kind) => { spendTakes.push(kind); return { ok: true, reason: null, environment: "isolated-test" }; } });
 // Reset everything between scenarios. `answers[name]` is merged over the schema fill for that vision call
 // (or is a function (params, n) => answer). `cardsight` / `cardapi` are host route handlers (or omitted = blocked).
-export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null, supabase = null, spend = "allow" } = {}) {
+// Duplicate-scan claims (2026-12-09): each scenario gets a fresh in-memory claim store with the database's rules
+// (pass `claims: null` for "not configured", or your own store). `routes` adds extra fake hosts (e.g. a manufacturer page).
+export let claimStore = null;
+export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null, supabase = null, spend = "allow", claims = "memory", hosts = {} } = {}) {
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, { OPENAI_API_KEY: "offline-placeholder", GV_SPEND_ENVIRONMENT: "isolated-test", ...env });
   spendTakes.length = 0;
   resetIdLookupCacheForTests(); // each test starts with no remembered ID lookups (2026-12-09)
+  claimStore = claims === "memory" ? memoryClaimStore() : claims;
+  setScanClaimStoreForTests(claimStore);
   setSpendStoreForTests(spend === "allow" ? allowAllCounter() : spend);
   requests.length = 0; sockets.length = 0; fakes.visionCalls.length = 0;
   routes = {};
   if (cardsight) routes["api.cardsight.ai"] = cardsight;
   if (cardapi) routes["www.thecardapi.com"] = cardapi;
   if (supabase) routes[FAKE_DB_HOST] = supabase;
+  Object.assign(routes, hosts);
   const counts = {};
   fakes.vision = async (name, params) => {
     counts[name] = (counts[name] || 0) + 1;

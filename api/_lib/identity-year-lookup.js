@@ -126,6 +126,9 @@ export function productEvidenceYear(evidence, want = {}) {
   if (kind === "manufacturer_checklist") {
     if (!officialHost(evidence.sourceUrl)) return { status: "evidence_invalid", reason: "not an official manufacturer https page" };
     if (!code(evidence.cardNumber) || code(evidence.cardNumber) !== code(want.number)) return { status: "evidence_mismatch", reason: "checklist card number differs from the card" };
+    // The server must have opened the official page and found this card on it (api/_lib/official-checklist.js).
+    // pageVerified is set by the server only; any value sent by the client is removed when the request is read.
+    if (evidence.pageVerified !== true) return { status: "evidence_unverified", reason: evidence.pageCheck?.reason || "the official page has not confirmed this card" };
   }
   const latest = latestYearAllowedByCopyright(want.copyrightYear);
   if (latest && year > latest) return { status: "copyright_conflict", reason: "product year later than the printed ©" };
