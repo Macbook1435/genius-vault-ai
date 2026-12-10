@@ -71,4 +71,17 @@ for i in $(seq 1 30); do ( $P -c "select gv_claim_scan('$FP')" >/dev/null; $P -c
 check "claim/release storm leaves at most one row" "$($P -c "select count(*) <= 1 from gv_scan_claims where fingerprint='$FP'")" "t"
 
 check "40 attempts produced no errors (every session answered)" "$(seq 1 40 | xargs -P 40 -I{} $P -c "select gv_claim_scan('$FP2')->>'reason'" 2>&1 | grep -c -i error)" "0"
+# --- Rollback (database/scan-claims-rollback.sql) ---
+$P -c "update gv_billable_control set openai_enabled=true" >/dev/null
+before=$($C -c "select gv_take_openai()->>'ok'")
+check "rollback applies cleanly" "$($P -v ON_ERROR_STOP=1 -f "$ROOT/database/scan-claims-rollback.sql" >/dev/null 2>&1 && echo ok)" "ok"
+check "rollback applies twice without error (idempotent)" "$($P -v ON_ERROR_STOP=1 -f "$ROOT/database/scan-claims-rollback.sql" >/dev/null 2>&1 && echo ok)" "ok"
+check "claim table and functions are gone" "$($P -c "select (to_regclass('public.gv_scan_claims') is null)::text || (to_regprocedure('public.gv_claim_scan(text, boolean, integer, integer)') is null)::text || (to_regprocedure('public.gv_finish_scan(text, uuid)') is null)::text || (to_regprocedure('public.gv_release_scan_claim(text)') is null)::text || (to_regprocedure('public.gv_prune_scan_claims()') is null)::text")" "truetruetruetruetrue"
+out=$($C -c "select gv_claim_scan('$FP')" 2>&1); case "$out" in *"does not exist"*) out=gone;; esac
+check "the server login now gets an error from a claim (the app refuses the scan: fail closed)" "$out" "gone"
+check "spending counter untouched: login still works, switch still answers" "$before|$($C -c "select gv_take_openai()->>'ok'")" "true|true"
+check "counter login keeps exactly its two original function grants" "$($P -c "select count(*) from information_schema.routine_privileges where grantee='gv_billable_counter'")" "2"
+check "re-applying scan-claims.sql after a rollback works" "$($P -v ON_ERROR_STOP=1 -f "$ROOT/database/scan-claims.sql" >/dev/null 2>&1 && $C -c "select gv_claim_scan('$FP')->>'ok'")" "true"
+$P -c "update gv_billable_control set openai_enabled=false" >/dev/null
+
 echo; echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]
