@@ -55,13 +55,28 @@ export function counterFromEnv(env = process.env, { target = TEST_COUNTER_TARGET
       return r && typeof r === "object" ? r : { ok: false, reason: "malformed" };
     },
     // Duplicate-scan claims (database/scan-claims.sql, PROPOSED 2026-12-09): same restricted login, same pool.
-    async claimScan(fp, allowRepeat, windowS, staleS) {
+    // v2 (2026-12-10): owner token + lease. finish/release/renew send the token; the database changes the claim only
+    // when it matches the current owner, and answers true/false.
+    async claimScan(fp, allowRepeat, windowS, leaseS) {
       const p = await getPool();
-      const out = await p.query("select public.gv_claim_scan($1, $2, $3, $4) as r", [fp, allowRepeat === true, windowS, staleS]);
+      const out = await p.query("select public.gv_claim_scan($1, $2, $3, $4) as r", [fp, allowRepeat === true, windowS, leaseS]);
       const r = out?.rows?.[0]?.r;
       return r && typeof r === "object" ? r : { ok: false, reason: "malformed" };
     },
-    async finishScan(fp, scanLogId) { const p = await getPool(); await p.query("select public.gv_finish_scan($1, $2)", [fp, scanLogId || null]); },
-    async releaseScan(fp) { const p = await getPool(); await p.query("select public.gv_release_scan_claim($1)", [fp]); },
+    async finishScan(fp, token, scanLogId) {
+      const p = await getPool();
+      const out = await p.query("select public.gv_finish_scan($1, $2::uuid, $3::uuid) as r", [fp, token, scanLogId || null]);
+      return out?.rows?.[0]?.r === true;
+    },
+    async releaseScan(fp, token) {
+      const p = await getPool();
+      const out = await p.query("select public.gv_release_scan_claim($1, $2::uuid) as r", [fp, token]);
+      return out?.rows?.[0]?.r === true;
+    },
+    async renewScan(fp, token, leaseS) {
+      const p = await getPool();
+      const out = await p.query("select public.gv_renew_scan_claim($1, $2::uuid, $3) as r", [fp, token, leaseS]);
+      return out?.rows?.[0]?.r === true;
+    },
   };
 }

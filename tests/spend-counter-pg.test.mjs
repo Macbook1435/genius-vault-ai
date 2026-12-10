@@ -145,18 +145,39 @@ test("P11. TEST-day cap: lowered to 9 → 15 simultaneous OpenAI takes give EXAC
 });
 
 // ---------- Duplicate-scan claims through the real connector (database/scan-claims.sql, PROPOSED 2026-12-09) ----------
-test("D1. claims through the restricted login over TLS: first ok, simultaneous duplicates refused, finish, confirmed repeat", { skip }, async () => {
+test("D1. claims through the restricted login over TLS (v2 tokens): one winner, duplicates refused, finish/release need the token", { skip }, async () => {
   await admin("truncate gv_scan_claims");
   const fp = "c".repeat(64);
   const a = counter(), b = counter(); // two "servers", each with its own pool
-  const both = await Promise.all([a.claimScan(fp, false, 600, 300), b.claimScan(fp, false, 600, 300)]);
+  const both = await Promise.all([a.claimScan(fp, false, 600, 120), b.claimScan(fp, false, 600, 120)]);
   assert.deepEqual(both.map((r) => r.ok).sort(), [false, true], JSON.stringify(both));
   assert.equal(both.find((r) => !r.ok).reason, "in_flight");
-  await a.finishScan(fp, null);
-  assert.equal((await b.claimScan(fp, false, 600, 300)).reason, "recent_duplicate");
-  assert.equal((await b.claimScan(fp, true, 600, 300)).ok, true);
-  await b.releaseScan(fp);
+  const win = both.find((r) => r.ok); assert.match(win.token, /^[0-9a-f-]{36}$/);
+  const other = "00000000-0000-4000-8000-000000000000";
+  assert.equal(await b.finishScan(fp, other, null), false, "wrong token cannot finish");
+  assert.equal(await b.releaseScan(fp, other), false, "wrong token cannot release");
+  assert.equal(await b.renewScan(fp, other, 120), false, "wrong token cannot renew");
+  assert.equal(await a.renewScan(fp, win.token, 120), true);
+  assert.equal(await a.finishScan(fp, win.token, null), true);
+  assert.equal((await b.claimScan(fp, false, 600, 120)).reason, "recent_duplicate");
+  const again = await b.claimScan(fp, true, 600, 120);
+  assert.equal(again.ok, true); assert.notEqual(again.token, win.token);
+  assert.equal(await a.releaseScan(fp, win.token), false, "the first owner's token is dead");
+  assert.equal(await b.releaseScan(fp, again.token), true);
   assert.equal(await admin(`select count(*) from gv_scan_claims where fingerprint = '${fp}'`), "0");
+});
+test("D3. expired lease taken over by another server: the old owner's finish/release/renew change nothing", { skip }, async () => {
+  await admin("truncate gv_scan_claims");
+  const fp = "d".repeat(64);
+  const a = counter(), b = counter();
+  const first = await a.claimScan(fp, false, 600, 120);
+  await admin(`update gv_scan_claims set lease_until = now() - interval '1 second' where fingerprint = '${fp}'`);
+  const second = await b.claimScan(fp, false, 600, 120);
+  assert.equal(second.reason, "expired_lease_taken_over");
+  assert.equal(await a.finishScan(fp, first.token, null), false);
+  assert.equal(await a.releaseScan(fp, first.token), false);
+  assert.equal(await a.renewScan(fp, first.token, 120), false);
+  assert.equal(await admin(`select status || ':' || (owner_token = '${second.token}')::text from gv_scan_claims where fingerprint = '${fp}'`), "in_flight:true");
 });
 test("D2. the restricted login still cannot read or change the claims table directly", { skip }, async () => {
   const pgc = new pgFromApi.Client({ ...LOCAL(), password: pw(), ssl: { ca: ca(), rejectUnauthorized: true, servername: "localhost" } });

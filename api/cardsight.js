@@ -2,6 +2,7 @@
 const BASE = "https://api.cardsight.ai";
 
 import { eligibleAuction, saleKey, exactTitleMatch, summarizeSales } from "./_lib/sold-records.js";
+import { CARDSIGHT_TIMEOUT_MS } from "./_lib/scan-timing.js";
 import { requireSpend } from "./_lib/spend-guard.js";
 
 function key() { return process.env.CARDSIGHT_API_KEY || ""; }
@@ -18,7 +19,7 @@ async function call(path, options = {}, attempt = 0) {
   await requireSpend("cardsight", String(path).startsWith("/v1/pricing") ? "A:cardsight-price" : "A:cardsight-verify");
   callCount += 1;
   const response = await fetch(BASE + path, { ...options, headers: { "X-API-Key": key(), ...(options.headers || {}) },
-    signal: AbortSignal.timeout(25000) });
+    signal: AbortSignal.timeout(CARDSIGHT_TIMEOUT_MS) });
   // Rate limited: wait briefly and retry (twice at most). Each retry takes its own units (above).
   if (response.status === 429 && attempt < 2) {
     await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));

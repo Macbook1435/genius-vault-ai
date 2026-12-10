@@ -680,3 +680,83 @@ test("case 31: today's Bucky Irving scan shape (number hidden, no serial, set bl
   assert.equal(res.body.scan.serialNumber ?? null, null);
   assert.notEqual(res.body.pipeline?.fields?.serial?.status, "confirmed", "an unseen serial is never 'confirmed'");
 });
+
+// ---------- 2026-12-10 reviewer safeguards: claim ownership tokens, time limits, paid-request deadline ----------
+test("case 60: explicit time limits: function maxDuration 60 s; OpenAI client 25 s timeout with no automatic retries", async () => {
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  assert.equal((await scan()).statusCode, 200);
+  const { config } = await import("../api/scan.js");
+  assert.equal(config.maxDuration, 60);
+  assert.equal(fakes.openaiClientOptions.timeout, 25000);
+  assert.equal(fakes.openaiClientOptions.maxRetries, 0);
+});
+test("case 61: paid-request deadline passed before the first paid request → nothing is sent at all (no AI, no CardSight)", async () => {
+  const real = Date.now; let offset = 0; Date.now = () => real() + offset;
+  try {
+    const { memoryClaimStore } = await import("../api/_lib/scan-claims.js");
+    const mem = memoryClaimStore();
+    // The claim is taken after the scan's guard exists and before any paid request: move the clock 31 s right there.
+    const claims = { ...mem, rows: mem.rows, claimScan: async (...a) => { const r = await mem.claimScan(...a); offset += 31_000; return r; } };
+    setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims });
+    setDailyPricingStoreForTests(dailyStore());
+    const res = await scan();
+    assert.equal(fakes.visionCalls.length, 0, "no OpenAI request");
+    assert.deepEqual(hostCalls(CS), [], "no CardSight request");
+    assert.notEqual(res.statusCode, 200);
+    assert.ok(!JSON.stringify(res.body).match(/"median":\s*\d/), "no price");
+  } finally { Date.now = real; }
+});
+test("case 61b: deadline passes during the main read → every LATER paid request is refused (scan_deadline), no CardSight pricing", async () => {
+  const real = Date.now; let offset = 0; Date.now = () => real() + offset;
+  try {
+    const answers = card();
+    const first = answers.sports_card_identification;
+    answers.sports_card_identification = () => { offset += 31_000; return first; }; // the main read "took" 31 s
+    setup({ env: CS_KEY, answers, cardsight: catalog() });
+    setDailyPricingStoreForTests(dailyStore());
+    const res = await scan();
+    assert.deepEqual(hostCalls(CS, "/v1/pricing"), [], "no CardSight pricing request after the deadline");
+    assert.ok(res.body.pricing.spend.refused.some((r) => r.endsWith(":scan_deadline")), JSON.stringify(res.body.pricing.spend));
+    // The only CardSight request is the photo lookup that starts alongside the main read, i.e. BEFORE the deadline.
+    // The year lookup after it took its request-budget slot but was refused by the deadline before anything was sent.
+    assert.deepEqual(hostCalls(CS).map((r) => r.path), ["/v1/identify/card"]);
+    assert.ok(res.body.pricing.spend.refused.includes("A:cardsight-verify:scan_deadline"));
+    assertNoPrices(res); assertNoPaidPricingRequests();
+    assert.equal(res.body.pricing.eligible, false);
+    assert.ok([...claimStore.rows.values()].every((r) => r.status === "done"), "the scan still finished its own claim");
+  } finally { Date.now = real; }
+});
+test("case 62: a replaced owner cannot finish the new owner's claim (token mismatch: nothing changes)", async () => {
+  const answers = card();
+  const first = answers.sports_card_identification;
+  answers.sports_card_identification = () => { // simulate: lease expired and another server took the claim over
+    for (const [fp, r] of claimStore.rows) claimStore.rows.set(fp, { ...r, token: "11111111-1111-4111-8111-111111111111" });
+    return first;
+  };
+  setup({ env: CS_KEY, answers, cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  assert.equal((await scan()).statusCode, 200);
+  const rows = [...claimStore.rows.values()];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, "in_flight", "the new owner's claim was not marked done by the old owner");
+  assert.equal(rows[0].token, "11111111-1111-4111-8111-111111111111");
+});
+test("case 63: a replaced owner whose scan fails cannot release the new owner's claim", async () => {
+  setup({ env: CS_KEY, answers: { sports_card_identification: () => {
+    for (const [fp, r] of claimStore.rows) claimStore.rows.set(fp, { ...r, token: "22222222-2222-4222-8222-222222222222" });
+    throw Object.assign(new Error("boom"), { status: 500 });
+  } }, cardsight: catalog() });
+  assert.equal((await scan()).statusCode, 500);
+  const rows = [...claimStore.rows.values()];
+  assert.equal(rows.length, 1, "the new owner's claim is still there");
+  assert.equal(rows[0].token, "22222222-2222-4222-8222-222222222222");
+});
+test("case 64: a claim granted without a valid owner token is treated as a failure (scan refused, nothing charged)", async () => {
+  const store = { claimScan: async () => ({ ok: true, reason: null }) }; // old-style answer with no token
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims: store });
+  const res = await scan();
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "duplicate_protection_unavailable");
+  assert.equal(fakes.visionCalls.length, 0); assert.deepEqual(hostCalls(CS), []);
+});

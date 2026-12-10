@@ -1,4 +1,5 @@
 import { requireSpend } from "./spend-guard.js";
+import { THECARDAPI_TIMEOUT_MS } from "./scan-timing.js";
 // Second sold-price source: TheCardAPI market sales (eBay sold records).
 // Used for cards the catalog does not cover. Dormant until THECARDAPI_KEY is set.
 // The key is sent only in a request header and is never logged or returned.
@@ -69,7 +70,7 @@ export function mapCardApiRow(r) {
 }
 
 // Returns { ok, rows, status, error }. Never throws.
-export async function fetchCardApiSales(card, { timeoutMs = 5000, fetchImpl = fetch } = {}) {
+export async function fetchCardApiSales(card, { timeoutMs = THECARDAPI_TIMEOUT_MS, fetchImpl = fetch } = {}) {
   if (!cardApiConfigured()) return { ok: false, rows: [], status: "not_configured", error: null };
   const params = cardApiParams(card);
   if (params.get("q").length < 4) return { ok: false, rows: [], status: "not_searched", error: "Not enough card details to search." };

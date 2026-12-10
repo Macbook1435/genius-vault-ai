@@ -29,6 +29,7 @@ import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
 import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard, setDefaultCounterFactory } from "./_lib/spend-guard.js";
 import { counterFromEnv } from "./_lib/spend-counter-pg.js";
 import { scanFingerprint, claimScan, finishScanClaim, releaseScanClaim, setDefaultScanClaimFactory } from "./_lib/scan-claims.js";
+import { FUNCTION_MAX_DURATION_S, PAID_REQUEST_DEADLINE_MS, OPENAI_TIMEOUT_MS, assertTimingInvariants } from "./_lib/scan-timing.js";
 import { verifyOfficialListing } from "./_lib/official-checklist.js";
 import { productLineYear, COPYRIGHT_ONLY_NOTE } from "./_lib/release-year.js";
 setDefaultCounterFactory(() => counterFromEnv()); // inactive until the counter password setting and CA file exist
@@ -38,13 +39,16 @@ setDefaultScanClaimFactory(() => counterFromEnv());
 
 export const config = {
   api: { bodyParser: false },
+  // 2026-12-10: explicit limit, well under the Hobby plan's 300 s maximum and the 120 s claim lease (api/_lib/scan-timing.js).
+  maxDuration: FUNCTION_MAX_DURATION_S,
 };
+assertTimingInvariants(); // refuses to load if the time limits ever stop leaving the safety margin
 
 let openai;
 function getOpenAI() {
   const apiKey = process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY;
   if (!apiKey) { const e = new Error("Provider unavailable"); e.code = "provider_unavailable"; throw e; }
-  return openai ||= new OpenAI({ apiKey, maxRetries: 0 });
+  return openai ||= new OpenAI({ apiKey, maxRetries: 0, timeout: OPENAI_TIMEOUT_MS }); // 2026-12-10: explicit timeout
 }
 
 const CARD_SCHEMA = {
@@ -1564,8 +1568,9 @@ function logScanSummary({ startedAt, phases, scanResult, verification, confidenc
 }
 
 // One spending guard per scan (2026-12-08): every paid request inside this scan must take its units from it.
+// 2026-12-10: the scan may START paid requests only during its first PAID_REQUEST_DEADLINE_MS (counted before it claims).
 export default async function handler(req, res) {
-  return runWithSpendGuard(createSpendGuard(), () => scanHandler(req, res));
+  return runWithSpendGuard(createSpendGuard({ deadlineAt: Date.now() + PAID_REQUEST_DEADLINE_MS }), () => scanHandler(req, res));
 }
 
 async function scanHandler(req, res) {
@@ -1654,13 +1659,13 @@ async function scanHandler(req, res) {
               : "You scanned these exact photos a few minutes ago. Nothing was charged. Confirm if you want to scan them again.",
         });
       }
-      scanClaim = fp;
+      scanClaim = claim.claim; // { fp, token }: only this owner token can finish or release it
     }
 
     if (member) {
       const requestId = randomUUID();
       const allowed = await reserveScan(member.id, requestId);
-      if (!allowed) { await releaseScanClaim(scanClaim); scanClaim = null; return res.status(402).json({ error: "No scans available on your current plan." }); }
+      if (!allowed) { currentSpendGuard()?.stop("claim_released"); await releaseScanClaim(scanClaim); scanClaim = null; return res.status(402).json({ error: "No scans available on your current plan." }); }
       scanReservation = { userId: member.id, requestId };
     }
 
@@ -2550,7 +2555,11 @@ Strict rules:
       parallel_name: catalog?.parallelComps?.name || null,
       comps: keep(comps, ["source", "status", "count", "min", "median", "max"]),
     }), countApiCalls("cardsight", cardsightCalls), countApiCalls("thecardapi", comps.cardApiRows || 0)]);
-    if (scanClaim) { await finishScanClaim(scanClaim, scanLogId || null); scanClaim = null; }
+    if (scanClaim) {
+      currentSpendGuard()?.stop("claim_finished"); // no paid request after the claim is done
+      if (!(await finishScanClaim(scanClaim, scanLogId || null))) console.warn("scan claim: finish not applied (lease expired, replaced or unavailable)");
+      scanClaim = null;
+    }
     // Final backstop: prices survive only with an allowed gate decision and a clean identity.
     return res.status(200).json(reconcileScanResponse({
       pricingDecision,
@@ -2601,7 +2610,7 @@ Strict rules:
     }));
   } catch (err) {
     console.error("scan error:", err);
-    if (scanClaim) await releaseScanClaim(scanClaim); // a failed scan gives its claim back so the owner can retry
+    if (scanClaim) { currentSpendGuard()?.stop("claim_released"); await releaseScanClaim(scanClaim); } // a failed scan gives ITS claim back so the owner can retry
     if (scanReservation) {
       try {
         await releaseScan(scanReservation.userId, scanReservation.requestId);

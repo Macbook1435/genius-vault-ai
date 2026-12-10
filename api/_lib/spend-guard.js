@@ -45,12 +45,21 @@ function withTimeout(promise, ms) {
 
 // expectEnvironment: the database answer must name this environment (e.g. "isolated-test"), so a TEST deployment
 // can never be counted by a different database. Unset = refused.
-export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = resolveCounter(), expectEnvironment = process.env.GV_SPEND_ENVIRONMENT } = {}) {
+// deadlineAt (2026-12-10): epoch ms after which this scan may not START any paid request (api/_lib/scan-timing.js).
+// stop(reason): once a scan's duplicate-scan claim is finished, released or lost, no further paid request is allowed.
+// Both are checked before any unit is taken, so a refused request costs nothing.
+export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = resolveCounter(), expectEnvironment = process.env.GV_SPEND_ENVIRONMENT,
+  deadlineAt = null, now = () => Date.now() } = {}) {
   const used = Object.create(null);
   const log = [];
+  let stopped = null;
   const deny = (kind, attemptKind, reason) => { log.push({ kind, attemptKind, allowed: false, reason }); return { allowed: false, reason }; };
   return {
+    stop(reason = "scan_stopped") { if (!stopped) stopped = String(reason); },
+    get stoppedReason() { return stopped; },
     async take(kind, attemptKind) {
+      if (stopped) return deny(kind, attemptKind, stopped);
+      if (deadlineAt !== null && !(now() < deadlineAt)) return deny(kind, attemptKind, "scan_deadline");
       if (!DAILY_KINDS.includes(kind)) return deny(kind, attemptKind, "unknown_kind");
       const cap = Object.prototype.hasOwnProperty.call(caps, attemptKind) ? caps[attemptKind] : 0;
       const n = used[attemptKind] || 0;
@@ -67,6 +76,9 @@ export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = resolveCounter
         return deny(kind, attemptKind, reason);
       }
       if (r.environment !== env) return deny(kind, attemptKind, "daily_counter_wrong_environment");
+      // The counter answer took time: re-check so a scan stopped or out of time meanwhile sends nothing (the unit stays taken).
+      if (stopped) return deny(kind, attemptKind, stopped);
+      if (deadlineAt !== null && !(now() < deadlineAt)) return deny(kind, attemptKind, "scan_deadline");
       log.push({ kind, attemptKind, allowed: true, reason: null });
       return { allowed: true, reason: null };
     },
