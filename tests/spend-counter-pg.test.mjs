@@ -179,6 +179,16 @@ test("D3. expired lease taken over by another server: the old owner's finish/rel
   assert.equal(await a.renewScan(fp, first.token, 120), false);
   assert.equal(await admin(`select status || ':' || (owner_token = '${second.token}')::text from gv_scan_claims where fingerprint = '${fp}'`), "in_flight:true");
 });
+test("D4. expired lease, not replaced: the owner's finish and release over TLS change nothing", { skip }, async () => {
+  await admin("truncate gv_scan_claims");
+  const fp = "e".repeat(64);
+  const a = counter();
+  const first = await a.claimScan(fp, false, 600, 120);
+  await admin(`update gv_scan_claims set lease_until = now() - interval '1 second' where fingerprint = '${fp}'`);
+  assert.equal(await a.finishScan(fp, first.token, null), false);
+  assert.equal(await a.releaseScan(fp, first.token), false);
+  assert.equal(await admin(`select status || ':' || (owner_token = '${first.token}')::text from gv_scan_claims where fingerprint = '${fp}'`), "in_flight:true");
+});
 test("D2. the restricted login still cannot read or change the claims table directly", { skip }, async () => {
   const pgc = new pgFromApi.Client({ ...LOCAL(), password: pw(), ssl: { ca: ca(), rejectUnauthorized: true, servername: "localhost" } });
   await pgc.connect();

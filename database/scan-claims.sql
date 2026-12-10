@@ -9,8 +9,8 @@
 --   * same fingerprint, lease still valid -> refused 'in_flight' (double tap, retry, second server)
 --   * same fingerprint finished recently  -> refused 'recent_duplicate' unless the owner confirmed a repeat
 --   * in-flight claim whose LEASE EXPIRED -> may be taken over with a NEW token (a crashed function never blocks forever)
--- finish / release / renew act ONLY when the caller presents the token of the CURRENT owner, so a replaced or expired
--- owner can never finish, release or extend someone else's claim. renew additionally refuses an already-expired lease.
+-- finish / release / renew act ONLY when the caller presents the token of the CURRENT owner AND its lease has not
+-- expired, so a replaced or expired owner can never finish, release or extend a claim.
 -- The app never lets a scan start a paid request after its paid-request deadline, and that deadline plus the longest
 -- request timeout ends well before the lease (api/_lib/scan-timing.js), so a running scan cannot be taken over while
 -- it is still allowed to spend.
@@ -74,18 +74,21 @@ begin
     'token', t, 'lease_seconds', p_lease_seconds);
 end $$;
 
--- Only the CURRENT owner (matching token) may finish. A replaced owner's token no longer matches: nothing changes.
+-- Only the CURRENT owner (matching token) with an UNEXPIRED lease may finish. A replaced owner's token no longer
+-- matches, and an expired owner may already have been (or may at any moment be) replaced: in both cases nothing changes.
 create or replace function public.gv_finish_scan(p_fp text, p_token uuid, p_scan_log_id uuid default null)
 returns boolean language sql security definer set search_path = public as $$
   with u as (update public.gv_scan_claims set status = 'done', finished_at = now(), scan_log_id = p_scan_log_id
-    where fingerprint = p_fp and owner_token = p_token and status = 'in_flight' returning 1)
+    where fingerprint = p_fp and owner_token = p_token and status = 'in_flight' and lease_until > now() returning 1)
   select exists (select 1 from u);
 $$;
 
--- A scan that failed before producing a result gives ITS OWN claim back, so the owner can simply try again.
+-- A scan that failed before producing a result gives ITS OWN, UNEXPIRED claim back, so the owner can simply try again.
+-- An expired claim is left alone: it is free to be taken over anyway, and deleting it could race a new owner.
 create or replace function public.gv_release_scan_claim(p_fp text, p_token uuid)
 returns boolean language sql security definer set search_path = public as $$
-  with d as (delete from public.gv_scan_claims where fingerprint = p_fp and owner_token = p_token and status = 'in_flight' returning 1)
+  with d as (delete from public.gv_scan_claims where fingerprint = p_fp and owner_token = p_token and status = 'in_flight'
+    and lease_until > now() returning 1)
   select exists (select 1 from d);
 $$;
 

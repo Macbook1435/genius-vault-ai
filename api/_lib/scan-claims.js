@@ -10,7 +10,8 @@ import { CLAIM_LEASE_SECONDS } from "./scan-timing.js";
 
 export const CLAIM_WINDOW_SECONDS = 600;  // the same exact scan again within 10 minutes needs the owner's yes
 // v2 (2026-12-10): a claim has an OWNER TOKEN and a LEASE. Only an in-flight claim whose lease has expired can be taken
-// over, and finish/release/renew act only with the current owner's token (a replaced or expired owner changes nothing).
+// over, and finish/release/renew act only with the current owner's token AND an unexpired lease (a replaced or
+// expired owner changes nothing).
 export { CLAIM_LEASE_SECONDS };
 export const CLAIM_TIMEOUT_MS = 2500;
 
@@ -90,11 +91,11 @@ export function memoryClaimStore(now = () => Date.now(), newToken = () => random
       return grant(r.status === "done" ? "repeat_confirmed" : "expired_lease_taken_over");
     },
     async finishScan(fp, token, scanLogId) {
-      const r = rows.get(fp); if (r?.status !== "in_flight" || r.token !== token) return false;
+      const r = rows.get(fp); if (r?.status !== "in_flight" || r.token !== token || !(r.leaseUntil > now())) return false;
       rows.set(fp, { ...r, status: "done", finishedAt: now(), scanLogId }); return true;
     },
     async releaseScan(fp, token) {
-      const r = rows.get(fp); if (r?.status !== "in_flight" || r.token !== token) return false;
+      const r = rows.get(fp); if (r?.status !== "in_flight" || r.token !== token || !(r.leaseUntil > now())) return false;
       rows.delete(fp); return true;
     },
     async renewScan(fp, token, leaseS) {

@@ -43,26 +43,46 @@ function numberPattern(cardNumber) {
   return new RegExp(`(?<![A-Za-z0-9])#?${parts.map(esc).join("[\\s-]?")}(?![A-Za-z0-9])`, "gi");
 }
 
-// Other card numbers that may sit in the same entry. Built from the wanted number's own shape, plus generic coded
-// numbers, plus (for plain numeric card numbers) other stand-alone numbers that are not the product year or a print run.
-function otherNumberPatterns(cardNumber, year) {
-  const raw = String(cardNumber ?? "").toUpperCase().replace(/^#/, "");
-  const parts = raw.split(/[^A-Z0-9]+/).filter(Boolean);
-  const pats = [/(?<![A-Za-z0-9])[A-Z]{1,6}-[A-Z0-9]{1,6}(?![A-Za-z0-9])/g]; // generic codes: BCP-1, RRS-BB, X-1
-  if (parts.length > 1 && /^[A-Z]+$/.test(parts[0])) pats.push(new RegExp(`(?<![A-Za-z0-9])${esc(parts[0])}[\\s-]?[A-Z0-9]{1,6}(?![A-Za-z0-9])`, "g"));
-  if (/^\d+$/.test(raw)) pats.push({ numeric: true, re: /(?<![\d/#.,$])\d{1,4}(?![\d/,.%])/g, year: String(year ?? "") });
-  return pats;
-}
-function entryHasOtherNumber(entry, targetIndex, targetLen, pats) {
-  for (const p of pats) {
-    const re = p.re || p;
-    for (const m of entry.matchAll(new RegExp(re.source, "g"))) {
-      if (m.index < targetIndex + targetLen && m.index + m[0].length > targetIndex) continue; // the wanted number itself
-      if (p.numeric && m[0] === p.year) continue; // the product year printed in the entry is not another card
-      return true;
-    }
+// v3 (2026-12-10, reviewer reproduction): other-card detection no longer depends on upper case or on the wanted
+// number's own format. After the wanted number and the player's own name words are taken out of an entry, ANY of these
+// left in it makes the entry ambiguous (it may hold another card, so the name cannot be tied to the wanted number):
+//   - another code with the same prefix, any case (rrs-bi, RRS BB)
+//   - any code containing a digit (BCP-2, x-1, bcp 12)
+//   - any short letter code (ra-bi, AB-CD): 1-5 letters, a dash, 2-3 letters
+//   - any stand-alone number (123), except the product year and print runs (/250, #/99)
+// and, separately, a list separator ( , ; • · ) between the wanted number and the player's name.
+function otherCardTokens(rest, cardNumber, year) {
+  const parts = String(cardNumber ?? "").toUpperCase().replace(/^#/, "").split(/[^A-Z0-9]+/).filter(Boolean);
+  const pats = [
+    /(?<![\p{L}\p{N}-])\p{L}{1,6}[\s-]?\p{N}{1,4}\p{L}?(?![\p{L}\p{N}])/giu,    // codes with a digit
+    /(?<![\p{L}\p{N}-])\p{L}{1,5}-\p{L}{2,3}(?![\p{L}\p{N}-])/giu,               // short letter codes
+    /(?<![\p{L}\p{N}/#.$])\p{N}{1,4}(?![\p{L}\p{N}/.%])/gu,                      // stand-alone numbers
+  ];
+  if (parts.length > 1 && /^[A-Z]+$/.test(parts[0])) pats.push(new RegExp(`(?<![\\p{L}\\p{N}])${esc(parts[0])}[\\s-]?[\\p{L}\\p{N}]{1,6}(?![\\p{L}\\p{N}])`, "giu"));
+  const found = [];
+  for (const re of pats) for (const m of rest.matchAll(re)) {
+    const tok = m[0].trim();
+    if (year && tok === String(year)) continue; // the product year printed in the entry is not another card
+    found.push(tok);
   }
-  return false;
+  return found;
+}
+// Positions of the player's full name in the raw entry. Both sides are split into the same word tokens as normName
+// (accents, case, apostrophes and dots ignored; hyphens split words, so "Amon-Ra" = "amon ra"), and the name's tokens
+// must appear consecutively. Suffixes (Jr, Sr, II...) are dropped from the name by normName and may sit in between.
+function nameSpans(entry, player) {
+  const want = normName(player).split(" ").filter(Boolean);
+  if (!want.length) return [];
+  const toks = [];
+  for (const m of entry.matchAll(/[\p{L}\p{N}'’.]+/gu)) {
+    const t = normName(m[0]);
+    for (const piece of t.split(" ").filter(Boolean)) toks.push({ t: piece, a: m.index, b: m.index + m[0].length });
+  }
+  const spans = [];
+  for (let k = 0; k + want.length <= toks.length; k++) {
+    if (want.every((w, n) => toks[k + n].t === w)) spans.push({ a: toks[k].a, b: toks[k + want.length - 1].b });
+  }
+  return spans;
 }
 
 /**
@@ -78,17 +98,24 @@ export function pageListsCard(text, { cardNumber, player, productText }) {
   const flat = normName(text); // same normalisation as the name, for the page-wide product check
   if (!year || !new RegExp(`(?<![0-9])${year}(?![0-9])`).test(text)) return { listed: false, reason: `product year ${year ?? "?"} not on the page` };
   if (!productWords.every((w) => flat.split(" ").includes(w))) return { listed: false, reason: "product name not on the page" };
-  const pats = otherNumberPatterns(cardNumber, year);
-  const hasName = (entry) => ` ${normName(entry)} `.includes(` ${name} `);
   let sawNumber = false, ambiguousWithName = false;
   for (const line of String(text).split("\n")) {
     const entry = line.trim();
     const hits = [...entry.matchAll(new RegExp(re.source, "gi"))];
     if (!hits.length) continue;
     sawNumber = true;
-    const ambiguous = hits.length > 1 || entry.length > MAX_ENTRY_CHARS || entryHasOtherNumber(entry, hits[0].index, hits[0][0].length, pats);
-    if (!ambiguous && hasName(entry)) return { listed: true, reason: null };
-    if (ambiguous && hasName(entry)) ambiguousWithName = true;
+    const spans = nameSpans(entry, player);
+    if (!spans.length) continue;
+    const num = { a: hits[0].index, b: hits[0].index + hits[0][0].length };
+    // Everything that is neither the wanted number nor the player's name must hold no other card.
+    let rest = entry.slice(0, num.a) + " ".repeat(num.b - num.a) + entry.slice(num.b);
+    for (const sp of spans) rest = rest.slice(0, sp.a) + " ".repeat(sp.b - sp.a) + rest.slice(sp.b);
+    const sp = spans[0];
+    const between = sp.a >= num.b ? entry.slice(num.b, sp.a) : entry.slice(sp.b, num.a);
+    const ambiguous = hits.length > 1 || entry.length > MAX_ENTRY_CHARS || /[,;•·]/.test(between)
+      || otherCardTokens(rest, cardNumber, year).length > 0;
+    if (!ambiguous) return { listed: true, reason: null };
+    ambiguousWithName = true;
   }
   if (ambiguousWithName) return { listed: false, layout: "ambiguous",
     reason: "the page lists this card number and player only inside an entry that also lists other cards, so they cannot be tied together" };

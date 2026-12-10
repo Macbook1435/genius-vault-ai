@@ -133,3 +133,49 @@ test("entries: a JSON page is flattened to one entry, so several cards in it are
   const json = JSON.stringify({ title: "2024 Topps Resurgence Football", cards: [{ n: "RRS-BB", p: "Brock Bowers" }, { n: "RRS-BI", p: "Bucky Irving" }] });
   assert.equal(pageListsCard(pageText(json, "application/json"), WANT).listed, false);
 });
+
+// ---------- v3 (reviewer reproduction 2026-12-10): other cards are detected in any case and any number format ----------
+const W_AB = { cardNumber: "RRS-AB", player: "Bucky Irving", productText: "2024 Topps Resurgence" };
+const H2 = "<h1>2024 Topps Resurgence</h1>";
+const c3 = (body, want = W_AB) => pageListsCard(pageText(H2 + body), want);
+test("v3: the reviewer's two reproductions are rejected as ambiguous", () => {
+  for (const body of ["<p>RRS-AB Other Player, rrs-bi Bucky Irving</p>", "<p>RRS-AB Other Player, 123 Bucky Irving</p>"]) {
+    const r = c3(body);
+    assert.equal(r.listed, false, body); assert.equal(r.layout, "ambiguous", body);
+  }
+});
+test("v3: another card in the entry is caught regardless of case, format or separator", () => {
+  const amb = [
+    "RRS-AB Other Player rrs-bi Bucky Irving",          // lower-case same prefix, no comma
+    "RRS-AB Other Player RRS BI Bucky Irving",          // same prefix with a space
+    "RRS-AB Other Player ra-bi Bucky Irving",           // lower-case different prefix, letters only
+    "RRS-AB Other Player Ra-Bi Bucky Irving",           // mixed case
+    "RRS-AB Other Player bcp-12 Bucky Irving",          // lower-case code with digits
+    "RRS-AB Other Player 123 Bucky Irving",             // plain number, no comma
+    "RRS-AB Other Player; Bucky Irving",                // separator only
+    "RRS-AB Other Player • Bucky Irving",
+    "Bucky Irving, RRS-AB Other Player",                // name first, separator between
+    "RRS-AB | Other Player | 45 | Bucky Irving",        // a number in another cell of the same row
+  ];
+  for (const t of amb) { const r = c3(`<p>${t}</p>`); assert.equal(r.listed, false, t); assert.equal(r.layout, "ambiguous", t); }
+});
+test("v3: genuine single-card entries still pass (hyphenated names, suffixes, team names with digits, print runs, year)", () => {
+  const ok = [
+    ["RRS-AB Bucky Irving", W_AB],
+    ["rrs-ab bucky irving", W_AB],                                   // lower case number and name
+    ["RRS-AB | Bucky Irving | Tampa Bay Buccaneers | /99", W_AB],    // print run
+    ["RRS-AB Bucky Irving 2024", W_AB],                              // product year in the entry
+    ["Bucky Irving RRS-AB", W_AB],                                   // name first
+    ["RRS-JSN | Jaxon Smith-Njigba | Seattle Seahawks", { ...W_AB, cardNumber: "RRS-JSN", player: "Jaxon Smith-Njigba" }],
+    ["RRS-AR | Amon-Ra St. Brown | Detroit Lions", { ...W_AB, cardNumber: "RRS-AR", player: "Amon-Ra St. Brown" }],
+    ["RRS-BP | Brock Purdy | San Francisco 49ers", { ...W_AB, cardNumber: "RRS-BP", player: "Brock Purdy" }],
+    ["RRS-MH | Marvin Harrison Jr. | Arizona Cardinals", { ...W_AB, cardNumber: "RRS-MH", player: "Marvin Harrison Jr" }],
+    ["RRS-BI | BUCKY IRVING | #/25", { ...W_AB, cardNumber: "RRS-BI" }],
+  ];
+  for (const [t, w] of ok) assert.deepEqual(c3(`<table><tr><td>${t.split(" | ").join("</td><td>")}</td></tr></table>`, w), { listed: true, reason: null }, t);
+});
+test("v3: a name that only partly matches, or sits on a neighbouring line, still does not count", () => {
+  assert.equal(c3("<p>RRS-AB Bucky Irvingson</p>").listed, false);
+  assert.equal(c3("<p>RRS-AB Other Player</p><p>Bucky Irving</p>").listed, false);
+  assert.equal(c3("<p>RRS-AB B. Irving</p>").listed, false);
+});

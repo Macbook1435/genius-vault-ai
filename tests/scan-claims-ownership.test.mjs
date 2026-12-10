@@ -121,3 +121,23 @@ test("T2. limits that would let a lease expire during a running scan are rejecte
   assert.throws(() => T.assertTimingInvariants({ ...base, PAID_REQUEST_DEADLINE_MS: 40_000 }), /function limit/);
   assert.throws(() => T.assertTimingInvariants({ ...base, FUNCTION_MAX_DURATION_S: 301, CLAIM_LEASE_SECONDS: 600 }), /300 s/);
 });
+
+test("O8. expired but NOT yet replaced: the owner can no longer finish or release; the row is left for takeover", async () => {
+  const s = store();
+  const a = (await claimScan(FP)).claim;
+  clock = lease; // exactly at expiry
+  assert.equal(await finishScanClaim(a, null), false, "expired owner cannot finish");
+  assert.equal(await releaseScanClaim(a), false, "expired owner cannot release");
+  const row = s.rows.get(FP);
+  assert.equal(row.status, "in_flight"); assert.equal(row.token, a.token, "row unchanged");
+  const b = await claimScan(FP);
+  assert.equal(b.reason, "expired_lease_taken_over");
+});
+test("O9. one millisecond before expiry the owner can still finish (and release)", async () => {
+  store();
+  const a = (await claimScan(FP)).claim; clock = lease - 1;
+  assert.equal(await finishScanClaim(a, null), true);
+  const fp2 = "b".repeat(64); clock = 0;
+  const b = (await claimScan(fp2)).claim; clock = lease - 1;
+  assert.equal(await releaseScanClaim(b), true);
+});
