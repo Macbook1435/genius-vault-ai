@@ -105,4 +105,50 @@ check "counter login keeps exactly its two original function grants" "$($P -c "s
 check "re-applying scan-claims.sql after a rollback works" "$($P -v ON_ERROR_STOP=1 -f "$ROOT/database/scan-claims.sql" >/dev/null 2>&1 && $C -c "select gv_claim_scan('$FP')->>'ok'")" "true"
 $P -c "update gv_billable_control set openai_enabled=false" >/dev/null
 
+# --- Rollback WHILE scans are running (reviewer request 2026-12-10) ---
+reapply() { $P -v ON_ERROR_STOP=1 -f "$ROOT/database/scan-claims.sql" >/dev/null 2>&1; }
+rollback() { $P -v ON_ERROR_STOP=1 -f "$ROOT/database/scan-claims-rollback.sql" >/dev/null 2>"$TMP/rb.err"; }
+objs() { $P -c "select (to_regclass('public.gv_scan_claims') is not null)::int + (to_regprocedure('public.gv_claim_scan(text, boolean, integer, integer)') is not null)::int + (to_regprocedure('public.gv_finish_scan(text, uuid, uuid)') is not null)::int + (to_regprocedure('public.gv_release_scan_claim(text, uuid)') is not null)::int + (to_regprocedure('public.gv_renew_scan_claim(text, uuid, integer)') is not null)::int + (to_regprocedure('public.gv_prune_scan_claims()') is not null)::int"; }
+reapply; $P -c "delete from gv_scan_claims" >/dev/null
+# R1: a claim transaction is still open (a slow scan's claim) for 3 s: rollback waits for it, then completes.
+FPR=$(printf 'c%.0s' $(seq 1 64))
+( $P -c "begin" -c "select gv_claim_scan('$FPR')" -c "select pg_sleep(3)" -c "commit" >/dev/null 2>&1 ) & H=$!
+sleep 0.5; t0=$(date +%s); rollback; rc=$?; t1=$(date +%s); wait $H
+check "R1 rollback waits for an open claim (3 s) and then completes" "$rc|$([ $((t1-t0)) -ge 2 ] && echo waited)|$(objs)" "0|waited|0"
+# R2: a claim holds the table longer than the rollback's lock_timeout (10 s): rollback stops and changes NOTHING.
+reapply
+( $P -c "begin" -c "select gv_claim_scan('$FPR')" -c "select pg_sleep(14)" -c "commit" >/dev/null 2>&1 ) & H=$!
+sleep 0.5; rollback; rc=$?
+# While the rollback is waiting, a new claim from the server login does not hang: its 2 s statement limit refuses it.
+check "R2 rollback times out (lock_timeout) with an error" "$rc|$(grep -c 'lock timeout' "$TMP/rb.err")" "3|1"
+wait $H
+check "R2 ...and changed nothing: all 6 claim objects still present, grants intact" "$(objs)|$($P -c "select count(*) from information_schema.routine_privileges where grantee='gv_billable_counter'")" "6|6"
+check "R2 claims work again once the holder is gone" "$($C -c "select gv_claim_scan('$(printf 'e%.0s' $(seq 1 64))')->>'ok'")" "true"
+# R3: a new claim arriving while the rollback waits for the lock is refused within seconds (fail closed), not hung.
+( $P -c "begin" -c "select gv_claim_scan('$(printf 'f%.0s' $(seq 1 64))')" -c "select pg_sleep(6)" -c "commit" >/dev/null 2>&1 ) & H=$!
+sleep 0.5; ( rollback ) & RB=$!; sleep 0.5
+t0=$(date +%s%N); out=$($C -c "select gv_claim_scan('$(printf '1%.0s' $(seq 1 64))')->>'ok'" 2>&1); t1=$(date +%s%N)
+case "$out" in *"statement timeout"*|*"canceling statement"*) out=refused;; esac
+check "R3 claim during a pending rollback is refused (statement timeout), in under 4 s" "$out|$([ $(( (t1-t0)/1000000 )) -lt 4000 ] && echo fast)" "refused|fast"
+wait $H; wait $RB
+check "R3 the rollback then completed" "$(objs)" "0"
+# R4: storm. 20 servers claim+finish continuously (with tokens) while the rollback runs. Afterwards every claim fails,
+# nothing is left behind, and no session saw anything but success-before or a clean error after.
+reapply; $P -c "delete from gv_scan_claims" >/dev/null
+for i in $(seq 1 20); do ( for k in $(seq 1 15); do f=$(printf '%062x%02x' $i $k); t=$($P -c "select gv_claim_scan('$f')->>'token'" 2>/dev/null); [ -n "$t" ] && $P -c "select gv_finish_scan('$f', '$t'::uuid, null)" >/dev/null 2>&1; done ) & done
+sleep 0.3; rollback; rc=$?; wait
+after=$($C -c "select gv_claim_scan('$FP')" 2>&1); case "$after" in *"does not exist"*) after=gone;; esac
+check "R4 rollback completes under a 20-server claim storm" "$rc|$(objs)" "0|0"
+check "R4 after the storm every claim fails (the app refuses scans: fail closed)" "$after" "gone"
+# R5: the spending counter is untouched by a rollback under load: 15 simultaneous OpenAI takes during the rollback give
+# exactly the daily cap (9), no more.
+reapply; $P -c "truncate gv_openai_daily" >/dev/null
+$P -v ON_ERROR_STOP=1 -f "$HERE/30_openai_cap_9_test_day.sql" >/dev/null 2>&1 || echo "FAIL  apply 30_openai_cap_9_test_day.sql"
+$P -c "update gv_billable_control set openai_enabled=true" >/dev/null
+( rollback ) & RB=$!
+res=$(seq 1 15 | xargs -P 15 -I{} $P -c "select gv_take_openai()->>'ok'" | grep -c true); wait $RB
+check "R5 spending counter during a rollback: 15 simultaneous takes -> exactly 9 granted" "$res" "9"
+check "R5 counter login keeps exactly its two grants; claim objects gone" "$($P -c "select count(*) from information_schema.routine_privileges where grantee='gv_billable_counter'")|$(objs)" "2|0"
+$P -c "update gv_billable_control set openai_enabled=false; truncate gv_openai_daily" >/dev/null
+
 echo; echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]

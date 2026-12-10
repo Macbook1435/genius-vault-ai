@@ -760,3 +760,20 @@ test("case 64: a claim granted without a valid owner token is treated as a failu
   assert.equal(res.body.code, "duplicate_protection_unavailable");
   assert.equal(fakes.visionCalls.length, 0); assert.deepEqual(hostCalls(CS), []);
 });
+test("case 65: rollback lands while a scan is running (finish/release now error) → the scan still completes once, no extra paid request", async () => {
+  const { memoryClaimStore } = await import("../api/_lib/scan-claims.js");
+  const mem = memoryClaimStore();
+  const gone = async () => { throw new Error('function public.gv_finish_scan(text, uuid, uuid) does not exist'); };
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims: { ...mem, rows: mem.rows, finishScan: gone, releaseScan: gone } });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assert.equal(res.statusCode, 200, "the running scan finishes normally");
+  const sent = res.body.pricing.spend.sent;
+  assert.ok(sent > 0);
+  // after the claim step the guard is stopped: the scan made no paid request after trying to finish its claim
+  assert.equal(res.body.pricing.spend.refused.filter((r) => /claim_/.test(r)).length, 0);
+  // the next scan of the same photos: the claim function is gone too → refused before any charge
+  setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims: { claimScan: async () => { throw new Error("does not exist"); } } });
+  const next = await scan();
+  assert.equal(next.statusCode, 503); assert.equal(fakes.visionCalls.length, 0); assert.deepEqual(hostCalls(CS), []);
+});

@@ -7,9 +7,10 @@
 -- with a 503 before any charge (fail closed). Scans already running keep their spending protection (the counter is
 -- untouched); their final finish/release call errors and is ignored. To scan again, also roll the code back (redeploy
 -- dc7af33 or revert the claim commits), or re-apply database/scan-claims.sql.
--- lock_timeout: if a claim statement holds the table, wait at most 10 s, then stop with an error and change nothing
--- (run it again). Each statement below is idempotent.
-set lock_timeout = '10s';
+-- ONE transaction: if a claim statement holds the table longer than lock_timeout (10 s), the whole rollback stops with
+-- an error and changes NOTHING (run it again). Each statement is also idempotent, so running it twice is harmless.
+begin;
+set local lock_timeout = '10s';
 do $$ declare f text; begin
   if exists (select 1 from pg_roles where rolname = 'gv_billable_counter') then
     foreach f in array array['public.gv_claim_scan(text, boolean, integer, integer)', 'public.gv_finish_scan(text, uuid, uuid)',
@@ -27,4 +28,4 @@ drop function if exists public.gv_finish_scan(text, uuid);
 drop function if exists public.gv_release_scan_claim(text);
 drop function if exists public.gv_prune_scan_claims();
 drop table if exists public.gv_scan_claims;
-reset lock_timeout;
+commit;
