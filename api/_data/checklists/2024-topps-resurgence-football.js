@@ -621,6 +621,8 @@ export const P_2024_topps_resurgence_football = {
      "regex": "^RRS-[A-Z]{2,5}$"
     }
    ],
+   "relic": false,
+   "relicBasis": "TCDb lists every card AU with no MEM",
    "sourceCount": 3,
    "parallels": [
     {
@@ -788,7 +790,372 @@ export const P_2024_topps_resurgence_football = {
       "www.checklistinsider.com"
      ]
     }
-   ]
+   ],
+   "cards": [
+    {
+     "number": "RRS-AB",
+     "player": "AJ Barner"
+    },
+    {
+     "number": "RRS-AE",
+     "player": "Audric Estimé"
+    },
+    {
+     "number": "RRS-AG",
+     "player": "Anthony Gould"
+    },
+    {
+     "number": "RRS-AI",
+     "player": "Adisa Isaac"
+    },
+    {
+     "number": "RRS-AM",
+     "player": "Amarius Mims"
+    },
+    {
+     "number": "RRS-AMI",
+     "player": "Adonai Mitchell"
+    },
+    {
+     "number": "RRS-AS",
+     "player": "Ainias Smith"
+    },
+    {
+     "number": "RRS-BB",
+     "player": "Brock Bowers"
+    },
+    {
+     "number": "RRS-BC",
+     "player": "Blake Corum"
+    },
+    {
+     "number": "RRS-BF",
+     "player": "Braden Fiske"
+    },
+    {
+     "number": "RRS-BI",
+     "player": "Bucky Irving"
+    },
+    {
+     "number": "RRS-BM",
+     "player": "Bub Means"
+    },
+    {
+     "number": "RRS-BN",
+     "player": "Bo Nix"
+    },
+    {
+     "number": "RRS-BR",
+     "player": "Brenden Rice"
+    },
+    {
+     "number": "RRS-BS",
+     "player": "Ben Sinnott"
+    },
+    {
+     "number": "RRS-BT",
+     "player": "Bralen Trice"
+    },
+    {
+     "number": "RRS-CB",
+     "player": "Cole Bishop"
+    },
+    {
+     "number": "RRS-CD",
+     "player": "Cooper DeJean"
+    },
+    {
+     "number": "RRS-CG",
+     "player": "Cedric Gray"
+    },
+    {
+     "number": "RRS-CR",
+     "player": "Chop Robinson"
+    },
+    {
+     "number": "RRS-CS",
+     "player": "Cade Stover"
+    },
+    {
+     "number": "RRS-CW",
+     "player": "Caleb Williams"
+    },
+    {
+     "number": "RRS-DL",
+     "player": "Devin Leary"
+    },
+    {
+     "number": "RRS-DM",
+     "player": "Drake Maye"
+    },
+    {
+     "number": "RRS-DR",
+     "player": "Darius Robinson"
+    },
+    {
+     "number": "RRS-DT",
+     "player": "Dallas Turner"
+    },
+    {
+     "number": "RRS-DW",
+     "player": "Devontez Walker"
+    },
+    {
+     "number": "RRS-EC",
+     "player": "Edgerrin Cooper"
+    },
+    {
+     "number": "RRS-ER",
+     "player": "Ennis Rakestraw Jr."
+    },
+    {
+     "number": "RRS-GB",
+     "player": "Graham Barton"
+    },
+    {
+     "number": "RRS-ID",
+     "player": "Isaiah Davis"
+    },
+    {
+     "number": "RRS-JA",
+     "player": "Joe Alt"
+    },
+    {
+     "number": "RRS-JB",
+     "player": "Jonathon Brooks"
+    },
+    {
+     "number": "RRS-JBR",
+     "player": "Jermaine Burton"
+    },
+    {
+     "number": "RRS-JBU",
+     "player": "Javon Bullard"
+    },
+    {
+     "number": "RRS-JC",
+     "player": "Junior Colson"
+    },
+    {
+     "number": "RRS-JD",
+     "player": "Jayden Daniels"
+    },
+    {
+     "number": "RRS-JE",
+     "player": "Jonah Elliss"
+    },
+    {
+     "number": "RRS-JH",
+     "player": "Jaden Hicks"
+    },
+    {
+     "number": "RRS-JK",
+     "player": "Joshua Karty"
+    },
+    {
+     "number": "RRS-JL",
+     "player": "JC Latham"
+    },
+    {
+     "number": "RRS-JM",
+     "player": "Jordan Morgan"
+    },
+    {
+     "number": "RRS-JMC",
+     "player": "Jalen McMillan"
+    },
+    {
+     "number": "RRS-JP",
+     "player": "Jackson Powers-Johnson"
+    },
+    {
+     "number": "RRS-JPO",
+     "player": "Ja'Lynn Polk"
+    },
+    {
+     "number": "RRS-JS",
+     "player": "Ja'Tavion Sanders"
+    },
+    {
+     "number": "RRS-JW",
+     "player": "Jared Wiley"
+    },
+    {
+     "number": "RRS-JWI",
+     "player": "Johnny Wilson"
+    },
+    {
+     "number": "RRS-JWR",
+     "player": "Jaylen Wright"
+    },
+    {
+     "number": "RRS-KC",
+     "player": "Keon Coleman"
+    },
+    {
+     "number": "RRS-KJ",
+     "player": "Kris Jenkins"
+    },
+    {
+     "number": "RRS-KK",
+     "player": "Kamren Kinchens"
+    },
+    {
+     "number": "RRS-KL",
+     "player": "Kamari Lassiter"
+    },
+    {
+     "number": "RRS-KS",
+     "player": "Kingsley Suamataia"
+    },
+    {
+     "number": "RRS-LL",
+     "player": "Laiatu Latu"
+    },
+    {
+     "number": "RRS-LM",
+     "player": "Ladd McConkey"
+    },
+    {
+     "number": "RRS-LMC",
+     "player": "Luke McCaffrey"
+    },
+    {
+     "number": "RRS-MC",
+     "player": "Malachi Corley"
+    },
+    {
+     "number": "RRS-MHJ",
+     "player": "Marvin Harrison Jr."
+    },
+    {
+     "number": "RRS-ML",
+     "player": "Marist Liufau"
+    },
+    {
+     "number": "RRS-MLL",
+     "player": "Marshawn Lloyd"
+    },
+    {
+     "number": "RRS-MN",
+     "player": "Malik Nabers"
+    },
+    {
+     "number": "RRS-MP",
+     "player": "Michael Pratt"
+    },
+    {
+     "number": "RRS-MS",
+     "player": "Maason Smith"
+    },
+    {
+     "number": "RRS-MSA",
+     "player": "Mike Sainristil"
+    },
+    {
+     "number": "RRS-MW",
+     "player": "Malik Washington"
+    },
+    {
+     "number": "RRS-NW",
+     "player": "Nate Wiggins"
+    },
+    {
+     "number": "RRS-OF",
+     "player": "Olu Fashanu"
+    },
+    {
+     "number": "RRS-PP",
+     "player": "Patrick Paul"
+    },
+    {
+     "number": "RRS-PW",
+     "player": "Payton Wilson"
+    },
+    {
+     "number": "RRS-QM",
+     "player": "Quinyon Mitchell"
+    },
+    {
+     "number": "RRS-RD",
+     "player": "Ray Davis"
+    },
+    {
+     "number": "RRS-RO",
+     "player": "Ruke Orhorhoro"
+    },
+    {
+     "number": "RRS-RP",
+     "player": "Ricky Pearsall"
+    },
+    {
+     "number": "RRS-RW",
+     "player": "Roman Wilson"
+    },
+    {
+     "number": "RRS-SR",
+     "player": "Spencer Rattler"
+    },
+    {
+     "number": "RRS-TA",
+     "player": "Terrion Arnold"
+    },
+    {
+     "number": "RRS-TB",
+     "player": "Trey Benson"
+    },
+    {
+     "number": "RRS-TE",
+     "player": "Tommy Eichenberg"
+    },
+    {
+     "number": "RRS-TF",
+     "player": "Troy Franklin"
+    },
+    {
+     "number": "RRS-TFA",
+     "player": "Troy Fautanu"
+    },
+    {
+     "number": "RRS-TFU",
+     "player": "Taliese Fuaga"
+    },
+    {
+     "number": "RRS-TG",
+     "player": "Tyler Guyton"
+    },
+    {
+     "number": "RRS-TJ",
+     "player": "Theo Johnson"
+    },
+    {
+     "number": "RRS-TK",
+     "player": "Tyrice Knight"
+    },
+    {
+     "number": "RRS-TN",
+     "player": "Tyler Nubin"
+    },
+    {
+     "number": "RRS-WR",
+     "player": "Will Reichard"
+    },
+    {
+     "number": "RRS-WS",
+     "player": "Will Shipley"
+    },
+    {
+     "number": "RRS-XL",
+     "player": "Xavier Legette"
+    },
+    {
+     "number": "RRS-XW",
+     "player": "Xavier Worthy"
+    }
+   ],
+   "cardsComplete": true,
+   "cardsSource": "https://www.tcdb.com/Errors.cfm/sid/510231/2024-Topps-Resurgence---Resurgence-Rookie-Signatures",
+   "cardsStatedCount": 90
   },
   {
    "id": "base_auto",
@@ -936,6 +1303,8 @@ export const P_2024_topps_resurgence_football = {
      "regex": "^AU-[A-Z]{2,5}$"
     }
    ],
+   "relic": true,
+   "relicBasis": "set name: Amped Up Rookie Patch Autographs",
    "sourceCount": 2,
    "parallels": [
     {
@@ -1051,6 +1420,8 @@ export const P_2024_topps_resurgence_football = {
      "regex": "^IPA-[A-Z]{2,5}$"
     }
    ],
+   "relic": true,
+   "relicBasis": "set name: Ignite Rookie Patch Autographs",
    "sourceCount": 2,
    "parallels": [
     {
@@ -1166,6 +1537,8 @@ export const P_2024_topps_resurgence_football = {
      "regex": "^RPA-[A-Z]{2,5}$"
     }
    ],
+   "relic": true,
+   "relicBasis": "set name: Resurgence Rookie Patch Autographs",
    "sourceCount": 3,
    "parallels": [
     {

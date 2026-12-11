@@ -10,6 +10,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { parallelKey } from "../../api/_lib/parallel-key.js";
+import { readCardList } from "./card-list.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -137,7 +138,9 @@ function build(cfg) {
       };
     }).sort((a, b) => (b.numberedTo || 100000) - (a.numberedTo || 100000) || a.name.localeCompare(b.name));
     const sourceCount = new Set(sources.filter((src) => src.bySubset[s.id]?.size).map((src) => src.host)).size;
-    return { ...s, sourceCount, parallels };
+    const listFile = path.join(here, "cardlists", `${cfg.id}.${s.id}.txt`);
+    const list = fs.existsSync(listFile) ? readCardList(listFile, s) : {};
+    return { ...s, sourceCount, parallels, ...list };
   });
   return {
     id: cfg.id, label: cfg.label, year: cfg.year, sport: cfg.sport, brand: cfg.brand,

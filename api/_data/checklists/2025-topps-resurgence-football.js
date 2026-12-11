@@ -940,6 +940,8 @@ export const P_2025_topps_resurgence_football = {
      ]
     }
    ],
+   "relic": false,
+   "relicBasis": "Beckett/cardsmithsbreaks list Rookie Signatures under Autographs, separate from Rookie Relic Autographs",
    "sourceCount": 3,
    "parallels": [
     {
@@ -1158,7 +1160,372 @@ export const P_2025_topps_resurgence_football = {
       "www.checklistinsider.com"
      ]
     }
-   ]
+   ],
+   "cards": [
+    {
+     "number": "101",
+     "player": "Walter Nolen"
+    },
+    {
+     "number": "103",
+     "player": "Denzel Burke"
+    },
+    {
+     "number": "104",
+     "player": "Jalon Walker"
+    },
+    {
+     "number": "105",
+     "player": "Xavier Watts"
+    },
+    {
+     "number": "107",
+     "player": "Malaki Starks"
+    },
+    {
+     "number": "108",
+     "player": "Mike Green"
+    },
+    {
+     "number": "109",
+     "player": "Maxwell Hairston"
+    },
+    {
+     "number": "110",
+     "player": "T.J. Sanders"
+    },
+    {
+     "number": "111",
+     "player": "Tetairoa McMillan"
+    },
+    {
+     "number": "112",
+     "player": "Nic Scourton"
+    },
+    {
+     "number": "113",
+     "player": "Princely Umanmielen"
+    },
+    {
+     "number": "114",
+     "player": "Trevor Etienne"
+    },
+    {
+     "number": "115",
+     "player": "Shemar Turner"
+    },
+    {
+     "number": "116",
+     "player": "Colston Loveland"
+    },
+    {
+     "number": "117",
+     "player": "Luther Burden III"
+    },
+    {
+     "number": "118",
+     "player": "Shemar Stewart"
+    },
+    {
+     "number": "119",
+     "player": "Tahj Brooks"
+    },
+    {
+     "number": "120",
+     "player": "Barrett Carter"
+    },
+    {
+     "number": "122",
+     "player": "Quinshon Judkins"
+    },
+    {
+     "number": "123",
+     "player": "Dillon Gabriel"
+    },
+    {
+     "number": "124",
+     "player": "Mason Graham"
+    },
+    {
+     "number": "125",
+     "player": "Jaydon Blue"
+    },
+    {
+     "number": "126",
+     "player": "Shavon Revel Jr."
+    },
+    {
+     "number": "127",
+     "player": "Jahdae Barron"
+    },
+    {
+     "number": "128",
+     "player": "RJ Harvey"
+    },
+    {
+     "number": "129",
+     "player": "Pat Bryant"
+    },
+    {
+     "number": "130",
+     "player": "Tyleik Williams"
+    },
+    {
+     "number": "131",
+     "player": "Tate Ratledge"
+    },
+    {
+     "number": "132",
+     "player": "Isaac TeSlaa"
+    },
+    {
+     "number": "133",
+     "player": "Matthew Golden"
+    },
+    {
+     "number": "134",
+     "player": "Savion Williams"
+    },
+    {
+     "number": "136",
+     "player": "Jayden Higgins"
+    },
+    {
+     "number": "137",
+     "player": "Jaylen Reed"
+    },
+    {
+     "number": "138",
+     "player": "Riley Leonard"
+    },
+    {
+     "number": "139",
+     "player": "Woody Marks"
+    },
+    {
+     "number": "140",
+     "player": "Tyler Warren"
+    },
+    {
+     "number": "141",
+     "player": "Travis Hunter"
+    },
+    {
+     "number": "142",
+     "player": "Bhayshul Tuten"
+    },
+    {
+     "number": "143",
+     "player": "Jack Kiser"
+    },
+    {
+     "number": "144",
+     "player": "Jalen Royals"
+    },
+    {
+     "number": "146",
+     "player": "Omarr Norman-Lott"
+    },
+    {
+     "number": "147",
+     "player": "Tommy Mellott"
+    },
+    {
+     "number": "148",
+     "player": "Jack Bech"
+    },
+    {
+     "number": "149",
+     "player": "Ashton Jeanty"
+    },
+    {
+     "number": "150",
+     "player": "Omarion Hampton"
+    },
+    {
+     "number": "151",
+     "player": "Tre Harris III"
+    },
+    {
+     "number": "152",
+     "player": "Terrance Ferguson"
+    },
+    {
+     "number": "153",
+     "player": "Chris Paul Jr."
+    },
+    {
+     "number": "154",
+     "player": "Ollie Gordon II"
+    },
+    {
+     "number": "156",
+     "player": "Kenneth Grant"
+    },
+    {
+     "number": "157",
+     "player": "Tai Felton"
+    },
+    {
+     "number": "158",
+     "player": "Donovan Jackson"
+    },
+    {
+     "number": "159",
+     "player": "TreVeyon Henderson"
+    },
+    {
+     "number": "160",
+     "player": "Will Campbell"
+    },
+    {
+     "number": "161",
+     "player": "Kyle Williams"
+    },
+    {
+     "number": "162",
+     "player": "Bradyn Swinson"
+    },
+    {
+     "number": "163",
+     "player": "Tyler Shough"
+    },
+    {
+     "number": "164",
+     "player": "Devin Neal"
+    },
+    {
+     "number": "165",
+     "player": "Kelvin Banks Jr."
+    },
+    {
+     "number": "166",
+     "player": "Danny Stutsman"
+    },
+    {
+     "number": "167",
+     "player": "Jaxson Dart"
+    },
+    {
+     "number": "168",
+     "player": "Cam Skattebo"
+    },
+    {
+     "number": "169",
+     "player": "Abdul Carter"
+    },
+    {
+     "number": "170",
+     "player": "Darius Alexander"
+    },
+    {
+     "number": "171",
+     "player": "Malachi Moore"
+    },
+    {
+     "number": "173",
+     "player": "Mason Taylor"
+    },
+    {
+     "number": "175",
+     "player": "Kyle McCord"
+    },
+    {
+     "number": "176",
+     "player": "Jihaad Campbell"
+    },
+    {
+     "number": "177",
+     "player": "Andrew Mukuba"
+    },
+    {
+     "number": "178",
+     "player": "Ty Robinson"
+    },
+    {
+     "number": "179",
+     "player": "Kaleb Johnson"
+    },
+    {
+     "number": "180",
+     "player": "Jack Sawyer"
+    },
+    {
+     "number": "181",
+     "player": "Derrick Harmon"
+    },
+    {
+     "number": "182",
+     "player": "Will Howard"
+    },
+    {
+     "number": "184",
+     "player": "Mykel Williams"
+    },
+    {
+     "number": "185",
+     "player": "Jordan James"
+    },
+    {
+     "number": "186",
+     "player": "Alfred Collins"
+    },
+    {
+     "number": "187",
+     "player": "Elijah Arroyo"
+    },
+    {
+     "number": "190",
+     "player": "Tory Horton"
+    },
+    {
+     "number": "191",
+     "player": "Emeka Egbuka"
+    },
+    {
+     "number": "192",
+     "player": "Benjamin Morrison"
+    },
+    {
+     "number": "193",
+     "player": "Tez Johnson"
+    },
+    {
+     "number": "194",
+     "player": "Cam Ward"
+    },
+    {
+     "number": "195",
+     "player": "Elic Ayomanor"
+    },
+    {
+     "number": "196",
+     "player": "Gunnar Helm"
+    },
+    {
+     "number": "197",
+     "player": "Chimere Dike"
+    },
+    {
+     "number": "198",
+     "player": "Jacory Croskey-Merritt"
+    },
+    {
+     "number": "199",
+     "player": "Trey Amos"
+    },
+    {
+     "number": "200",
+     "player": "Jaylin Lane"
+    },
+    {
+     "number": "202",
+     "player": "Isaiah Bond"
+    }
+   ],
+   "cardsComplete": true,
+   "cardsSource": "https://www.beckett.com/news/2025-topps-resurgence-football-cards/",
+   "cardsStatedCount": 90
   },
   {
    "id": "circuit_breakers",
@@ -2123,6 +2490,8 @@ export const P_2025_topps_resurgence_football = {
      "regex": "^AU-[A-Z]{2,5}$"
     }
    ],
+   "relic": true,
+   "relicBasis": "set name: Amped Up Rookie Relic Autographs",
    "sourceCount": 3,
    "parallels": [
     {
@@ -2277,6 +2646,8 @@ export const P_2025_topps_resurgence_football = {
      "regex": "^NI-[A-Z]{2,5}$"
     }
    ],
+   "relic": false,
+   "relicBasis": "listed as a signature set, separate from Rookie Relic Autographs",
    "sourceCount": 3,
    "parallels": [
     {
@@ -2356,7 +2727,116 @@ export const P_2025_topps_resurgence_football = {
       "www.checklistinsider.com"
      ]
     }
-   ]
+   ],
+   "cards": [
+    {
+     "number": "NI-AJ",
+     "player": "Ashton Jeanty"
+    },
+    {
+     "number": "NI-BT",
+     "player": "Bhayshul Tuten"
+    },
+    {
+     "number": "NI-CL",
+     "player": "Colston Loveland"
+    },
+    {
+     "number": "NI-CS",
+     "player": "Cam Skattebo"
+    },
+    {
+     "number": "NI-CW",
+     "player": "Cam Ward"
+    },
+    {
+     "number": "NI-DG",
+     "player": "Dillon Gabriel"
+    },
+    {
+     "number": "NI-EE",
+     "player": "Emeka Egbuka"
+    },
+    {
+     "number": "NI-JB",
+     "player": "Jack Bech"
+    },
+    {
+     "number": "NI-JD",
+     "player": "Jaxson Dart"
+    },
+    {
+     "number": "NI-JH",
+     "player": "Jayden Higgins"
+    },
+    {
+     "number": "NI-JN",
+     "player": "Jaylin Noel"
+    },
+    {
+     "number": "NI-KJ",
+     "player": "Kaleb Johnson"
+    },
+    {
+     "number": "NI-KW",
+     "player": "Kyle Williams"
+    },
+    {
+     "number": "NI-LB",
+     "player": "Luther Burden III"
+    },
+    {
+     "number": "NI-MG",
+     "player": "Matthew Golden"
+    },
+    {
+     "number": "NI-OH",
+     "player": "Omarion Hampton"
+    },
+    {
+     "number": "NI-QJ",
+     "player": "Quinshon Judkins"
+    },
+    {
+     "number": "NI-RH",
+     "player": "RJ Harvey"
+    },
+    {
+     "number": "NI-RL",
+     "player": "Riley Leonard"
+    },
+    {
+     "number": "NI-TF",
+     "player": "Terrance Ferguson"
+    },
+    {
+     "number": "NI-THA",
+     "player": "Tre Harris III"
+    },
+    {
+     "number": "NI-TM",
+     "player": "Tetairoa McMillan"
+    },
+    {
+     "number": "NI-TS",
+     "player": "Tyler Shough"
+    },
+    {
+     "number": "NI-TVH",
+     "player": "TreVeyon Henderson"
+    },
+    {
+     "number": "NI-TW",
+     "player": "Tyler Warren"
+    },
+    {
+     "number": "NI-WH",
+     "player": "Will Howard"
+    }
+   ],
+   "cardsComplete": true,
+   "cardsSource": "https://www.beckett.com/news/2025-topps-resurgence-football-cards/",
+   "cardsStatedCount": 26
   },
   {
    "id": "radial",
@@ -2369,6 +2849,8 @@ export const P_2025_topps_resurgence_football = {
      "regex": "^RRA-[A-Z]{2,5}$"
     }
    ],
+   "relic": true,
+   "relicBasis": "set name: Radial Rookie Relics",
    "sourceCount": 3,
    "parallels": [
     {
@@ -2523,6 +3005,8 @@ export const P_2025_topps_resurgence_football = {
      "regex": "^RRS-[A-Z]{2,5}$"
     }
    ],
+   "relic": true,
+   "relicBasis": "set name: Resurgence Rookie Relic Signatures",
    "sourceCount": 3,
    "parallels": [
     {

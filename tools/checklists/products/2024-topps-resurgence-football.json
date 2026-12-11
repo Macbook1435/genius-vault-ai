@@ -199,7 +199,9 @@
     {
      "regex": "^RRS-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": false,
+   "relicBasis": "TCDb lists every card AU with no MEM"
   },
   {
    "id": "base_auto",
@@ -223,7 +225,9 @@
     {
      "regex": "^AU-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": true,
+   "relicBasis": "set name: Amped Up Rookie Patch Autographs"
   },
   {
    "id": "ignite",
@@ -235,7 +239,9 @@
     {
      "regex": "^IPA-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": true,
+   "relicBasis": "set name: Ignite Rookie Patch Autographs"
   },
   {
    "id": "rookie_relic_autos",
@@ -247,7 +253,9 @@
     {
      "regex": "^RPA-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": true,
+   "relicBasis": "set name: Resurgence Rookie Patch Autographs"
   },
   {
    "id": "arc_flash",

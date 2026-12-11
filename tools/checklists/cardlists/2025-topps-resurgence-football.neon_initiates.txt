@@ -1,0 +1,31 @@
+SOURCE: https://www.beckett.com/news/2025-topps-resurgence-football-cards/
+SUBSET: Neon Initiates
+STATED_COUNT: 26
+RELIC: false (listed among signature sets, not among Rookie Relic Autographs)
+FETCHED: 2026-12-11
+NI-AJ | Ashton Jeanty
+NI-BT | Bhayshul Tuten
+NI-CL | Colston Loveland
+NI-CS | Cam Skattebo
+NI-CW | Cam Ward
+NI-DG | Dillon Gabriel
+NI-EE | Emeka Egbuka
+NI-JB | Jack Bech
+NI-JD | Jaxson Dart
+NI-JH | Jayden Higgins
+NI-JN | Jaylin Noel
+NI-KJ | Kaleb Johnson
+NI-KW | Kyle Williams
+NI-LB | Luther Burden III
+NI-MG | Matthew Golden
+NI-OH | Omarion Hampton
+NI-QJ | Quinshon Judkins
+NI-RH | RJ Harvey
+NI-RL | Riley Leonard
+NI-TF | Terrance Ferguson
+NI-THA | Tre Harris III
+NI-TM | Tetairoa McMillan
+NI-TS | Tyler Shough
+NI-TVH | TreVeyon Henderson
+NI-TW | Tyler Warren
+NI-WH | Will Howard

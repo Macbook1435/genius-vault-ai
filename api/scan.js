@@ -1960,19 +1960,28 @@ Strict rules:
     // ID-only release-year lookup (owner direction 2026-12-09): only when the year is the ONE missing identifier and
     // rests on a © line. Local catalog first, then at most one CardSight identification query (class V, its own
     // per-scan unit, never a pricing request). Exactly one card must fit player + number + manufacturer + set.
+    // 2026-12-11 (reviewer direction: product-year logic for all cards): a card whose number cannot be read at all is
+    // looked up too, by player and the traits read off the card, against complete published checklists only
+    // (localPlayerYearLookup), or by the owner's redemption evidence. A number that was read but not verified still
+    // blocks the lookup, and no catalog query is ever made without a verified number.
     let yearLookup = null;
     const idn0 = verification.identity;
-    if (!verification.rejected.length && idn0.yearPending && idn0.playerOk && idn0.numberOk && idn0.setOk) {
-      const want = { player: scanResult.player, number: scanResult.cardNumber, brand: scanResult.brand, set: scanResult.set,
+    const numberUnread = !cleanPart(scanResult.cardNumber);
+    if (!verification.rejected.length && idn0.yearPending && idn0.playerOk && idn0.setOk && (idn0.numberOk || numberUnread)) {
+      const want = { player: scanResult.player, number: idn0.numberOk ? scanResult.cardNumber : null, brand: scanResult.brand, set: scanResult.set,
         autograph: typeof scanResult.autograph === "boolean" ? scanResult.autograph : undefined,
         memorabilia: typeof scanResult.memorabilia === "boolean" ? scanResult.memorabilia : undefined,
+        rookie: typeof scanResult.rookie === "boolean" ? scanResult.rookie : undefined,
         copyrightYear: idn0.copyrightYear };
-      const remote = cardsightConfigured() ? () => (budget.take("V:yearLookup") ? cardsightCatalogCards(want) : Promise.reject(new Error("ID lookup limit reached"))) : null;
+      const remote = idn0.numberOk && cardsightConfigured() ? () => (budget.take("V:yearLookup") ? cardsightCatalogCards(want) : Promise.reject(new Error("ID lookup limit reached"))) : null;
       yearLookup = await lookupReleaseYear(want, { fetchCards: remote, evidence: productEvidence });
       mark("yearLookup");
       if (yearLookup.status === "matched") {
         if (Number(scanResult.year) !== yearLookup.year) {
-          const by = yearLookup.source === "redemption" ? "the owner's redemption card" : yearLookup.source === "manufacturer_checklist" ? "an official manufacturer checklist" : "a unique exact catalog match";
+          const by = yearLookup.source === "redemption" ? "the owner's redemption card"
+            : yearLookup.source === "manufacturer_checklist" ? "an official manufacturer checklist"
+            : yearLookup.source === "local_checklist" ? `the published checklists (the only ${[scanResult.rookie === true ? "rookie" : "", scanResult.memorabilia === false ? "non-relic" : "", scanResult.autograph === true ? "autograph" : "card"].filter(Boolean).join(" ")} of ${scanResult.player} in ${scanResult.brand} ${scanResult.set}: ${yearLookup.card?.year} ${yearLookup.card?.set}${numberUnread ? `, listed as ${yearLookup.card?.number}; the number itself is not readable on this card and stays unconfirmed` : ""})`
+            : "a unique exact catalog match";
           detailWarnings.push(`Year set to ${yearLookup.year} by ${by} (the © line read ${idn0.copyrightYear}; a card can be printed after its product year).`);
         }
         scanResult.year = yearLookup.year;
@@ -1980,8 +1989,10 @@ Strict rules:
         verification = verifyIdentity(scanResult);
       } else {
         detailWarnings.push(yearLookup.status === "ambiguous"
-          ? `Year not confirmed: ${yearLookup.candidates.length} catalog cards fit this player, number, manufacturer and set (${[...new Set(yearLookup.candidates.map((c) => c.year))].join(", ")}); no price until the exact card is known.`
-          : "Year not confirmed: no unique exact catalog match; no price until the release year is confirmed.");
+          ? `Year not confirmed: ${yearLookup.candidates.length} ${yearLookup.source === "local_checklist" ? "checklist cards fit this player and what was read off the card" : "catalog cards fit this player, number, manufacturer and set"} (${[...new Set(yearLookup.candidates.map((c) => c.year))].join(", ")}); no price until the exact card is known.`
+          : yearLookup.source === "local_checklist"
+            ? `Year not confirmed: the card number is not readable and ${yearLookup.status === "no_complete_local_list" ? "the published checklists for every set this card could belong to are not all on file" : "the published checklists do not list this player in a set that fits what was read off the card"}; no price until the release year is confirmed.`
+            : "Year not confirmed: no unique exact catalog match; no price until the release year is confirmed.");
       }
     }
     verification.outside = { catalog, ebay: ebayMatches, ...(yearLookup ? { yearLookup } : {}), ...(officialPage ? { officialPage } : {}) };

@@ -103,6 +103,44 @@ export function localIdentityLookup(want = {}, products = PRODUCTS) {
   return { ...r, source: "local" };
 }
 
+/**
+ * Year by PLAYER and the traits read off the card, for when the card number cannot be read (2026-12-11; reviewer
+ * direction: fix product-year identification for all cards with reliable checklist evidence).
+ * Decisive only when, in EVERY registered edition of the product up to the © year (and at least the © year and the
+ * year before are registered), EVERY subset the card could belong to (by autograph / relic / rookie as read) carries a
+ * complete published card list (tools/checklists/cardlists: exact stated count, no duplicates, numbers fit the format).
+ * Then the player's full name must appear in those lists in exactly ONE edition year. A trait not read narrows nothing;
+ * a subset whose trait is unknown stays a candidate. Nothing here knows about a specific card or player.
+ */
+export function localPlayerYearLookup(want = {}, products = PRODUCTS) {
+  const latest = latestYearAllowedByCopyright(want.copyrightYear);
+  if (!latest) return { status: "no_copyright_year", source: "local_checklist" };
+  const name = normName(want.player);
+  const brand = words(want.brand);
+  const need = setWords(want.set, want.brand);
+  if (!name.includes(" ") || !brand.length || !need.length) return { status: "not_enough_details", source: "local_checklist" };
+  const fitsProduct = (p) => [p.brand, ...(p.brandAliases || [])].some((b) => brand.every((w) => words(b).includes(w)))
+    && need.every((w) => words(`${p.product} ${p.label}`).includes(w));
+  const editions = products.filter((p) => fitsProduct(p) && p.year <= latest);
+  const years = new Set(editions.map((p) => p.year));
+  if (!editions.length || !years.has(latest) || !years.has(latest - 1)) {
+    return { status: "no_complete_local_list", source: "local_checklist", reason: `editions ${latest - 1} and ${latest} must both be registered`, editions: editions.map((p) => p.id) };
+  }
+  const ok = (cardSays, subsetSays) => typeof cardSays !== "boolean" || typeof subsetSays !== "boolean" || cardSays === subsetSays;
+  const fits = (s) => ok(want.autograph, s.auto) && ok(want.memorabilia, s.relic) && ok(want.rookie, s.rookie);
+  const candidates = editions.flatMap((p) => p.subsets.filter(fits).map((s) => ({ p, s })));
+  const missing = candidates.filter(({ s }) => !(s.cardsComplete === true && Array.isArray(s.cards))).map(({ p, s }) => `${p.id}/${s.id}`);
+  if (!candidates.length) return { status: "no_match", source: "local_checklist", candidates: [] };
+  if (missing.length) return { status: "no_complete_local_list", source: "local_checklist", reason: "a set this card could belong to has no complete published list", missing: missing.slice(0, 12) };
+  const hits = candidates.flatMap(({ p, s }) => s.cards.filter((c) => normName(c.player) === name)
+    .map((c) => ({ id: `${p.id}/${s.id}/${c.number}`, year: p.year, release: `${p.brand} ${p.product}`, set: s.label, number: c.number, listSource: s.cardsSource || null })));
+  const hitYears = [...new Set(hits.map((h) => h.year))];
+  const searched = candidates.map(({ p, s }) => `${p.id}/${s.id}`);
+  if (!hits.length) return { status: "no_match", source: "local_checklist", candidates: [], searched };
+  if (hitYears.length > 1) return { status: "ambiguous", source: "local_checklist", candidates: hits.slice(0, 8), searched };
+  return { status: "matched", year: hitYears[0], source: "local_checklist", card: hits[0], candidates: hits.slice(0, 8), searched };
+}
+
 // Owner-supplied product evidence (owner safeguard 2026-12-09): the printed product name on a redemption card, or
 // an official manufacturer checklist that lists this exact card number. It can settle the product YEAR only; the
 // player, card number and set must still be proven from the card itself before any pricing step.
@@ -163,6 +201,12 @@ async function cachedCards(want, fetchCards, now = Date.now()) {
 export async function lookupReleaseYear(want, { fetchCards = null, products = PRODUCTS, evidence = null } = {}) {
   const ev = productEvidenceYear(evidence, want);
   if (ev.status === "matched" || ev.status === "copyright_conflict") return ev; // a conflict settles nothing, and is not overridden
+  // No readable card number (2026-12-11): only owner evidence (above) or complete published lists by player and traits.
+  // No catalog query: an exact remote match needs the card number.
+  if (!code(want.number)) {
+    const byPlayer = localPlayerYearLookup(want, products);
+    return { ...byPlayer, ...(ev.status !== "none" ? { evidence: ev } : {}) };
+  }
   const local = localIdentityLookup(want, products);
   if (local.status === "matched" || local.status === "ambiguous" || local.status === "copyright_conflict") return local;
   const note = ev.status !== "none" ? { evidence: ev } : {};

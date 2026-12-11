@@ -475,13 +475,18 @@ test("case 39: redemption evidence names another manufacturer or set → ignored
   assert.equal(res.body.verification.outside.yearLookup.status, "ambiguous");
   assert.equal(res.body.verification.outside.yearLookup.evidence.status, "evidence_mismatch");
 });
-test("case 40: redemption evidence but the card number is unreadable (card 08's sticker) → no ID step at all, no prices", async () => {
+test("case 40: redemption evidence and an unreadable card number (card 08's sticker) → the evidence settles the YEAR only; no catalog query, no prices", async () => {
+  // Changed 2026-12-11 (reviewer direction): before, an unreadable number skipped the year step entirely, so even the
+  // owner's redemption card could not settle the year. Pricing stays blocked: the number is still unconfirmed.
   setup({ env: CS_KEY, answers: baseCard({ number: null, printedNumber: null, checkNumber: null, strongNumber: null }), cardsight: catalog() });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan({ fields: REDEEM("2025 Bowman Chrome Prospects") });
+  assert.equal(res.body.verification.outside.yearLookup.status, "matched");
+  assert.equal(res.body.verification.outside.yearLookup.source, "redemption");
+  assert.equal(res.body.scan.cardNumber ?? null, null, "the number is never filled in");
+  assert.deepEqual(hostCalls(CS).filter((r) => !r.path.startsWith("/v1/identify")), [], "no catalog query without a verified number");
   assertNoPrices(res);
   assertNoPaidPricingRequests();
-  assert.equal(res.body.verification.outside?.yearLookup ?? null, null);
 });
 test("case 41: catalog off, redemption evidence settles the year → still no prices (no exact catalog card)", async () => {
   setup({ env: {}, answers: baseCard(), cardsight: catalog() });
@@ -776,4 +781,55 @@ test("case 65: rollback lands while a scan is running (finish/release now error)
   setup({ env: CS_KEY, answers: card(), cardsight: catalog(), claims: { claimScan: async () => { throw new Error("does not exist"); } } });
   const next = await scan();
   assert.equal(next.statusCode, 503); assert.equal(fakes.visionCalls.length, 0); assert.deepEqual(hostCalls(CS), []);
+});
+
+// ---------- 2026-12-11 reviewer direction: product year from complete published checklists when the number is unreadable ----------
+function card08(over = {}, evidence = {}, rookieMarkText = "RC") {
+  const a = card({ player: "Bucky Irving", printedName: "BUCKY IRVING", number: null, printedNumber: null, checkNumber: null, strongNumber: null,
+    parallel: null, parallelText: null, serial: null, checkSerials: [null, null], yearText: "2025", setText: "RESURGENCE",
+    copyright: "© 2025 The Topps Company, Inc.", autograph: true });
+  Object.assign(a.sports_card_identification, { brand: "TOPPS", set: "Resurgence Football", year: 2025, rookie: true, memorabilia: false, ...over });
+  Object.assign(a.sports_card_identification.evidence, evidence);
+  Object.assign(a.combined_check, { productName: "Resurgence", brandNameText: "Topps", rookieMarkText });
+  return a;
+}
+test("case 66: card 08 as scanned 2026-12-11 (number hidden, © 2025, rookie non-relic autograph) → year 2024 from the published checklists; number still unconfirmed; no price", async () => {
+  setup({ env: CS_KEY, answers: card08(), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  const yl = res.body.verification.outside.yearLookup;
+  assert.equal(yl?.status, "matched", JSON.stringify(yl));
+  assert.equal(yl.source, "local_checklist");
+  assert.equal(res.body.scan.year, 2024);
+  assert.equal(res.body.scan.cardNumber ?? null, null, "the checklist's RRS-BI is not written onto the card");
+  assert.ok(res.body.verification.warnings.some((w) => /Year set to 2024 by the published checklists/.test(w) && /RRS-BI/.test(w) && /stays unconfirmed/.test(w)),
+    JSON.stringify(res.body.verification.warnings));
+  assert.deepEqual(hostCalls(CS).filter((r) => !r.path.startsWith("/v1/identify")), [], "no catalog year query without a number");
+  assertIneligible(res);
+  assert.notEqual(res.body.verification.status, "verified");
+});
+test("case 67: same card but the rookie logo was NOT read → the year is not guessed (2025 veteran autographs have no list on file); no price", async () => {
+  setup({ env: CS_KEY, answers: card08({ rookie: null }, {}, null), cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  assert.equal(res.body.verification.outside.yearLookup?.status, "no_complete_local_list");
+  assert.ok(res.body.verification.warnings.some((w) => /Year not confirmed: the card number is not readable/.test(w)));
+  assertIneligible(res);
+});
+test("case 68: a readable, verified card number always takes the exact-number path, never the player-only checklist path", async () => {
+  const a = card08({ cardNumber: "RRS-BI" }, { cardNumberText: "RRS-BI" });
+  Object.assign(a.combined_check, { cardNumberText: "RRS-BI" }); Object.assign(a.strong_check, { cardNumberText: "RRS-BI" });
+  setup({ env: CS_KEY, answers: a, cardsight: catalog() });
+  setDailyPricingStoreForTests(dailyStore());
+  const res = await scan();
+  const yl = res.body.verification.outside.yearLookup;
+  assert.equal(res.body.scan.cardNumber, "RRS-BI");
+  assert.ok(yl, "the year step ran");
+  assert.notEqual(yl.source, "local_checklist", JSON.stringify(yl));
+  // RRS-XX is used by BOTH editions (2024 Rookie Signatures, 2025 Rookie Relic Signatures; the latter has no list on
+  // file), so the local number lookup cannot decide; the exact catalog query (fake catalog: no such card) finds nothing.
+  assert.equal(yl.local, "no_complete_local_list");
+  // With a verified number the approved design (e6d0d86) allows ONE identification query; never a pricing request.
+  assert.equal(hostCalls(CS).filter((r) => r.path === "/v1/catalog/cards").length, 1);
+  assertNoPrices(res); assertNoPaidPricingRequests();
 });

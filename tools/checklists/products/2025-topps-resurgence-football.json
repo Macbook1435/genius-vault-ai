@@ -213,7 +213,9 @@
       202
      ]
     }
-   ]
+   ],
+   "relic": false,
+   "relicBasis": "Beckett/cardsmithsbreaks list Rookie Signatures under Autographs, separate from Rookie Relic Autographs"
   },
   {
    "id": "circuit_breakers",
@@ -321,7 +323,9 @@
     {
      "regex": "^AU-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": true,
+   "relicBasis": "set name: Amped Up Rookie Relic Autographs"
   },
   {
    "id": "neon_initiates",
@@ -333,7 +337,9 @@
     {
      "regex": "^NI-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": false,
+   "relicBasis": "listed as a signature set, separate from Rookie Relic Autographs"
   },
   {
    "id": "radial",
@@ -345,7 +351,9 @@
     {
      "regex": "^RRA-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": true,
+   "relicBasis": "set name: Radial Rookie Relics"
   },
   {
    "id": "rookie_relic_sigs",
@@ -357,7 +365,9 @@
     {
      "regex": "^RRS-[A-Z]{2,5}$"
     }
-   ]
+   ],
+   "relic": true,
+   "relicBasis": "set name: Resurgence Rookie Relic Signatures"
   },
   {
    "id": "arc_flash",
