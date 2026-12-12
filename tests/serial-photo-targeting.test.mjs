@@ -154,5 +154,5 @@ test("no catalog name, print run or player is given to the readers", async () =>
 test("the scan passes the side from the two independent full-card checks only", () => {
   const src = fs.readFileSync(new URL("../api/scan.js", import.meta.url), "utf8");
   assert.match(src, /clearStampSide\(\[combinedCheck, strongCheck\]/);
-  assert.match(src, /openaiAttempts: currentSpendGuard\(\)\?\.snapshot\(\)\?\.attempts\?\.\["A:openai"\]/);
+  assert.match(src, /\.\.\.openaiRequestCounts\(currentSpendGuard\(\)\)/); // request counts in the scan log (diagnostics)
 });

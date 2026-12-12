@@ -37,7 +37,29 @@ export function clearStampSide(checks,{front=true,back=true}={}) {
 const STRIPS=[['top strip',{x0:0,x1:1,y0:0,y1:0.4}],
               ['middle strip',{x0:0,x1:1,y0:0.3,y1:0.7}],
               ['bottom strip',{x0:0,x1:1,y0:0.6,y1:1}]];
+// Diagnostic record of one retry round: which sides were sent, what each reader said, the outcome. Text only:
+// never images, keys or customer data (2026-12-12, reviewer specification).
+// Model output is never logged as free text: a serial is kept only in the n/d digit form, a side only as
+// front/back; anything else becomes "unrecognized"/"other".
+export function diagSerial(v) {
+ if(v===null||v===undefined) return null;
+ const m=String(v).trim().match(/^(\d{1,5})\s*\/\s*(\d{1,5})$/);
+ return m?`${m[1]}/${m[2]}`:'unrecognized';
+}
+export function diagSide(v) {
+ if(v===null||v===undefined) return null;
+ const t=String(v).trim().toLowerCase();
+ return t==='front'||t==='back'?t:'other';
+}
+const roundRecord=(name,sentSides,reads,models,serial,unsent)=>({name,sentSides,
+ reads:[models.fast,models.strong].map((model,i)=>({model,serial:diagSerial(reads[i]?.stampedSerial),side:diagSide(reads[i]?.stampedSerialSide),isDate:typeof reads[i]?.isDate==='boolean'?reads[i].isDate:null,answered:Boolean(reads[i])})),
+ agreed:serial?serial.text:null,...(unsent?{refusedUnsentSide:unsent}:{})});
 export async function readSerialFromPhotos(front,back,askVision,models,crop=cropAndEnlarge,{side=null}={}) {
+ const rounds=[];
+ const out=await readSerialRounds(front,back,askVision,models,crop,side,rounds);
+ return {...out,rounds};
+}
+async function readSerialRounds(front,back,askVision,models,crop,side,rounds) {
  try {
   // Start with only the four enlarged upper corners: most serial stamps are
   // here, and sending ten images to two vision models slows every scan.
@@ -59,6 +81,7 @@ Find a physical foil-stamped serial number. Transcribe EACH digit separately, th
    const serial=agreeSerialReads(reads,sentSides);
    // Both readers agree on a serial, but on a side they were not shown: refused, and recorded.
    const unsentSide=!serial && agreeSerialReads(reads,['front','back']) ? reads[0].stampedSerialSide : null;
+   rounds.push(roundRecord(name,sentSides,reads,models,serial,unsentSide));
    return {status:'ok',reads,serial,sentSides,...(unsentSide?{refusedUnsentSide:unsentSide}:{})};
   };
   // Stamp side clear (2026-12-12, Gary-approved offline change): read all three strips of that side in one round

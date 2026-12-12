@@ -13,7 +13,7 @@ import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
 import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS, refusalReason, requestParams } from "./_lib/ai-models.js";
 import { writeScanLog, countApiCalls } from "./_lib/scan-log.js";
 import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
-import { clearStampSide, readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
+import { clearStampSide, diagSerial, diagSide, readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
 import { readCopyrightCloseup } from "./_lib/copyright-closeup.js";
 import { ebayConfigured, ebaySearch } from "./ebay-browse.js";
 // Pricing safety v3: one gate, eligibility before any request, per-scan caps, exact records, final backstop.
@@ -711,7 +711,7 @@ const SERIAL_SCHEMA = {
 // Anything else is removed. A missing serial is safer than an invented one.
 // photos: which sides were supplied. A serial the checks place on a side with no photo is removed (2026-12-12).
 function applySerialCheck(card, checks, warnings, photos = { front: true, back: true }) {
-  if (!cleanPart(card.serialNumber) && !card.numberedTo) return;
+  if (!cleanPart(card.serialNumber) && !card.numberedTo) return { accepted: false, code: "no_serial", reason: "No serial was reported, so there was nothing to check." };
 
   const claimed = parseSerial(card.serialNumber);
   const valid = (checks || []).filter(Boolean);
@@ -732,24 +732,26 @@ function applySerialCheck(card, checks, warnings, photos = { front: true, back: 
   const same = (r) => r && claimed && r.num === claimed.num && r.den === claimed.den;
   const shown = valid.map((c) => `"${c.stampedSerial ?? "none"}"`).join(" and ");
 
-  let reason = null;
-  if (valid.length < 2) reason = "Serial number removed: the serial checks could not run.";
-  else if (!claimed) reason = `Serial number removed: "${card.serialNumber}" is not a valid serial.`;
-  else if (reads.some((r) => !r)) reason = `Serial number removed: not every check found a stamped serial (checks read ${shown}).`;
-  else if (!reads.every(same)) reason = `Serial number removed: the checks read ${shown}, not "${card.serialNumber}".`;
-  else if (!sides[0] || sides.some((x) => x !== sides[0])) reason = "Serial number removed: the checks did not agree on where the serial is printed.";
-  else if (!(sides[0] === "front" || sides[0] === "back") || !photos?.[sides[0]]) reason = `Serial number removed: the checks put the serial on the ${sides[0]}, but no ${sides[0]} photo was supplied.`;
-  else if (fromDate) reason = `Serial number removed: "${card.serialNumber}" uses numbers from the printed date ${[...new Set(dates)].join(", ")}. If the card really has a stamped serial, enter it manually.`;
+  let reason = null, code = null;
+  if (valid.length < 2) { code = "checks_missing"; reason = "Serial number removed: the serial checks could not run."; }
+  else if (!claimed) { code = "invalid_serial"; reason = `Serial number removed: "${card.serialNumber}" is not a valid serial.`; }
+  else if (reads.some((r) => !r)) { code = "check_found_no_serial"; reason = `Serial number removed: not every check found a stamped serial (checks read ${shown}).`; }
+  else if (!reads.every(same)) { code = "checks_disagree_digits"; reason = `Serial number removed: the checks read ${shown}, not "${card.serialNumber}".`; }
+  else if (!sides[0] || sides.some((x) => x !== sides[0])) { code = "checks_disagree_side"; reason = "Serial number removed: the checks did not agree on where the serial is printed."; }
+  else if (!(sides[0] === "front" || sides[0] === "back") || !photos?.[sides[0]]) { code = "side_photo_missing"; reason = `Serial number removed: the checks put the serial on the ${sides[0]}, but no ${sides[0]} photo was supplied.`; }
+  else if (fromDate) { code = "serial_from_date"; reason = `Serial number removed: "${card.serialNumber}" uses numbers from the printed date ${[...new Set(dates)].join(", ")}. If the card really has a stamped serial, enter it manually.`; }
 
   if (reason) {
     card.serialNumber = null;
     card.numberedTo = null;
     if (card.evidence) card.evidence.serialNumberText = null;
     warnings.push(reason);
-  } else {
-    card.numberedTo = claimed.den;
-    warnings.push(`Serial ${card.serialNumber} confirmed by two separate checks (${sides[0]}).`);
+    return { accepted: false, code, reason };
   }
+  card.numberedTo = claimed.den;
+  const confirmed = `Serial ${card.serialNumber} confirmed by two separate checks (${sides[0]}).`;
+  warnings.push(confirmed);
+  return { accepted: true, code: "confirmed_two_checks", reason: confirmed };
 }
 
 // Second, independent read for card number, product/set name, and parallel.
@@ -902,6 +904,57 @@ function resolveCardNumber(earlier, strongText) {
   };
 }
 
+// A reason or warning for the log, built only from known words (2026-12-12 review). Model output can reach warning
+// texts (quoted or unquoted: a parallel name, a reported side, a printed date), so nothing free-form is kept:
+// quoted values become an n/d serial or "unrecognized"; other tokens are kept only if they are an n/d serial, a
+// plain number, or a word from the fixed vocabulary of the scanner's own serial/parallel messages; anything else
+// becomes "[?]". The user-facing warnings are unchanged.
+const DIAG_WORDS = new Set(("serial number removed the checks could not run is not a valid every check found stamped "
+  + "read did agree on where printed put but no photo was supplied uses numbers from date if card really has enter it "
+  + "manually confirmed by two separate front back numbered-to numbered to was of from close-up close up reads agree "
+  + "both ai readers are same model so independent enlarged photos used placed side they were shown physical recovered "
+  + "automatically independent retake closer with less glare parallel probably checklist closer look add a confirm "
+  + "set only for this needs verification before pricing cardsight suggests removed looks like base card color or "
+  + "special finish it unconfirmed none in an and on at not be any there may more than one card read checks "
+  + "enlarged-photo full-card retry ran rounds without agreeing refused failed answered remained final see warnings "
+  + "earlier removal reported or no").split(/\s+/));
+function diagReason(text) {
+  if (typeof text !== "string") return null;
+  // Split on quotes WITHOUT any marker: even parts are free text (vocabulary-filtered), odd parts are quoted values
+  // (reduced to an n/d serial or "unrecognized"). No input text can be mistaken for a quoted value (2026-12-12:
+  // the earlier "QVAL" marker could be forged by model output).
+  const parts = text.split(/"([^"]*)"/);
+  const out = parts.map((part, i) => {
+    if (i % 2 === 1) return `"${part === "none" ? "none" : diagSerial(part) ?? "none"}"`;
+    return part.split(/\s+/).filter(Boolean).map((tok) => {
+      const [, pre, core, post] = tok.match(/^([(]?)(.*?)([.,:;)]*)$/);
+      const ok = core === "" || /^\d{1,5}(\/\d{1,5})?$/.test(core) || /^\/\d{1,5}$/.test(core) || DIAG_WORDS.has(core.toLowerCase());
+      return pre + (ok ? core : "[?]") + post;
+    }).join(" ");
+  });
+  return out.join(" ").replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+// Per-scan OpenAI delivery counts for the scan log (diagnostics only), keyed by the scan's spending guard.
+const openaiStats = new WeakMap();
+// Request counts for the log. attempts = units the guard took; authorized = attempts the daily counter allowed
+// (the request was then handed to OpenAI); refused = never sent, with the reason; responded = OpenAI answered
+// (proves transmission); noResponse = authorized but no answer (connection failure/timeout: delivery unknown).
+function openaiRequestCounts(guard) {
+  const g = guard?.snapshot?.();
+  if (!g) return { openaiAttempts: null, openaiAuthorized: null, openaiRefused: null, openaiResponded: null, openaiNoResponse: null };
+  const refused = (g.refused || []).filter((r) => r.startsWith("A:openai:"));
+  const attempts = g.attempts?.["A:openai"] ?? 0;
+  const st = openaiStats.get(guard) || { responded: 0, noResponse: 0, errorStatuses: [] };
+  return { openaiAttempts: attempts, openaiAuthorized: attempts - refused.length, openaiRefused: refused,
+    openaiResponded: st.responded, openaiNoResponse: st.noResponse, openaiErrorStatuses: st.errorStatuses.slice(0, 10) };
+}
+function openaiStatsFor(guard) {
+  if (!guard) return null;
+  if (!openaiStats.has(guard)) openaiStats.set(guard, { responded: 0, noResponse: 0, errorStatuses: [] });
+  return openaiStats.get(guard);
+}
+
 // ---- Shared OpenAI vision call with one retry on rate limits ----
 async function askVision({ model, prompt, name, schema, frontImage, backImage, maxTokens, extraImages }) {
   // Refused before sending (api/_lib/ai-models.js). If either reader's setting is not allowlisted, no request is sent at all.
@@ -922,12 +975,23 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
   const call = async () => {
     const client = getOpenAI(); // no key -> "provider unavailable" BEFORE any spending unit is taken (2026-12-09)
     await requireSpend("openai", "A:openai");
-    return client.chat.completions.create({
-      model,
-      messages: [{ role: "user", content }],
-      response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-      ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
-    });
+    // Diagnostics only (2026-12-12): after the guard authorized the request, record whether OpenAI answered.
+    // An HTTP status (success or error) proves the request reached OpenAI; a connection failure or timeout does
+    // not tell us, so it is counted separately as "no response". Never changes what is sent or returned.
+    const stats = openaiStatsFor(currentSpendGuard());
+    try {
+      const out = await client.chat.completions.create({
+        model,
+        messages: [{ role: "user", content }],
+        response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+        ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
+      });
+      if (stats) stats.responded += 1;
+      return out;
+    } catch (e) {
+      if (stats) { if (Number.isInteger(e?.status)) { stats.responded += 1; stats.errorStatuses.push(e.status); } else stats.noResponse += 1; }
+      throw e;
+    }
   };
 
   let completion;
@@ -1741,6 +1805,21 @@ Strict rules:
     ]);
 
     mark("vision");
+    // Serial diagnostics (2026-12-12, reviewer specification): text only - models, reported serials and sides,
+    // retry rounds, the final decision and its exact reason. Never images, keys or customer data. Logging only:
+    // nothing below reads this object to make a decision.
+    const serialDiag = {
+      photos: { front: Boolean(frontImage), back: Boolean(backImage) },
+      fullCard: [
+        { reader: "main", model: visionModels().fast, serial: diagSerial(scanResult?.serialNumber), numberedTo: Number.isInteger(scanResult?.numberedTo) ? scanResult.numberedTo : null, side: null, answered: Boolean(scanResult) },
+        { reader: "combined_check", model: visionModels().fast, serial: diagSerial(combinedCheck?.stampedSerial), side: diagSide(combinedCheck?.stampedSerialSide), answered: Boolean(combinedCheck) },
+        { reader: "strong_check", model: visionModels().strong, serial: diagSerial(strongCheck?.stampedSerial), side: diagSide(strongCheck?.stampedSerialSide), answered: Boolean(strongCheck) },
+      ],
+      independentReaders: visionModels().independent,
+      retry: { ran: false, reason: null },
+      closeup: { ran: false },
+      decision: null,
+    };
     if (!scanResult) {
       throw new Error("OpenAI returned an empty identification.");
     }
@@ -1846,12 +1925,20 @@ Strict rules:
     // costs ~40s, which is too slow for a live break.
     const serialHint = Boolean(mainSerial || checkA || checkB || scanResult.numberedTo || cleanPart(scanResult.serialNumber)
       || cleanPart(combinedCheck?.stampedSerial) || cleanPart(strongCheck?.stampedSerial));
-    if (!serialImage && serialHint && (!mainSerial || !sameSerial(mainSerial, checkA) || !sameSerial(mainSerial, checkB))) {
+    const retryNeeded = !serialImage && serialHint && (!mainSerial || !sameSerial(mainSerial, checkA) || !sameSerial(mainSerial, checkB));
+    serialDiag.retry.reason = serialImage ? "skipped: a close-up serial photo was supplied"
+      : !serialHint ? "skipped: none of the three full-card reads reported a serial"
+      : !retryNeeded ? "skipped: all three full-card reads agree on the serial"
+      : "ran: the full-card reads missed or disagree on the serial";
+    if (retryNeeded) {
+      const targetSide = clearStampSide([combinedCheck, strongCheck], { front: Boolean(frontImage), back: Boolean(backImage) });
       serialPhotoRetry = await readSerialFromPhotos(frontImage, backImage, askVision, {
         fast: visionModels().fast,
         strong: visionModels().strong,
-      }, undefined, { side: clearStampSide([combinedCheck, strongCheck], { front: Boolean(frontImage), back: Boolean(backImage) }) });
+      }, undefined, { side: targetSide });
       mark("serialRetry");
+      serialDiag.retry = { ...serialDiag.retry, ran: true, targetedSide: targetSide, rounds: serialPhotoRetry.rounds || [],
+        agreed: diagSerial(serialPhotoRetry.serial?.text), status: serialPhotoRetry.status ?? null };
       const unsentSide = serialPhotoRetry.refusedUnsentSide || serialPhotoRetry.fallback?.refusedUnsentSide;
       if (!serialPhotoRetry.serial && unsentSide) {
         detailWarnings.push(`Serial read from enlarged photos was not used: both readers placed it on the ${unsentSide}, a side they were not shown.`);
@@ -1859,6 +1946,7 @@ Strict rules:
       if (serialPhotoRetry.serial && !visionModels().independent) {
         detailWarnings.push("Serial read from enlarged photos was not used: both AI readers are the same model, so the two reads are not independent.");
         serialPhotoRetry = { ...serialPhotoRetry, serial: null, status: "not_independent" };
+        serialDiag.retry.notUsed = "both AI readers are the same model";
       }
       if (serialPhotoRetry.serial) {
         const stamp = serialPhotoRetry.serial;
@@ -1900,6 +1988,8 @@ Strict rules:
         detailWarnings.push(`Serial close-up could not be confirmed (reads: ${shown}). Retake it closer, with less glare.`);
       }
       verification_closeup = { reads: [c1, c2] };
+      serialDiag.closeup = { ran: true, reads: [[visionModels().fast, c1], [visionModels().strong, c2]].map(([model, c]) =>
+        ({ model, serial: diagSerial(c?.stampedSerial), isDate: typeof c?.isDate === "boolean" ? c.isDate : null, answered: Boolean(c) })), confirmed: diagSerial(closeupSerial?.text) };
     }
     // Close-up result replaces whatever the full-card scan said about the serial.
     if (serialImage) {
@@ -2013,10 +2103,38 @@ Strict rules:
     // (Skipped when a close-up photo already confirmed or ruled out the serial.)
     if (!serialImage && (cleanPart(scanResult.serialNumber) || scanResult.numberedTo)) {
       const serialChecks = serialPhotoRetry?.serial ? serialPhotoRetry.reads : [combinedCheck, strongCheck];
-      applySerialCheck(scanResult, serialChecks, verification.warnings, { front: Boolean(frontImage), back: Boolean(backImage) });
+      const serialDecision = applySerialCheck(scanResult, serialChecks, verification.warnings, { front: Boolean(frontImage), back: Boolean(backImage) });
+      serialDiag.decision = { stage: serialPhotoRetry?.serial ? "enlarged_photo_reads" : "full_card_checks", accepted: serialDecision.accepted,
+        code: serialDecision.code, reason: diagReason(serialDecision.reason) };
       verification.serialCheck = serialChecks.map((c) =>
         c ? { stampedSerial: c.stampedSerial, side: c.stampedSerialSide, slashTexts: c.slashTexts } : null,
       );
+    }
+    {
+      const unsent = serialPhotoRetry?.refusedUnsentSide || serialPhotoRetry?.fallback?.refusedUnsentSide;
+      const retryResult = !serialPhotoRetry ? "not_run"
+        : serialPhotoRetry.status === "not_independent" ? "not_used_same_model"
+        : serialPhotoRetry.serial ? "agreed"
+        : unsent ? "refused_unsent_side"
+        : serialPhotoRetry.status === "error" ? "error"
+        : "no_agreement";
+      const retryText = {
+        not_used_same_model: "the enlarged-photo reads agreed but came from the same model, so they were not used",
+        refused_unsent_side: `the enlarged-photo readers placed the serial on the ${diagSide(unsent)}, a side they were not shown, so it was refused`,
+        error: "the enlarged-photo retry failed before both readers answered",
+        no_agreement: `the enlarged-photo retry ran ${serialDiag.retry.rounds?.length ?? 0} rounds without two readers agreeing on a shown side`,
+      }[retryResult];
+      if (!serialDiag.decision) {
+        serialDiag.decision = serialImage
+          ? { stage: "closeup_photo", accepted: Boolean(closeupSerial), code: closeupSerial ? "closeup_confirmed" : "closeup_not_confirmed",
+              reason: closeupSerial ? `Serial ${diagSerial(closeupSerial.text)} confirmed from the close-up photo by two separate reads.` : "Serial close-up could not be confirmed by two separate reads." }
+          : retryText
+            ? { stage: "enlarged_photo_reads", accepted: false, code: `retry_${retryResult}`, reason: `No serial confirmed: ${retryText}; no serial remained for the final check (see warnings for any earlier removal).` }
+            : { stage: "none", accepted: false, code: "no_serial_remaining", reason: "No serial remained for the final check (none reported, or removed earlier: see warnings)." };
+      } else if (retryText) {
+        serialDiag.decision.retryNote = retryText; // the retry failed; the full-card checks then decided
+      }
+      serialDiag.decision.retryResult = retryResult;
     }
     // Parallel is resolved AFTER the serial checks, so an invented serial can never pick a parallel.
     verification.parallelId = catalog.parallelConfirmed
@@ -2561,11 +2679,15 @@ Strict rules:
       : "No prices auto-pulled. Use the sold-comps link below.";
 
     scanReservation = null; // A completed result legitimately consumes one scan.
-    logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, pricingLocal, catalog, photoColor: combinedCheck?.parallelColor });
+    logScanSummary({ startedAt, phases: { ...phases, serialDiag }, scanResult, verification, confidence, comps, market, identityTrusted, pricingLocal, catalog, photoColor: combinedCheck?.parallelColor });
     const keep = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? null]));
     const cardsightCalls = takeCardsightCalls();
     const [scanLogId] = await Promise.all([writeScanLog({
-      user_id: member?.id || null, ms: Date.now() - startedAt, phases: { ...phases, cardsightCalls, openaiAttempts: currentSpendGuard()?.snapshot()?.attempts?.["A:openai"] ?? null, serialRetryTargeted: serialPhotoRetry?.targeted ? 1 : 0 },
+      user_id: member?.id || null, ms: Date.now() - startedAt, phases: { ...phases, cardsightCalls, ...openaiRequestCounts(currentSpendGuard()), serialRetryTargeted: serialPhotoRetry?.targeted ? 1 : 0,
+        serialDiag: { ...serialDiag, final: { serial: diagSerial(scanResult.serialNumber), numberedTo: Number.isInteger(scanResult.numberedTo) ? scanResult.numberedTo : null },
+          // Every serial / numbered-to warning the scan produced, from any step, in order (sanitized): the full trail
+          // of why a serial was kept or removed, including removals made before the serial checks.
+          warnings: (verification?.warnings || []).filter((w) => /serial|numbered-to|numbered to/i.test(String(w))).slice(0, 12).map(diagReason) } },
       card: keep(scanResult, ["year", "brand", "set", "player", "cardNumber", "parallel", "numberedTo", "serialNumber", "autograph", "memorabilia", "rookie"]),
       verification: verification?.status ?? null, confidence: confidence ?? null,
       catalog_card_id: catalog?.soldLookup?.cardId || catalog?.match?.id || catalog?.detailsLookup?.match?.id || null,
