@@ -13,7 +13,7 @@ import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
 import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS, refusalReason, requestParams } from "./_lib/ai-models.js";
 import { writeScanLog, countApiCalls } from "./_lib/scan-log.js";
 import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
-import { readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
+import { clearStampSide, readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
 import { readCopyrightCloseup } from "./_lib/copyright-closeup.js";
 import { ebayConfigured, ebaySearch } from "./ebay-browse.js";
 // Pricing safety v3: one gate, eligibility before any request, per-scan caps, exact records, final backstop.
@@ -1848,7 +1848,7 @@ Strict rules:
       serialPhotoRetry = await readSerialFromPhotos(frontImage, backImage, askVision, {
         fast: visionModels().fast,
         strong: visionModels().strong,
-      });
+      }, undefined, { side: clearStampSide([combinedCheck, strongCheck], { front: Boolean(frontImage), back: Boolean(backImage) }) });
       mark("serialRetry");
       if (serialPhotoRetry.serial && !visionModels().independent) {
         detailWarnings.push("Serial read from enlarged photos was not used: both AI readers are the same model, so the two reads are not independent.");
@@ -2559,7 +2559,7 @@ Strict rules:
     const keep = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? null]));
     const cardsightCalls = takeCardsightCalls();
     const [scanLogId] = await Promise.all([writeScanLog({
-      user_id: member?.id || null, ms: Date.now() - startedAt, phases: { ...phases, cardsightCalls },
+      user_id: member?.id || null, ms: Date.now() - startedAt, phases: { ...phases, cardsightCalls, openaiAttempts: currentSpendGuard()?.snapshot()?.attempts?.["A:openai"] ?? null, serialRetryTargeted: serialPhotoRetry?.targeted ? 1 : 0 },
       card: keep(scanResult, ["year", "brand", "set", "player", "cardNumber", "parallel", "numberedTo", "serialNumber", "autograph", "memorabilia", "rookie"]),
       verification: verification?.status ?? null, confidence: confidence ?? null,
       catalog_card_id: catalog?.soldLookup?.cardId || catalog?.match?.id || catalog?.detailsLookup?.match?.id || null,

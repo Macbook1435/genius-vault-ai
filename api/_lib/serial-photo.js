@@ -17,14 +17,31 @@ export function agreeSerialReads(reads) {
   ? {...x,side:a.stampedSerialSide} : null;
 }
 // Retry the original photos automatically. No catalog name or print run is supplied to the readers.
-export async function readSerialFromPhotos(front,back,askVision,models,crop=cropAndEnlarge) {
+// The stamp's side counts as clear only when BOTH independent full-card checks report a stamped serial on the
+// same side ("front" or "back"), and that side has a photo. Anything else (a check missing or failed, no side,
+// sides that disagree) = not clear, and the retry runs exactly as before. The side only decides where to look:
+// the digits must still be read again and agree between the two readers.
+export function clearStampSide(checks,{front=true,back=true}={}) {
+ const list=Array.isArray(checks)?checks:[];
+ if(list.length<2) return null;
+ const sides=list.map(c=>c && serialValue(c.stampedSerial) && typeof c.stampedSerialSide==='string'
+  ? c.stampedSerialSide.trim().toLowerCase() : null);
+ if(!sides.every(s=>s==='front'||s==='back')) return null;
+ if(!sides.every(s=>s===sides[0])) return null;
+ if((sides[0]==='front' && !front) || (sides[0]==='back' && !back)) return null;
+ return sides[0];
+}
+const STRIPS=[['top strip',{x0:0,x1:1,y0:0,y1:0.4}],
+              ['middle strip',{x0:0,x1:1,y0:0.3,y1:0.7}],
+              ['bottom strip',{x0:0,x1:1,y0:0.6,y1:1}]];
+export async function readSerialFromPhotos(front,back,askVision,models,crop=cropAndEnlarge,{side=null}={}) {
  try {
   // Start with only the four enlarged upper corners: most serial stamps are
   // here, and sending ten images to two vision models slows every scan.
-  const readRegions=async(regions,name)=>{
+  const readRegions=async(regions,name,only=null)=>{
    const images=[],labels=[];
    for(const [side,photo] of [['front',front],['back',back]]) {
-    if(!photo) continue;
+    if(!photo || (only && side!==only)) continue;
     for(const [label,region] of regions) {
      images.push(await crop(photo,region,{padX:0,padY:0,targetWidth:2048}));
      labels.push(`${images.length}: ${side}, ${label}`);
@@ -37,16 +54,25 @@ Find a physical foil-stamped serial number. Transcribe EACH digit separately, th
    const reads=await Promise.all([read(models.fast),read(models.strong)]);
    return {status:'ok',reads,serial:agreeSerialReads(reads)};
   };
+  // Stamp side clear (2026-12-12, Gary-approved offline change): read all three strips of that side in one round
+  // (2 requests). On a miss, read the three strips of the other side (2 more). Together these are the same six strips
+  // as the full round below, so the most this path can send is 4, the same as before; a hit costs 2 instead of 4.
+  if(side==='front' || side==='back') {
+   const other=side==='front'?'back':'front';
+   const hit=await readRegions(STRIPS,'serial_side_retry',side);
+   if(hit.serial || hit.status==='no_photo') return {...hit,targeted:side};
+   const otherPhoto=other==='front'?front:back;
+   if(!otherPhoto) return {...hit,targeted:side};
+   const second=await readRegions(STRIPS,'serial_other_side_retry',other);
+   return second.serial ? {...second,targeted:side} : {...hit,targeted:side,fallback:second};
+  }
   const corners=[['upper left',{x0:0,x1:0.46,y0:0,y1:0.48}],
                  ['upper right',{x0:0.54,x1:1,y0:0,y1:0.48}]];
   const first=await readRegions(corners,'serial_corner_retry');
   if(first.serial || first.status==='no_photo') return first;
   // Only on a miss: inspect the remaining full-width strips, including
   // bottom corners and middle stamps. This avoids a second call on successes.
-  const strips=[['top strip',{x0:0,x1:1,y0:0,y1:0.4}],
-                ['middle strip',{x0:0,x1:1,y0:0.3,y1:0.7}],
-                ['bottom strip',{x0:0,x1:1,y0:0.6,y1:1}]];
-  const second=await readRegions(strips,'serial_full_retry');
+  const second=await readRegions(STRIPS,'serial_full_retry');
   return second.serial ? second : {...first,fallback:second};
  } catch(e) {return {status:'error',reads:[],serial:null};}
 }
