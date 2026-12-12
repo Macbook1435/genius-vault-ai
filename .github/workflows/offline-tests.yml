@@ -44,3 +44,5 @@ jobs:
         run: node tests/manual-entry.browser.mjs
       - name: Test duplicate-scan protection (app side) in real Chromium (no AI calls)
         run: node tests/duplicate-scan.browser.mjs
+      - name: Test photo previews never widen the page (iPhone zoom regression, no AI calls)
+        run: node tests/photo-preview-layout.browser.mjs
