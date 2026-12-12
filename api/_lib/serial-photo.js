@@ -10,10 +10,13 @@ export function serialValue(text) {
  const num=Number(m[1]),den=Number(m[2]);
  return num>0 && den>=num ? {num,den,text:m[1]+'/'+m[2]} : null;
 }
-export function agreeSerialReads(reads) {
+// sentSides: the sides whose photos were actually sent to the readers in this round (2026-12-12, Gary-approved).
+// A reading placed on a side the readers were never shown is refused: it means the readers are confused.
+export function agreeSerialReads(reads,sentSides=['front','back']) {
  const [a,b]=reads||[],x=serialValue(a?.stampedSerial),y=serialValue(b?.stampedSerial);
+ const sent=(Array.isArray(sentSides)?sentSides:[]).filter(s=>s==='front'||s==='back');
  return x && y && !a.isDate && !b.isDate && x.num===y.num && x.den===y.den
-  && ['front','back'].includes(a.stampedSerialSide) && a.stampedSerialSide===b.stampedSerialSide
+  && sent.includes(a.stampedSerialSide) && a.stampedSerialSide===b.stampedSerialSide
   ? {...x,side:a.stampedSerialSide} : null;
 }
 // Retry the original photos automatically. No catalog name or print run is supplied to the readers.
@@ -39,9 +42,10 @@ export async function readSerialFromPhotos(front,back,askVision,models,crop=crop
   // Start with only the four enlarged upper corners: most serial stamps are
   // here, and sending ten images to two vision models slows every scan.
   const readRegions=async(regions,name,only=null)=>{
-   const images=[],labels=[];
+   const images=[],labels=[],sentSides=[];
    for(const [side,photo] of [['front',front],['back',back]]) {
     if(!photo || (only && side!==only)) continue;
+    sentSides.push(side);
     for(const [label,region] of regions) {
      images.push(await crop(photo,region,{padX:0,padY:0,targetWidth:2048}));
      labels.push(`${images.length}: ${side}, ${label}`);
@@ -52,7 +56,10 @@ export async function readSerialFromPhotos(front,back,askVision,models,crop=crop
 Find a physical foil-stamped serial number. Transcribe EACH digit separately, then return the exact number as printed (e.g. 371/375 is NOT 037/375). Inspect the numerator carefully for faint, overlapping, or stylized digits. Never infer digits from the parallel, checklist, card number, or another listing. Dates and copyright text are not serials. If any digit is unclear, return null, not a guess. Report which side shows the stamp.`;
    const read=model=>askVision({model,name,schema,maxTokens:180,frontImage:images[0],extraImages:images.slice(1),prompt}).catch(()=>null);
    const reads=await Promise.all([read(models.fast),read(models.strong)]);
-   return {status:'ok',reads,serial:agreeSerialReads(reads)};
+   const serial=agreeSerialReads(reads,sentSides);
+   // Both readers agree on a serial, but on a side they were not shown: refused, and recorded.
+   const unsentSide=!serial && agreeSerialReads(reads,['front','back']) ? reads[0].stampedSerialSide : null;
+   return {status:'ok',reads,serial,sentSides,...(unsentSide?{refusedUnsentSide:unsentSide}:{})};
   };
   // Stamp side clear (2026-12-12, Gary-approved offline change): read all three strips of that side in one round
   // (2 requests). On a miss, read the three strips of the other side (2 more). Together these are the same six strips

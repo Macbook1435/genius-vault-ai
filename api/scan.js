@@ -709,7 +709,8 @@ const SERIAL_SCHEMA = {
 //  - both reads put it on the same side of the card,
 //  - its numbers do not come from a printed date (e.g. "09/25" from "9/14/25").
 // Anything else is removed. A missing serial is safer than an invented one.
-function applySerialCheck(card, checks, warnings) {
+// photos: which sides were supplied. A serial the checks place on a side with no photo is removed (2026-12-12).
+function applySerialCheck(card, checks, warnings, photos = { front: true, back: true }) {
   if (!cleanPart(card.serialNumber) && !card.numberedTo) return;
 
   const claimed = parseSerial(card.serialNumber);
@@ -737,6 +738,7 @@ function applySerialCheck(card, checks, warnings) {
   else if (reads.some((r) => !r)) reason = `Serial number removed: not every check found a stamped serial (checks read ${shown}).`;
   else if (!reads.every(same)) reason = `Serial number removed: the checks read ${shown}, not "${card.serialNumber}".`;
   else if (!sides[0] || sides.some((x) => x !== sides[0])) reason = "Serial number removed: the checks did not agree on where the serial is printed.";
+  else if (!(sides[0] === "front" || sides[0] === "back") || !photos?.[sides[0]]) reason = `Serial number removed: the checks put the serial on the ${sides[0]}, but no ${sides[0]} photo was supplied.`;
   else if (fromDate) reason = `Serial number removed: "${card.serialNumber}" uses numbers from the printed date ${[...new Set(dates)].join(", ")}. If the card really has a stamped serial, enter it manually.`;
 
   if (reason) {
@@ -1850,6 +1852,10 @@ Strict rules:
         strong: visionModels().strong,
       }, undefined, { side: clearStampSide([combinedCheck, strongCheck], { front: Boolean(frontImage), back: Boolean(backImage) }) });
       mark("serialRetry");
+      const unsentSide = serialPhotoRetry.refusedUnsentSide || serialPhotoRetry.fallback?.refusedUnsentSide;
+      if (!serialPhotoRetry.serial && unsentSide) {
+        detailWarnings.push(`Serial read from enlarged photos was not used: both readers placed it on the ${unsentSide}, a side they were not shown.`);
+      }
       if (serialPhotoRetry.serial && !visionModels().independent) {
         detailWarnings.push("Serial read from enlarged photos was not used: both AI readers are the same model, so the two reads are not independent.");
         serialPhotoRetry = { ...serialPhotoRetry, serial: null, status: "not_independent" };
@@ -2007,7 +2013,7 @@ Strict rules:
     // (Skipped when a close-up photo already confirmed or ruled out the serial.)
     if (!serialImage && (cleanPart(scanResult.serialNumber) || scanResult.numberedTo)) {
       const serialChecks = serialPhotoRetry?.serial ? serialPhotoRetry.reads : [combinedCheck, strongCheck];
-      applySerialCheck(scanResult, serialChecks, verification.warnings);
+      applySerialCheck(scanResult, serialChecks, verification.warnings, { front: Boolean(frontImage), back: Boolean(backImage) });
       verification.serialCheck = serialChecks.map((c) =>
         c ? { stampedSerial: c.stampedSerial, side: c.stampedSerialSide, slashTexts: c.slashTexts } : null,
       );
