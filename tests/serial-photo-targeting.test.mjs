@@ -44,7 +44,7 @@ test("side is not clear when the checks conflict, are missing, or report no read
 });
 
 // ---- Targeted path ----
-test("front stamp, readers agree: one round of the front strips only = 2 requests (was 4 on a corner miss)", async () => {
+test("front stamp, readers agree: one round of the front grid only = 2 requests", async () => {
   const h = harness(() => read("35/49", "front"));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "front" });
   assert.equal(out.serial.text, "35/49");
@@ -53,12 +53,12 @@ test("front stamp, readers agree: one round of the front strips only = 2 request
   assert.equal(h.calls.length, 2);
   assert.deepEqual(h.calls.map((c) => c.model).sort(), ["reader-a", "reader-b"], "two different readers");
   assert.deepEqual(photosIn(h.crops), ["front"], "back photo not sent");
-  assert.equal(h.crops.length, 3, "top, middle and bottom strips");
-  assert.ok(h.calls.every((c) => c.extraImages.length === 2));
-  assert.ok(h.calls.every((c) => c.name === "serial_side_retry"));
+  assert.equal(h.crops.length, 9, "the 3 x 3 grid of the front");
+  assert.ok(h.calls.every((c) => c.extraImages.length === 8));
+  assert.ok(h.calls.every((c) => c.name === "serial_grid_side_retry"));
 });
 
-test("back stamp, readers agree: only the back photo is enlarged", async () => {
+test("back stamp, readers agree: only the back photo is cropped", async () => {
   const h = harness(() => read("112/199", "back"));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "back" });
   assert.equal(out.serial.text, "112/199");
@@ -71,7 +71,7 @@ test("two-reader agreement is unchanged: digits that differ are not accepted", a
   const h = harness(({ model }) => read(model === "reader-a" ? "35/49" : "36/49", "front"));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "front" });
   assert.equal(out.serial, null);
-  assert.equal(h.calls.length, 4, "front strips, then back strips; never more than before");
+  assert.equal(h.calls.length, 4, "front grid, then back grid; never more than before");
 });
 
 test("unreadable stamp (readers return null) gives no serial and at most 4 requests", async () => {
@@ -88,14 +88,14 @@ test("a date is never taken as a serial on the targeted path", async () => {
   assert.equal(out.serial, null);
 });
 
-test("wrong side hint: the other side's strips are read and must still agree", async () => {
-  const h = harness(({ name }) => (name === "serial_other_side_retry" ? read("7/25", "back") : read(null, null)));
+test("wrong side hint: the other side's grid is read and must still agree", async () => {
+  const h = harness(({ name }) => (name === "serial_grid_other_side_retry" ? read("7/25", "back") : read(null, null)));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "front" });
   assert.equal(out.serial.text, "7/25");
   assert.equal(out.serial.side, "back");
   assert.equal(h.calls.length, 4);
   assert.deepEqual(photosIn(h.crops), ["front", "back"]);
-  assert.equal(h.crops.length, 6, "together the same six strips as the full round");
+  assert.equal(h.crops.length, 18, "together both sides' full grids");
 });
 
 test("only one photo: the targeted path stops after that side (2 requests)", async () => {
@@ -111,37 +111,29 @@ test("a reader that fails (for example the daily limit) leaves the serial unconf
   assert.equal(out.serial, null);
 });
 
-// ---- Fallback (side not clear) is exactly as before ----
-test("no side: corners of both sides first; a hit stops there (2 requests)", async () => {
+// ---- Side not clear: one round with both sides' grids (was corners then strips) ----
+test("no side: both sides' grids in one round (2 requests, 18 crops)", async () => {
   const h = harness(() => read("33/250", "front"));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop);
   assert.equal(out.serial.text, "33/250");
   assert.equal(out.targeted, undefined);
   assert.equal(h.calls.length, 2);
-  assert.equal(h.crops.length, 4, "upper left and right of front and back");
-  assert.ok(h.calls.every((c) => c.name === "serial_corner_retry"));
+  assert.equal(h.crops.length, 18, "3 x 3 grid of front and back");
+  assert.deepEqual(photosIn(h.crops), ["front", "back"]);
+  assert.ok(h.calls.every((c) => c.name === "serial_grid_retry" && c.extraImages.length === 17));
 });
 
-test("no side: a corner miss then reads all six strips (4 requests), as before", async () => {
-  const h = harness(({ name }) => (name === "serial_full_retry" ? read("35/49", "front") : read(null, null)));
-  const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: null });
-  assert.equal(out.serial.text, "35/49");
-  assert.equal(h.calls.length, 4);
-  assert.equal(h.crops.length, 10);
-});
-
-test("missing serial everywhere: no serial, fallback recorded, at most 4 requests", async () => {
+test("missing serial everywhere: no serial and only 2 requests (was up to 4)", async () => {
   const h = harness(() => read(null, null));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop);
   assert.equal(out.serial, null);
-  assert.equal(h.calls.length, 4);
-  assert.ok(out.fallback);
+  assert.equal(h.calls.length, 2);
 });
 
-test("an unknown side value falls back to the unchanged path", async () => {
+test("an unknown side value uses the untargeted round", async () => {
   const h = harness(() => read("33/250", "front"));
   await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "edge" });
-  assert.ok(h.calls.every((c) => c.name === "serial_corner_retry"));
+  assert.ok(h.calls.every((c) => c.name === "serial_grid_retry"));
 });
 
 test("no catalog name, print run or player is given to the readers", async () => {

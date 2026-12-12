@@ -33,10 +33,10 @@ globalThis.fetch = async (input, init = {}) => {
 // A tiny file with a real JPEG signature (the handler checks magic bytes, not just the MIME type).
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gv-scan-test-"));
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)]);
-export function photo(name) {
+export function photo(name, buffer = jpeg) {
   const filepath = path.join(dir, name + ".jpg");
-  fs.writeFileSync(filepath, jpeg);
-  return { filepath, size: jpeg.length, mimetype: "image/jpeg", originalFilename: name + ".jpg" };
+  fs.writeFileSync(filepath, buffer);
+  return { filepath, size: buffer.length, mimetype: "image/jpeg", originalFilename: name + ".jpg" };
 }
 
 // Fill a JSON schema with "nothing seen" answers: null where allowed, false, "", [], "unknown" enums.
@@ -108,9 +108,10 @@ if (process.env.GV_OPENAI_MEASURE_FILE) {
     JSON.stringify({ openaiClientOptions: fakes.openaiClientOptions, scans: measurements }, null, 1)));
 }
 let handler = null;
-export async function scan({ files = ["front", "back"], fields = {}, token = null } = {}) {
+// `images` (optional): real JPEG bytes per file name, for tests that need real crops (2026-12-12).
+export async function scan({ files = ["front", "back"], fields = {}, token = null, images = {} } = {}) {
   handler ||= (await import("../../api/scan.js")).default;
-  fakes.form = { fields, files: Object.fromEntries(files.map((f) => [f, photo(f)])) };
+  fakes.form = { fields, files: Object.fromEntries(files.map((f) => [f, photo(f, images[f])])) };
   const res = { statusCode: 200, body: null, headers: {},
     status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; },
     setHeader(k, v) { this.headers[k] = v; }, end() { return this; } };

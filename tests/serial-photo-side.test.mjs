@@ -33,28 +33,27 @@ test("default (both sides sent) keeps the earlier behaviour", () => {
 
 // ---- readSerialFromPhotos: each round knows which sides it sent ----
 test("targeted front round: readers both say 'back' → refused there, then the back round must agree on its own", async () => {
-  const h = harness(({ name }) => (name === "serial_side_retry" ? read("35/49", "back") : read(null, null)));
+  const h = harness(({ name }) => (name === "serial_grid_side_retry" ? read("35/49", "back") : read(null, null)));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "front" });
   assert.equal(out.serial, null, "the back round read nothing, so no serial");
   assert.equal(out.refusedUnsentSide, "back", "the mislabelled reading is recorded");
   assert.deepEqual(out.sentSides, ["front"]);
 });
 test("targeted back round: readers both say 'front' → refused; front round confirms 35/49 on the front", async () => {
-  const h = harness(({ name }) => (name === "serial_side_retry" ? read("35/49", "front") : read("35/49", "front")));
+  const h = harness(({ name }) => (name === "serial_grid_side_retry" ? read("35/49", "front") : read("35/49", "front")));
   const out = await readSerialFromPhotos("front", "back", h.ask, MODELS, h.crop, { side: "back" });
   assert.equal(out.serial.text, "35/49");
   assert.equal(out.serial.side, "front");
   assert.deepEqual(out.sentSides, ["front"], "accepted only in the round that showed the front");
   assert.equal(h.calls.length, 4);
 });
-test("no back photo: corner and strip rounds send only the front; a 'back' reading is refused", async () => {
+test("no back photo: the grid round sends only the front; a 'back' reading is refused", async () => {
   const h = harness(() => read("35/49", "back"));
   const out = await readSerialFromPhotos("front", null, h.ask, MODELS, h.crop);
   assert.equal(out.serial, null);
   assert.ok(h.crops.every((c) => c.photo === "front"));
   assert.equal(out.refusedUnsentSide, "back");
-  assert.equal(out.fallback.refusedUnsentSide, "back");
-  assert.equal(h.calls.length, 4, "no extra requests because of the refusal");
+  assert.equal(h.calls.length, 2, "one grid round; no extra requests because of the refusal");
 });
 test("no front photo: a 'front' reading is refused", async () => {
   const h = harness(() => read("35/49", "front"));

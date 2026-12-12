@@ -272,7 +272,12 @@ function previewSerialImage() {
   }
 }
 
-function compressImage(file) {
+// Photo upload sizing (2026-12-12, Gary-approved offline change). The whole-card reads only ever see a card at 768 px
+// (OpenAI's own rule), but the serial retry crops the uploaded photo, so a larger front/back keeps real detail at a
+// small foil stamp. opts: {maxLong} caps the longer side; {maxWidth} caps the width (the close-up keeps its old size).
+const CANVAS_MAX_SIDE = 4096, CANVAS_MAX_PIXELS = 16000000;
+function compressImage(file, opts = {}) {
+  const { maxLong = null, maxWidth = 1200, quality = 0.75 } = opts;
   return new Promise((resolve, reject) => {
     const img = new Image();
     const reader = new FileReader();
@@ -280,8 +285,12 @@ function compressImage(file) {
     reader.onload = e => {
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        const maxWidth = 1200;
-        const scale = Math.min(1, maxWidth / img.width);
+        // Every canvas (front, back AND close-up) also stays inside Safari's canvas limits, whatever the photo's
+        // shape: at most 4096 px on either side and at most 16,000,000 pixels (Safari refuses more than 16,777,216).
+        const scale = Math.min(1,
+          maxLong ? maxLong / Math.max(img.width, img.height) : maxWidth / img.width,
+          CANVAS_MAX_SIDE / Math.max(img.width, img.height),
+          Math.sqrt(CANVAS_MAX_PIXELS / (img.width * img.height)));
 
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
@@ -291,11 +300,13 @@ function compressImage(file) {
 
         canvas.toBlob(
           blob => {
+            // Free the canvas memory at once: iOS Safari caps the total memory of all canvases on a page.
+            canvas.width = 0; canvas.height = 0;
             if (blob) resolve(blob);
             else reject(new Error("Image compression failed"));
           },
           "image/jpeg",
-          0.75
+          quality
         );
       };
 
@@ -306,6 +317,44 @@ function compressImage(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+// The whole encoded request (every photo, the optional close-up and every form field) must stay under the server's
+// request limit (Vercel: 4.5 MB). We measure the real multipart body and step down until it fits, with headroom.
+const SCAN_BODY_LIMIT = 3800000;
+const SCAN_PHOTO_STEPS = [
+  { card: { maxLong: 2400, quality: 0.85 }, closeup: { maxWidth: 1200, quality: 0.75 } },
+  { card: { maxLong: 2400, quality: 0.75 }, closeup: { maxWidth: 1200, quality: 0.75 } },
+  { card: { maxLong: 2000, quality: 0.75 }, closeup: { maxWidth: 1200, quality: 0.7 } },
+  { card: { maxLong: 1600, quality: 0.75 }, closeup: { maxWidth: 1000, quality: 0.7 } },
+  { card: { maxLong: 1200, quality: 0.7 }, closeup: { maxWidth: 900, quality: 0.65 } },
+];
+// Exact size: the browser encodes the multipart body itself (Response(FormData) is available in every current
+// browser, Safari included). If that ever fails, a deliberately HIGH estimate is used instead: every file's bytes,
+// every text field's UTF-8 bytes, plus 512 bytes per part and 512 for the end, so the check can only be stricter.
+async function encodedFormSize(form) {
+  try { return (await new Response(form).arrayBuffer()).byteLength; }
+  catch { return estimatedFormSize(form); }
+}
+function estimatedFormSize(form) {
+  let n = 512;
+  for (const [k, v] of form.entries()) n += 512 + new Blob([k]).size + (v instanceof Blob ? v.size + new Blob([v.name || '']).size : new Blob([String(v)]).size);
+  return n;
+}
+async function buildScanForm(photos, extra, onStage) {
+  for (let i = 0; i < SCAN_PHOTO_STEPS.length; i++) {
+    const step = SCAN_PHOTO_STEPS[i];
+    const form = new FormData();
+    for (const [key, file] of photos) if (file) {
+      if (onStage) onStage('preparing ' + key + ' photo');
+      form.append(key, await compressImage(file, key === 'serial' ? step.closeup : step.card), key + '.jpg');
+    }
+    for (const [k, v] of Object.entries(extra || {})) form.append(k, v);
+    const size = await encodedFormSize(form);
+    // Tests may LOWER the limit (never raise it) to prove an oversized request is never sent.
+    const limit = Math.min(SCAN_BODY_LIMIT, Number(window.gvTestScanBodyLimit) || Infinity);
+    if (size <= limit) return { form, size, step: i };
+  }
+  throw new Error('Your photos are too large to send even after shrinking them. Use smaller photos.');
 }
 function scannerFileError(file,label){
  if(!file)return null;
@@ -346,9 +395,9 @@ async function aiScan(extra=null) {
  window.gvLast=null;document.getElementById('saveCard').disabled=true;document.getElementById('resultBody').hidden=true;document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Reading card details and checking matching sales…';
  let scanStage='preparing images';let askRepeat=false;
  try {
- const form=new FormData();
- for(const [key,file] of [['image',front],['back',back],['serial',serial]])if(file){scanStage='preparing '+key+' photo';form.append(key,await compressImage(file),key+'.jpg');}
- for(const [k,v] of Object.entries(extra||{}))form.append(k,v); // owner-entered details (manual card number + official checklist)
+ // Photos (front/back up to 2400 px, close-up unchanged) plus owner-entered details; the whole body is size-checked.
+ const {form,size:uploadBytes,step:uploadStep}=await buildScanForm([['image',front],['back',back],['serial',serial]],extra,(stage)=>{scanStage=stage;});
+ window.gvLastUpload={bytes:uploadBytes,step:uploadStep}; // which size step was needed (0 = full size); for checks only
  scanStage='sending scan request';
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),180000);
  let response;try{response=await fetch('/api/scan',{method:'POST',body:form,signal:controller.signal,headers:gvMemberToken?{Authorization:'Bearer '+gvMemberToken}:{}});}finally{clearTimeout(timer);}

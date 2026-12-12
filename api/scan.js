@@ -935,6 +935,36 @@ function diagReason(text) {
   return out.join(" ").replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
+// Retry signals for the diagnostics log only (2026-12-12): what the whole-card reads noticed that could justify an
+// enlarged-photo retry even when no reader returned a serial. Nothing reads this to decide anything.
+const SIGNAL_COLORS = new Set(["pink", "blue", "gold", "green", "purple", "orange", "red", "black", "aqua", "teal", "yellow", "white", "silver"]);
+const SIGNAL_FINISHES = new Set(["plain_refractor", "wave", "lava", "geometric", "football_leather", "prizm", "xfractor", "pulsar", "raywave", "shimmer", "mojo", "cracked_ice", "no_shine", "other", "unknown"]);
+function slashSignals(check) {
+  const list = Array.isArray(check?.slashTexts) ? check.slashTexts.slice(0, 20) : [];
+  const kinds = { stamped_serial: 0, date: 0, other: 0 };
+  let serialShaped = 0;
+  for (const t of list) {
+    const kind = ["stamped_serial", "date"].includes(t?.kind) ? t.kind : "other";
+    kinds[kind] += 1;
+    const shaped = diagSerial(t?.text);
+    if (kind !== "date" && shaped && shaped !== "unrecognized" && !looksLikeDate(String(t?.text || ""))) serialShaped += 1;
+  }
+  return { answered: Boolean(check), slashTexts: list.length, kinds, serialShapedNonDate: serialShaped };
+}
+function retrySignals(scan, combined, strong) {
+  const color = String(combined?.parallelColor || "").trim().toLowerCase();
+  const finish = String(combined?.parallelFinish || "").trim().toLowerCase();
+  return {
+    mainNumberedTo: Number.isInteger(scan?.numberedTo) ? scan.numberedTo : null,
+    mainSerialTextSeen: Boolean(String(scan?.evidence?.serialNumberText || "").trim()),
+    combined: slashSignals(combined),
+    strong: slashSignals(strong),
+    parallelColor: color ? (SIGNAL_COLORS.has(color) ? color : "other") : null,
+    parallelFinish: finish ? (SIGNAL_FINISHES.has(finish) ? finish : "other") : null,
+    memorabilia: typeof scan?.memorabilia === "boolean" ? scan.memorabilia : null,
+  };
+}
+
 // Per-scan OpenAI delivery counts for the scan log (diagnostics only), keyed by the scan's spending guard.
 const openaiStats = new WeakMap();
 // Request counts for the log. attempts = units the guard took; authorized = attempts the daily counter allowed
@@ -1816,6 +1846,9 @@ Strict rules:
         { reader: "strong_check", model: visionModels().strong, serial: diagSerial(strongCheck?.stampedSerial), side: diagSide(strongCheck?.stampedSerialSide), answered: Boolean(strongCheck) },
       ],
       independentReaders: visionModels().independent,
+      // Possible retry signals, logged only (2026-12-12): NOT used to decide anything. Sanitized: counts, booleans,
+      // and words from fixed lists only.
+      signals: retrySignals(scanResult, combinedCheck, strongCheck),
       retry: { ran: false, reason: null },
       closeup: { ran: false },
       decision: null,

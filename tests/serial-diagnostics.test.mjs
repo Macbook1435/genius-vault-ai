@@ -12,15 +12,15 @@ const read = (serial, side) => ({ stampedSerial: serial, stampedSerialSide: side
 
 test("retry rounds are recorded: name, sides shown, each model's serial and side, outcome", async () => {
   const crop = async (photo, box) => `${photo}@${box.y0}`;
-  const ask = async ({ name, model }) => (name === "serial_side_retry" ? read(model === "reader-a" ? "35/49" : "36/49", "front") : read("35/49", "back"));
+  const ask = async ({ name, model }) => (name === "serial_grid_side_retry" ? read(model === "reader-a" ? "35/49" : "36/49", "front") : read("35/49", "back"));
   const out = await readSerialFromPhotos("front", "back", ask, MODELS, crop, { side: "front" });
   assert.equal(out.rounds.length, 2);
   const [r1, r2] = out.rounds;
-  assert.equal(r1.name, "serial_side_retry");
+  assert.equal(r1.name, "serial_grid_side_retry");
   assert.deepEqual(r1.sentSides, ["front"]);
   assert.deepEqual(r1.reads.map((r) => [r.model, r.serial, r.side]), [["reader-a", "35/49", "front"], ["reader-b", "36/49", "front"]]);
   assert.equal(r1.agreed, null);
-  assert.equal(r2.name, "serial_other_side_retry");
+  assert.equal(r2.name, "serial_grid_other_side_retry");
   assert.deepEqual(r2.sentSides, ["back"]);
   assert.equal(r2.agreed, "35/49");
   assert.equal(out.serial.text, "35/49");
@@ -267,6 +267,32 @@ test("forged quote markers in model output cannot pass through (QVAL bypass regr
   await scan();
   const text = JSON.stringify(c.rows[0].phases.serialDiag);
   for (const bad of ["SECRETWORD", "PRIVATE", "QVAL", "leak"]) assert.ok(!text.includes(bad), `${bad} leaked`);
+});
+
+
+// ---- Retry signals, logged only (2026-12-12) ----
+test("retry signals are logged, sanitized, and change nothing", async () => {
+  const c = capture();
+  const a = answers({ main: null, a: null, b: null });
+  a.combined_check.slashTexts = [{ text: "35/49", location: "lower left", kind: "other" }, { text: "9/14/25", location: "back", kind: "date" },
+    { text: "Gary PRIVATE 555", location: "x", kind: "weird" }];
+  a.combined_check.parallelColor = "Neon SECRETCOLOR";
+  a.combined_check.parallelFinish = "prizm";
+  setup({ env: DB, answers: a, supabase: c.route });
+  const res = await scan();
+  const d = c.rows[0].phases.serialDiag;
+  assert.deepEqual(d.signals.combined.kinds, { stamped_serial: 0, date: 1, other: 2 });
+  assert.equal(d.signals.combined.slashTexts, 3);
+  assert.equal(d.signals.combined.serialShapedNonDate, 1, "35/49 counted, the date and free text not");
+  assert.equal(d.signals.parallelColor, "other");
+  assert.equal(d.signals.parallelFinish, "prizm");
+  assert.equal(d.signals.strong.answered, true);
+  const text = JSON.stringify(d.signals);
+  for (const bad of ["35/49", "9/14/25", "Gary", "PRIVATE", "SECRETCOLOR", "lower left"]) assert.ok(!text.includes(bad), `${bad} leaked`);
+  // Logging only: the trigger is unchanged - no reader reported a serial, so no retry ran.
+  assert.equal(d.retry.ran, false);
+  assert.equal(d.retry.reason, "skipped: none of the three full-card reads reported a serial");
+  assert.equal(res.body.scan.serialNumber ?? null, null);
 });
 
 test("no test in this file reached a real network socket", () => assert.equal(sockets.length, 0));

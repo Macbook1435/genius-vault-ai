@@ -18,6 +18,8 @@ export default class OpenAI {
       fakes.visionCalls.push({ name, model: params?.model, max_tokens: params?.max_tokens ?? null, max_completion_tokens: params?.max_completion_tokens ?? null, reasoning_effort: params?.reasoning_effort ?? null, images: images.length,
         imageChars: images.reduce((s, p) => s + String(p?.image_url?.url || "").length, 0),
         details: [...new Set(images.map((p) => p?.image_url?.detail || "auto"))], promptChars: prompt.length,
+        schemaChars: JSON.stringify(params?.response_format || {}).length,
+        ...(fakes.keepImages ? { imageUrls: images.map((p) => String(p?.image_url?.url || "")) } : {}),
         attempt: n, failed429: n <= forced });
       if (n <= forced) { const e = new Error("fake 429"); e.status = 429; e.headers = { "retry-after": "0.001" }; throw e; }
       attempts.delete(key);
