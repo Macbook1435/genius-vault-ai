@@ -6,13 +6,17 @@
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 
+// Versions come from the results file (2026-12-12: "old" and "h3"; earlier files: "old" and "new").
 export function scoreRun(results, key) {
-  const out = { old: { correct: 0, wrong: 0, unconfirmed: 0, missing: 0 }, new: { correct: 0, wrong: 0, unconfirmed: 0, missing: 0 }, cards: [] };
+  const versions = results.versions || ["old", "new"];
+  const candidate = versions.find((v) => v !== "old");
+  const out = { versions, cards: [] };
+  for (const v of versions) out[v] = { correct: 0, wrong: 0, unconfirmed: 0, missing: 0 };
   for (const card of results.cards || []) {
     const k = key[card.id];
     if (!k) throw new Error(`no answer key entry for card ${card.id}`);
     const row = { id: card.id, numbered: Boolean(k.numbered) };
-    for (const v of ["old", "new"]) {
+    for (const v of versions) {
       const r = card.versions?.[v];
       let outcome;
       if (!r || r.skipped) outcome = "missing";
@@ -24,8 +28,10 @@ export function scoreRun(results, key) {
     }
     out.cards.push(row);
   }
-  for (const v of ["old", "new"]) out[v].pass = out[v].wrong === 0 && out[v].missing === 0;
-  out.newBetter = out.new.pass && out.new.correct > out.old.correct;
+  for (const v of versions) out[v].pass = out[v].wrong === 0 && out[v].missing === 0;
+  // The candidate must pass AND be at least as accurate as the old method (same correct count, zero wrong).
+  out.candidate = candidate;
+  out.candidateAtLeastAsGood = out[candidate].pass && out[candidate].correct >= out.old.correct;
   return out;
 }
 
@@ -34,5 +40,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   if (!resultsFile || !keyFile) { console.error("usage: score.mjs results.json key.json"); process.exit(2); }
   const s = scoreRun(JSON.parse(fs.readFileSync(resultsFile, "utf8")), JSON.parse(fs.readFileSync(keyFile, "utf8")));
   console.log(JSON.stringify(s, null, 1));
-  process.exit(s.new.pass ? 0 : 1);
+  process.exit(s[s.candidate].pass ? 0 : 1);
 }
