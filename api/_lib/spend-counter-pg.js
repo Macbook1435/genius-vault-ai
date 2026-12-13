@@ -3,7 +3,8 @@
 //
 // - Logs in ONLY as the restricted role gv_billable_counter, which can do nothing but run gv_take_billable /
 //   gv_take_openai (no table access, 2 s statement timeout, connection limit 5).
-// - Target is pinned in code to the isolated TEST project's session pooler; only the password comes from settings.
+// - TEST target is pinned in code to the isolated TEST project's session pooler; only the password comes from settings.
+//   (2026-12-13) A production target exists only when every production setting is present: counterTargetFromEnv.
 // - TLS: full certificate AND host name verification against Supabase's CA certificate (public), never weaker.
 // - Any problem (no settings, no CA, cannot connect, slow, error) is a refusal: the guard sends nothing.
 import { SUPABASE_TEST_CA_PEM } from "../_data/supabase-ca-wmnrbbhtbezrpcsxmzmx.js";
@@ -15,6 +16,34 @@ export const TEST_COUNTER_TARGET = Object.freeze({
   user: "gv_billable_counter.wmnrbbhtbezrpcsxmzmx", // pooler user name = role + "." + project
 });
 
+export const TEST_PROJECT_REF = "wmnrbbhtbezrpcsxmzmx";
+
+// Which counter database to use (2026-12-13, production preparation, Gary-approved offline step 1).
+// - Any environment other than "production" keeps the TEST target and TEST CA exactly as before.
+// - "production" needs ALL of: GV_SPEND_COUNTER_PROJECT (the production project's 20-letter reference),
+//   GV_SPEND_COUNTER_POOLER_HOST (its Supabase session pooler host) and GV_SPEND_COUNTER_CA_PEM (the public CA
+//   certificate from that project's database settings). Missing, malformed, or the TEST project -> null = no counter,
+//   so every paid request is refused (fail closed). Production can never be pointed at the TEST database, and a
+//   production deployment (VERCEL_ENV=production) gets no counter at all unless GV_SPEND_ENVIRONMENT is "production";
+//   and the production counter is used ONLY by a production deployment (any other VERCEL_ENV, or none, gets no counter).
+// The database also answers with its own environment label, which the guard checks against GV_SPEND_ENVIRONMENT.
+export function counterTargetFromEnv(env = process.env) {
+  const which = typeof env.GV_SPEND_ENVIRONMENT === "string" ? env.GV_SPEND_ENVIRONMENT.trim() : "";
+  // A production deployment (Vercel sets VERCEL_ENV) may only ever use the production counter.
+  if (env.VERCEL_ENV === "production" && which !== "production") return null;
+  if (which !== "production") return { target: TEST_COUNTER_TARGET, ca: undefined };
+  // And the reverse (ChatGPT review 2026-12-13): only a production deployment may use the production counter. A TEST,
+  // preview or local run with GV_SPEND_ENVIRONMENT=production gets no counter at all (every paid request refused).
+  if (env.VERCEL_ENV !== "production") return null;
+  const ref = typeof env.GV_SPEND_COUNTER_PROJECT === "string" ? env.GV_SPEND_COUNTER_PROJECT.trim() : "";
+  const host = typeof env.GV_SPEND_COUNTER_POOLER_HOST === "string" ? env.GV_SPEND_COUNTER_POOLER_HOST.trim() : "";
+  const pem = typeof env.GV_SPEND_COUNTER_CA_PEM === "string" ? env.GV_SPEND_COUNTER_CA_PEM.replace(/\\n/g, "\n") : "";
+  if (!/^[a-z]{20}$/.test(ref) || ref === TEST_PROJECT_REF) return null;
+  if (!/^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/.test(host)) return null;
+  if (!readCa(pem)) return null;
+  return { target: Object.freeze({ host, port: 5432, database: "postgres", user: `gv_billable_counter.${ref}` }), ca: pem };
+}
+
 function readCa(ca) {
   const pem = ca === undefined ? SUPABASE_TEST_CA_PEM : ca;
   if (typeof pem !== "string" || /PRIVATE KEY/.test(pem) || !/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----/.test(pem)) return null;
@@ -22,10 +51,17 @@ function readCa(ca) {
 }
 
 // Returns a counter { take(kind) } or null (= no counter: every paid request refused).
-// env.GV_SPEND_COUNTER_PASSWORD: the restricted login's password (set only on the test branch Preview).
-export function counterFromEnv(env = process.env, { target = TEST_COUNTER_TARGET, ca = undefined, loadPg = () => import("pg") } = {}) {
+// env.GV_SPEND_COUNTER_PASSWORD: the restricted login's password (set only where a counter is approved).
+// target/ca given explicitly (tests) are used as given; otherwise they come from counterTargetFromEnv(env).
+export function counterFromEnv(env = process.env, { target = undefined, ca = undefined, loadPg = () => import("pg") } = {}) {
   const password = env.GV_SPEND_COUNTER_PASSWORD;
   if (typeof password !== "string" || !password) return null;
+  if (target === undefined) {
+    const chosen = counterTargetFromEnv(env);
+    if (!chosen) return null;
+    target = chosen.target;
+    if (ca === undefined) ca = chosen.ca;
+  }
   const pem = readCa(ca);
   if (!pem) return null;
   let pool = null;
