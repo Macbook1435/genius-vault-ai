@@ -12,15 +12,15 @@ const read = (serial, side) => ({ stampedSerial: serial, stampedSerialSide: side
 
 test("retry rounds are recorded: name, sides shown, each model's serial and side, outcome", async () => {
   const crop = async (photo, box) => `${photo}@${box.y0}`;
-  const ask = async ({ name, model }) => (name === "serial_grid_side_retry" ? read(model === "reader-a" ? "35/49" : "36/49", "front") : read("35/49", "back"));
+  const ask = async ({ name, model }) => (name === "serial_side_retry" ? read(model === "reader-a" ? "35/49" : "36/49", "front") : read("35/49", "back"));
   const out = await readSerialFromPhotos("front", "back", ask, MODELS, crop, { side: "front" });
   assert.equal(out.rounds.length, 2);
   const [r1, r2] = out.rounds;
-  assert.equal(r1.name, "serial_grid_side_retry");
+  assert.equal(r1.name, "serial_side_retry");
   assert.deepEqual(r1.sentSides, ["front"]);
   assert.deepEqual(r1.reads.map((r) => [r.model, r.serial, r.side]), [["reader-a", "35/49", "front"], ["reader-b", "36/49", "front"]]);
   assert.equal(r1.agreed, null);
-  assert.equal(r2.name, "serial_grid_other_side_retry");
+  assert.equal(r2.name, "serial_other_side_retry");
   assert.deepEqual(r2.sentSides, ["back"]);
   assert.equal(r2.agreed, "35/49");
   assert.equal(out.serial.text, "35/49");
