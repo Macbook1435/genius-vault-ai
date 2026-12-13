@@ -103,4 +103,29 @@ test("readers that disagree are still not accepted (verification rule unchanged)
   assert.equal(fakes.visionCalls.filter((c) => /retry/.test(c.name)).length, 4, "never more than 4 retry requests");
 });
 
+test("rollback: GV_SERIAL_CROP=original sends the original enlarged crops, with the same rounds and requests", async () => {
+  const FRONT = await realPhoto(1200, 1600, 31), BACK = await realPhoto(1200, 1600, 17);
+  process.env.GV_SERIAL_CROP = "original";
+  try {
+    setup({ answers: answers({ sideA: "front", sideB: "back", corner: noRead, strips: agreeRead }) });
+    fakes.keepImages = true;
+    const res = await scan({ images: { front: FRONT, back: BACK } });
+    const retries = fakes.visionCalls.filter((c) => /retry/.test(c.name));
+    assert.deepEqual([...new Set(retries.map((c) => c.name))], ["serial_corner_retry", "serial_full_retry"]);
+    assert.equal(retries.length, 4);
+    for (const c of retries) {
+      assert.deepEqual(c.imageUrls, retries.find((d) => d.name === c.name && d !== c).imageUrls, "both models see the same images");
+      for (const u of c.imageUrls) assert.equal((await decode(u))[0], 2048, "original crops are enlarged to 2048 px wide");
+    }
+    assert.equal(res.body.scan.serialNumber, "3/5");
+  } finally { delete process.env.GV_SERIAL_CROP; fakes.keepImages = false; }
+});
+
+test("rollback switch: only the exact value 'original' selects the original crops", async () => {
+  const { serialCropMode } = await import("../api/_lib/serial-photo.js");
+  assert.equal(serialCropMode({}), "h3");
+  assert.equal(serialCropMode({ GV_SERIAL_CROP: "original" }), "original");
+  for (const v of ["", "ORIGINAL", "old", "original ", "h3", "true"]) assert.equal(serialCropMode({ GV_SERIAL_CROP: v }), "h3", JSON.stringify(v));
+});
+
 test("no test in this file reached a real network socket", () => assert.equal(sockets.length, 0));

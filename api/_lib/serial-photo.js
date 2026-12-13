@@ -1,6 +1,12 @@
 // H3 (2026-12-12, Gary-approved offline development): the crops are the original ones (same regions, order, prompt,
 // models and agreement rule); only their size changes, to the size OpenAI keeps anyway (see presized-crop.js).
 import { presizedCropper } from './presized-crop.js';
+import { cropAndEnlarge } from './copyright-closeup.js';
+
+// Rollback switch (2026-12-12): the original method's crops (enlarged to 2048 px, as benchmarked 2026-12-12) are kept.
+// Only the exact server setting GV_SERIAL_CROP=original selects them; anything else, or nothing, uses H3. Both modes run
+// the same rounds, order, prompt, models and two-reader agreement rule; only the crop size differs.
+export function serialCropMode(env = process.env) { return env.GV_SERIAL_CROP === 'original' ? 'original' : 'h3'; }
 
 const schema = { type:'object', additionalProperties:false, properties:{
  stampedSerial:{type:['string','null']}, stampedSerialSide:{type:['string','null'],enum:['front','back',null]},
@@ -57,7 +63,7 @@ const roundRecord=(name,sentSides,reads,models,serial,unsent)=>({name,sentSides,
  reads:[models.fast,models.strong].map((model,i)=>({model,serial:diagSerial(reads[i]?.stampedSerial),side:diagSide(reads[i]?.stampedSerialSide),isDate:typeof reads[i]?.isDate==='boolean'?reads[i].isDate:null,answered:Boolean(reads[i])})),
  agreed:serial?serial.text:null,...(unsent?{refusedUnsentSide:unsent}:{})});
 export async function readSerialFromPhotos(front,back,askVision,models,crop=null,{side=null}={}) {
- crop=crop||presizedCropper();
+ crop=crop||(serialCropMode()==='original'?cropAndEnlarge:presizedCropper());
  const rounds=[];
  const out=await readSerialRounds(front,back,askVision,models,crop,side,rounds);
  return {...out,rounds};
