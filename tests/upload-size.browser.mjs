@@ -1,6 +1,7 @@
-// Real Chromium check (2026-12-12, Gary-approved offline change): front/back photos are sent at up to 2400 px on the
-// long side (close-up unchanged), and the WHOLE encoded request (every photo, the optional close-up and every form
-// field) stays under the size limit, stepping quality/size down when needed. /api/scan is answered by a fake.
+// Real Chromium check (2026-12-12; updated the same day from 2400 px to the BENCHMARKED setting): front/back photos are
+// sent at up to 1200 px wide at JPEG quality 0.75, exactly what the H3 serial retry was validated on (close-up
+// unchanged), and the WHOLE encoded request (every photo, the optional close-up and every form field) stays under the
+// size limit, stepping quality/size down when needed. /api/scan is answered by a fake.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
@@ -30,6 +31,20 @@ function jpegSize(buf){
  }
  return null;
 }
+// The JPEG quantization tables (DQT segments): the same encoder at the same quality writes identical tables.
+function dqt(buf){
+ const out=[];
+ for(let i=2;i<buf.length-4;){
+  if(buf[i]!==0xFF){i++;continue;}
+  const m=buf[i+1];
+  if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7)){i+=2;continue;}
+  if(m===0xDA)break;
+  const len=buf.readUInt16BE(i+2);
+  if(m===0xDB)out.push(buf.subarray(i,i+2+len).toString('hex'));
+  i+=2+len;
+ }
+ return out.join('|');
+}
 // Split a multipart body into named parts.
 function parts(body,contentType){
  const boundary='--'+contentType.split('boundary=')[1];
@@ -46,7 +61,7 @@ function parts(body,contentType){
 const result={scan:{player:'TEST PLAYER',year:2025,brand:'BRAND',set:'Set',cardNumber:'1',parallel:null,numberedTo:null,serialNumber:null,rookie:false,autograph:false,memorabilia:false},
  verification:{status:'needs_review',warnings:[]},confidence:'needs review',comps:{count:0,min:null,max:null,median:null,status:'exact_match_unverified',source:'ebay_sold'},pipeline:{allConfirmed:false,fields:{}}};
 
-async function run(label,{w,h,noise,closeup}){
+async function run(label,{w,h,noise,closeup,testLimit}){
  const page=await (await browser.newContext()).newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -62,36 +77,47 @@ async function run(label,{w,h,noise,closeup}){
  await page.setInputFiles('#backImageUpload',{name:'back.jpg',mimeType:'image/jpeg',buffer:card});
  if(closeup){await page.evaluate(()=>{document.getElementById('serialDetails').open=true;});
   await page.setInputFiles('#serialUpload',{name:'serial.jpg',mimeType:'image/jpeg',buffer:await make(closeup[0],closeup[1])});}
+ if(testLimit)await page.evaluate((l)=>{window.gvTestScanBodyLimit=l;},testLimit); // tests may only LOWER the limit
  await page.click('#scanButton');
  await page.waitForFunction(()=>!document.getElementById('scanButton').disabled,null,{timeout:120000});
  assert.equal(posts.length,1,`${label}: one request sent`);
  const {body,type}=posts[0];
  const upload=await page.evaluate(()=>window.gvLastUpload);
  const p=parts(body,type);
- const sizes={step:upload.step,measured:upload.bytes,total:body.length,front:jpegSize(p.image),back:jpegSize(p.back),serial:p.serial?jpegSize(p.serial):null};
+ // Reference tables: this browser's own JPEG encoder at quality 0.75 and 0.70.
+ const ref=await page.evaluate(async()=>{const out={};for(const q of [0.75,0.7]){const c=document.createElement('canvas');c.width=64;c.height=64;c.getContext('2d').fillRect(0,0,9,9);
+  const b=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/jpeg',q))).arrayBuffer());let s='';for(const v of b)s+=String.fromCharCode(v);out[q]=btoa(s);}return out;});
+ const q75=dqt(Buffer.from(ref['0.75'],'base64')),q70=dqt(Buffer.from(ref['0.7'],'base64'));
+ const quality=(b)=>dqt(b)===q75?0.75:dqt(b)===q70?0.7:'other';
+ const sizes={step:upload.step,measured:upload.bytes,total:body.length,front:jpegSize(p.image),back:jpegSize(p.back),serial:p.serial?jpegSize(p.serial):null,
+  frontQuality:quality(p.image),backQuality:quality(p.back)};
  console.log(`${label}: step ${upload.step}, body ${(body.length/1e6).toFixed(2)} MB, front ${sizes.front.w}x${sizes.front.h}, back ${sizes.back.w}x${sizes.back.h}${sizes.serial?`, close-up ${sizes.serial.w}x${sizes.serial.h}`:''}`);
- assert.ok(body.length<=LIMIT,`${label}: whole request ${body.length} bytes must be <= ${LIMIT}`);
+ assert.ok(body.length<=Math.min(LIMIT,testLimit||Infinity),`${label}: whole request ${body.length} bytes must be <= ${Math.min(LIMIT,testLimit||Infinity)}`);
  assert.ok(Math.abs(upload.bytes-body.length)<=2048,`${label}: the page measured the real body (${upload.bytes} vs ${body.length})`);
  assert.deepEqual(errors,[],`${label}: no page errors`);
  await page.context().close();
  return sizes;
 }
 try{
- // 1. A normal phone photo: sent at 2400 px on the long side (was 1200 px wide), close-up still 1200 px wide.
+ // 1. A normal phone photo: sent at 1200 px wide, as benchmarked; close-up 1200 px wide.
  const a=await run('phone photo 3024x4032 + close-up 4032x3024',{w:3024,h:4032,noise:false,closeup:[4032,3024]});
  assert.equal(a.step,0,'no step-down for a normal photo');
- assert.equal(Math.max(a.front.w,a.front.h),2400);assert.equal(Math.max(a.back.w,a.back.h),2400);
+ assert.deepEqual([a.front.w,a.front.h],[1200,1600]);assert.deepEqual([a.back.w,a.back.h],[1200,1600]);
+ assert.equal(a.frontQuality,0.75,'front sent at JPEG quality 0.75, as benchmarked');assert.equal(a.backQuality,0.75,'back sent at JPEG quality 0.75, as benchmarked');
  assert.equal(a.serial.w,1200,'close-up keeps its earlier size');
- // 2. Landscape photo: long side 2400 too.
+ // 2. Landscape photo: 1200 px wide too (width cap, exactly like the benchmarked setting).
  const b=await run('landscape 4032x3024, no close-up',{w:4032,h:3024,noise:false});
- assert.equal(b.front.w,2400);
+ assert.deepEqual([b.front.w,b.front.h],[1200,900]);assert.equal(b.frontQuality,0.75);
  // 3. Small photos are never enlarged.
  const c=await run('small 900x1200',{w:900,h:1200,noise:false});
  assert.equal(c.front.w,900);
- // 4. Worst case: three very detailed (random noise) photos. The guard steps down until the WHOLE request fits.
+ // 4. Worst case: three very detailed (random noise) photos. At 1200 px they fit the real limit at the benchmarked
+ //    setting; with a lower limit (tests may only lower it) the guard steps down until the WHOLE request fits.
  const d=await run('worst case noise 5000x5000 x2 + close-up 4000x4000',{w:5000,h:5000,noise:true,closeup:[4000,4000]});
- assert.ok(d.step>0,'the guard stepped down to fit');
- assert.ok(Math.max(d.front.w,d.front.h)<=2400);
+ assert.ok(d.front.w<=1200&&d.back.w<=1200,'never larger than the benchmarked width');
+ const d2=await run('same worst case, limit lowered to 700,000 bytes',{w:5000,h:5000,noise:true,closeup:[4000,4000],testLimit:700000});
+ assert.ok(d2.step>0,'the guard stepped down to fit');
+ assert.ok(d2.front.w<=1200&&d2.back.w<=1200,'a step-down is never larger than the benchmarked width');
  // 4b. Unusually tall / wide photos: every canvas stays inside Safari's limits (<= 4096 px a side, <= 16 MP),
  //     including the close-up, which is only width-capped otherwise.
  const tall=await run('very tall 600x16000 photos + tall close-up 800x16000',{w:600,h:16000,noise:false,closeup:[800,16000]});
@@ -145,5 +171,5 @@ try{
   console.log(`fallback estimate ${est} >= real body ${body.length}`);
   await page.context().close();
  }
- console.log('upload size: 2400 px photos, close-up unchanged, whole request always under the limit');
+ console.log('upload size: 1200 px wide photos at quality 0.75 (benchmarked), close-up unchanged, whole request always under the limit');
 }finally{await browser.close();server.close();}

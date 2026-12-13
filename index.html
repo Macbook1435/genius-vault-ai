@@ -272,9 +272,9 @@ function previewSerialImage() {
   }
 }
 
-// Photo upload sizing (2026-12-12, Gary-approved offline change). The whole-card reads only ever see a card at 768 px
-// (OpenAI's own rule), but the serial retry crops the uploaded photo, so a larger front/back keeps real detail at a
-// small foil stamp. opts: {maxLong} caps the longer side; {maxWidth} caps the width (the close-up keeps its old size).
+// Photo upload sizing. 2026-12-12 (Gary-approved, ChatGPT-reviewed): front/back go back to the BENCHMARKED setting,
+// 1200 px wide at JPEG quality 0.75 - exactly what the H3 serial retry was validated on (the 2400 px setting was never
+// benchmarked with H3). opts: {maxLong} caps the longer side; {maxWidth} caps the width.
 const CANVAS_MAX_SIDE = 4096, CANVAS_MAX_PIXELS = 16000000;
 function compressImage(file, opts = {}) {
   const { maxLong = null, maxWidth = 1200, quality = 0.75 } = opts;
@@ -321,12 +321,12 @@ function compressImage(file, opts = {}) {
 // The whole encoded request (every photo, the optional close-up and every form field) must stay under the server's
 // request limit (Vercel: 4.5 MB). We measure the real multipart body and step down until it fits, with headroom.
 const SCAN_BODY_LIMIT = 3800000;
+// Step 0 is the benchmarked setting and is what a normal photo always gets. The smaller steps exist only so an
+// unusual photo can never make the request too large; they are never larger than step 0.
 const SCAN_PHOTO_STEPS = [
-  { card: { maxLong: 2400, quality: 0.85 }, closeup: { maxWidth: 1200, quality: 0.75 } },
-  { card: { maxLong: 2400, quality: 0.75 }, closeup: { maxWidth: 1200, quality: 0.75 } },
-  { card: { maxLong: 2000, quality: 0.75 }, closeup: { maxWidth: 1200, quality: 0.7 } },
-  { card: { maxLong: 1600, quality: 0.75 }, closeup: { maxWidth: 1000, quality: 0.7 } },
-  { card: { maxLong: 1200, quality: 0.7 }, closeup: { maxWidth: 900, quality: 0.65 } },
+  { card: { maxWidth: 1200, quality: 0.75 }, closeup: { maxWidth: 1200, quality: 0.75 } },
+  { card: { maxWidth: 1200, quality: 0.7 }, closeup: { maxWidth: 1000, quality: 0.7 } },
+  { card: { maxWidth: 1000, quality: 0.7 }, closeup: { maxWidth: 900, quality: 0.65 } },
 ];
 // Exact size: the browser encodes the multipart body itself (Response(FormData) is available in every current
 // browser, Safari included). If that ever fails, a deliberately HIGH estimate is used instead: every file's bytes,
@@ -395,7 +395,7 @@ async function aiScan(extra=null) {
  window.gvLast=null;document.getElementById('saveCard').disabled=true;document.getElementById('resultBody').hidden=true;document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Reading card details and checking matching sales…';
  let scanStage='preparing images';let askRepeat=false;
  try {
- // Photos (front/back up to 2400 px, close-up unchanged) plus owner-entered details; the whole body is size-checked.
+ // Photos (front/back 1200 px wide at quality 0.75, as benchmarked; close-up unchanged) plus owner-entered details; the whole body is size-checked.
  const {form,size:uploadBytes,step:uploadStep}=await buildScanForm([['image',front],['back',back],['serial',serial]],extra,(stage)=>{scanStage=stage;});
  window.gvLastUpload={bytes:uploadBytes,step:uploadStep}; // which size step was needed (0 = full size); for checks only
  scanStage='sending scan request';
