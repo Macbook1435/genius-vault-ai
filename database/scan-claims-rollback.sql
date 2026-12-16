@@ -5,8 +5,10 @@
 --
 -- Effect on the app: code from commit 7f99271 on REQUIRES these functions, so after this rollback every scan is refused
 -- with a 503 before any charge (fail closed). Scans already running keep their spending protection (the counter is
--- untouched); their final finish/release call errors and is ignored. To scan again, also roll the code back (redeploy
--- dc7af33 or revert the claim commits), or re-apply database/scan-claims.sql.
+-- untouched); their final finish/release call errors and is ignored. To scan again, re-apply database/scan-claims.sql,
+-- or use Vercel INSTANT rollback only (it re-points traffic without rebuilding). NEVER rebuild or redeploy older code
+-- (b311e74, dc7af33 or any code without the spending guard) while a replacement API key is set in Vercel; if old code
+-- must be rebuilt, first revoke the production OpenAI key at OpenAI.
 -- ONE transaction: if a claim statement holds the table longer than lock_timeout (10 s), the whole rollback stops with
 -- an error and changes NOTHING (run it again). Each statement is also idempotent, so running it twice is harmless.
 begin;
