@@ -74,12 +74,25 @@ test('parallel-comps: an invalid session is rejected; only the isolated DB is as
   assert.ok(fetches.length >= 1 && noPaidHost(), JSON.stringify(fetches));
 });
 
-test('parallel-comps: signed in with no CardSight key stops at 503, no paid request', async () => {
-  useEnv({ ...DB, GV_REQUIRE_SUBSCRIPTION: '1' });
-  db = { '/auth/v1/user': { id: '00000000-0000-4000-8000-000000000001' } };
-  const res = await comps({ token: 'test-session' });
-  assert.equal(res.statusCode, 503);
-  assert.ok(noPaidHost(), JSON.stringify(fetches));
+// Changed by pricing safety v3 (for review): was "signed in with no CardSight key stops at 503".
+// The endpoint is retired, so a signed-in request now gets 410 even WITH a CardSight key, and no paid host is asked.
+test('parallel-comps: signed in gets 410 (retired) with no paid request, even with a CardSight key', async () => {
+  for (const extra of [{}, { CARDSIGHT_API_KEY: 'cs-placeholder' }]) {
+    useEnv({ ...DB, GV_REQUIRE_SUBSCRIPTION: '1', ...extra });
+    db = { '/auth/v1/user': { id: '00000000-0000-4000-8000-000000000001' } };
+    for (const query of [{ cardId: CARD, options: '1' }, { cardId: CARD, parallelId: 'null' }]) {
+      const res = await comps({ token: 'test-session', query });
+      assert.equal(res.statusCode, 410);
+      assert.ok(noPaidHost(), JSON.stringify(fetches));
+    }
+  }
+});
+
+test('parallel-comps: enforcement off still gets 410 and contacts nothing', async () => {
+  useEnv({ CARDSIGHT_API_KEY: 'cs-placeholder' });
+  const res = await comps({ query: { cardId: CARD, parallelId: 'null' } });
+  assert.equal(res.statusCode, 410);
+  assert.equal(fetches.length + sockets.length, 0);
 });
 
 test('parallel-comps: blocked in production unless GV_PRICE_LOOKUPS=1, before any network use', async () => {

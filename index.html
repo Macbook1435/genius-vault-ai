@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101719"><meta name="description" content="Genius Vault: identify sports cards, check exact sold comps and organize your collection."><title>Genius Vault · Card intelligence</title><style>
-:root{--bg:#f1f5fc;--ink:#122744;--muted:#657991;--lime:#4aa3ff;--line:#dce6f4}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}button,input,select{font:inherit}button,a,label.upload{touch-action:manipulation}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1479dc;outline-offset:3px}[hidden]{display:none!important}header{background:#0b2c58;color:white;padding:20px 5%;display:flex;justify-content:space-between;align-items:center}.brand{display:flex;gap:11px;align-items:center;font-weight:750;font-size:21px;letter-spacing:-.7px}.logo{border:1px solid #64b4ff;border-radius:11px;width:37px;height:37px;display:grid;place-items:center;color:var(--lime);font-size:15px}.brand small{display:block;font-size:10px;letter-spacing:2px;color:#b4d3f7}.private{font-size:12px;color:#c6dcf5}nav{display:flex;gap:8px;margin:0 auto;padding:20px 0;max-width:1180px;border-bottom:1px solid var(--line)}nav button{border:0;background:transparent;color:var(--muted);padding:10px 20px;border-radius:24px;font-weight:650}nav .selected{background:#123e78;color:white}main{max-width:1180px;margin:auto;padding:30px 0 60px}.heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:28px}.eyebrow{font-size:11px;font-weight:750;letter-spacing:2px;color:#37699f}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1.7px;line-height:1.15;margin:8px 0 12px}h2{font-size:21px;letter-spacing:-.5px;margin:0}h3{font-size:15px;margin:0 0 14px}.muted,small{color:var(--muted)}p{margin:8px 0}.workspace{display:grid;grid-template-columns:360px 1fr;gap:24px;align-items:start}.panel{background:white;border:1px solid var(--line);border-radius:22px;padding:24px}.scanner{background:#0b2c58;color:white;border:0}.scanner .muted,.scanner small{color:#b4cce9}.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.step{border-radius:50%;background:#194c87;width:28px;height:28px;display:grid;place-items:center;color:var(--lime);font-size:12px}.photo-stage{height:340px;margin:18px 0;background:radial-gradient(ellipse at center,#225b9b,#0d3569);border-radius:18px;position:relative;display:grid;place-items:center;overflow:hidden}.photo-stage:before{content:'';position:absolute;inset:28px 49px;border:1px solid #65b6ff;border-radius:12px;pointer-events:none}.photo-stage img{max-width:100%;max-height:320px;object-fit:contain;z-index:1}.placeholder{position:absolute;text-align:center;padding:60px;pointer-events:none}.card-symbol{width:63px;height:86px;border:1px solid #82c6ff;border-radius:8px;display:grid;place-items:center;transform:rotate(-8deg);margin:0 auto 18px;color:#4aa3ff;font-weight:bold;font-size:21px;background:#1b4c88}.photo-stage img[src]+.placeholder{display:none}input[type=file]{width:100%;font-size:12px;padding:10px 0;color:#d5e8ff}input[type=file]::file-selector-button{background:#194c87;border:1px solid #427bb8;border-radius:8px;color:white;padding:8px 12px;margin-right:9px;cursor:pointer}.primary,.secondary,.text-button{border:0;border-radius:11px;padding:12px 18px;font-weight:700}.primary{background:var(--lime);color:#ffffff}.wide{width:100%;margin-top:18px}.secondary{background:#eaf2fd;color:#17477e;border:1px solid #d5e4f6}.text-button{background:transparent;color:#547398;font-size:12px}.upload-row{border-top:1px solid #38669a;padding-top:12px;margin-top:12px}.upload-row img{max-height:120px;object-fit:contain}details{margin-top:14px}summary{cursor:pointer;font-size:12px;color:#b4cce9}.badge{font-size:11px;border-radius:20px;background:#e4f1ff;padding:6px 10px;white-space:nowrap;color:#2466a8}.empty{padding:65px 30px;text-align:center;background:#f5f9ff;border:1px dashed #d6e4f5;border-radius:16px;color:#68809c}.identity-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.identity-field{border-bottom:1px solid var(--line);padding-bottom:15px}.identity-field small{display:block;font-size:10px;letter-spacing:1px}.identity-field strong{display:block;margin:5px 0;font-size:14px}.confirmed,.unconfirmed{font-size:10px}.confirmed{color:#2173b8}.unconfirmed{color:#a87726}.tags{display:flex;gap:6px;margin:15px 0}.tags span{font-size:11px;background:#e8f2ff;border-radius:6px;padding:4px 8px}.values{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}.value{border-radius:15px;background:#e8f2ff;padding:18px}.value:nth-child(2){background:#f0f4fa}.value small{display:block;font-size:10px;letter-spacing:1px}.value strong{font-size:28px;letter-spacing:-1px;display:block;margin:7px 0}.value p{font-size:11px;color:#637e9e}.sale{display:flex;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}.sale strong{font-size:12px;display:block}.sale small{font-size:10px}.sale b{white-space:nowrap}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:17px}.links a{font-size:12px;text-decoration:none}input[type=text],input[type=number]{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;color:var(--ink);background:#fbfdff}.review{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}pre,.result{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 inherit}pre{font-family:inherit;color:var(--muted);font-size:11px}.lower{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px}.lower .panel{padding:22px}.result{padding:15px;background:#f5f9ff;border-radius:10px;margin-top:16px;min-height:70px}.saved-card{display:flex;gap:20px;align-items:center;padding:22px;border-bottom:1px solid var(--line)}.saved-card .card-symbol{width:40px;height:56px;min-width:40px;margin:0;font-size:13px}.saved-card div:nth-child(2){flex:1}.saved-card p,.saved-card small{font-size:12px}footer{color:#6d8199;text-align:center;font-size:11px;padding:20px}#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#103967;color:white;border-radius:12px;padding:12px 22px;z-index:10;box-shadow:0 10px 30px #0002}#notice:empty{display:none}@media(max-width:1240px){nav,main{margin-left:4%;margin-right:4%}}@media(max-width:780px){.workspace{grid-template-columns:1fr}.lower{grid-template-columns:1fr}.heading{display:block}.heading .text-button{padding-left:0}.photo-stage{height:300px}.identity-grid{grid-template-columns:repeat(2,1fr)}.panel{padding:19px}.saved-card{gap:12px;flex-wrap:wrap}.private{display:none}.values .value strong{font-size:23px}}
+:root{--bg:#f1f5fc;--ink:#122744;--muted:#657991;--lime:#4aa3ff;--line:#dce6f4}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}button,input,select{font:inherit}button,a,label.upload{touch-action:manipulation}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1479dc;outline-offset:3px}[hidden]{display:none!important}header{background:#0b2c58;color:white;padding:20px 5%;display:flex;justify-content:space-between;align-items:center}.brand{display:flex;gap:11px;align-items:center;font-weight:750;font-size:21px;letter-spacing:-.7px}.logo{border:1px solid #64b4ff;border-radius:11px;width:37px;height:37px;display:grid;place-items:center;color:var(--lime);font-size:15px}.brand small{display:block;font-size:10px;letter-spacing:2px;color:#b4d3f7}.private{font-size:12px;color:#c6dcf5}nav{display:flex;gap:8px;margin:0 auto;padding:20px 0;max-width:1180px;border-bottom:1px solid var(--line)}nav button{border:0;background:transparent;color:var(--muted);padding:10px 20px;border-radius:24px;font-weight:650}nav .selected{background:#123e78;color:white}main{max-width:1180px;margin:auto;padding:30px 0 60px}.heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:28px}.eyebrow{font-size:11px;font-weight:750;letter-spacing:2px;color:#37699f}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1.7px;line-height:1.15;margin:8px 0 12px}h2{font-size:21px;letter-spacing:-.5px;margin:0}h3{font-size:15px;margin:0 0 14px}.muted,small{color:var(--muted)}p{margin:8px 0}.workspace{display:grid;grid-template-columns:360px 1fr;gap:24px;align-items:start}.panel{background:white;border:1px solid var(--line);border-radius:22px;padding:24px}.scanner{background:#0b2c58;color:white;border:0}.scanner .muted,.scanner small{color:#b4cce9}.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.step{border-radius:50%;background:#194c87;width:28px;height:28px;display:grid;place-items:center;color:var(--lime);font-size:12px}.photo-stage{height:340px;margin:18px 0;background:radial-gradient(ellipse at center,#225b9b,#0d3569);border-radius:18px;position:relative;display:grid;place-items:center;overflow:hidden}.photo-stage:before{content:'';position:absolute;inset:28px 49px;border:1px solid #65b6ff;border-radius:12px;pointer-events:none}.photo-stage img{max-width:100%;max-height:320px;object-fit:contain;z-index:1}.placeholder{position:absolute;text-align:center;padding:60px;pointer-events:none}.card-symbol{width:63px;height:86px;border:1px solid #82c6ff;border-radius:8px;display:grid;place-items:center;transform:rotate(-8deg);margin:0 auto 18px;color:#4aa3ff;font-weight:bold;font-size:21px;background:#1b4c88}.photo-stage img[src]+.placeholder{display:none}input[type=file]{width:100%;font-size:12px;padding:10px 0;color:#d5e8ff}input[type=file]::file-selector-button{background:#194c87;border:1px solid #427bb8;border-radius:8px;color:white;padding:8px 12px;margin-right:9px;cursor:pointer}.primary,.secondary,.text-button{border:0;border-radius:11px;padding:12px 18px;font-weight:700}.primary{background:var(--lime);color:#ffffff}.wide{width:100%;margin-top:18px}.secondary{background:#eaf2fd;color:#17477e;border:1px solid #d5e4f6}.text-button{background:transparent;color:#547398;font-size:12px}.upload-row{border-top:1px solid #38669a;padding-top:12px;margin-top:12px}.upload-row img{max-height:120px;object-fit:contain}#serialPreview{max-width:100%;max-height:160px;object-fit:contain}details{margin-top:14px}summary{cursor:pointer;font-size:12px;color:#b4cce9}.badge{font-size:11px;border-radius:20px;background:#e4f1ff;padding:6px 10px;white-space:nowrap;color:#2466a8}.empty{padding:65px 30px;text-align:center;background:#f5f9ff;border:1px dashed #d6e4f5;border-radius:16px;color:#68809c}.identity-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.identity-field{border-bottom:1px solid var(--line);padding-bottom:15px}.identity-field small{display:block;font-size:10px;letter-spacing:1px}.identity-field strong{display:block;margin:5px 0;font-size:14px}.confirmed,.unconfirmed{font-size:10px}.confirmed{color:#2173b8}.unconfirmed{color:#a87726}.tags{display:flex;gap:6px;margin:15px 0}.tags span{font-size:11px;background:#e8f2ff;border-radius:6px;padding:4px 8px}.values{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}.value{border-radius:15px;background:#e8f2ff;padding:18px}.value:nth-child(2){background:#f0f4fa}.value small{display:block;font-size:10px;letter-spacing:1px}.value strong{font-size:28px;letter-spacing:-1px;display:block;margin:7px 0}.value p{font-size:11px;color:#637e9e}.sale{display:flex;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}.sale strong{font-size:12px;display:block}.sale small{font-size:10px}.sale b{white-space:nowrap}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:17px}.links a{font-size:12px;text-decoration:none}input[type=text],input[type=number]{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;color:var(--ink);background:#fbfdff}.review{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}pre,.result{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 inherit}pre{font-family:inherit;color:var(--muted);font-size:11px}.lower{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px}.lower .panel{padding:22px}.result{padding:15px;background:#f5f9ff;border-radius:10px;margin-top:16px;min-height:70px}.saved-card{display:flex;gap:20px;align-items:center;padding:22px;border-bottom:1px solid var(--line)}.saved-card .card-symbol{width:40px;height:56px;min-width:40px;margin:0;font-size:13px}.saved-card div:nth-child(2){flex:1}.saved-card p,.saved-card small{font-size:12px}footer{color:#6d8199;text-align:center;font-size:11px;padding:20px}#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#103967;color:white;border-radius:12px;padding:12px 22px;z-index:10;box-shadow:0 10px 30px #0002}#notice:empty{display:none}@media(max-width:1240px){nav,main{margin-left:4%;margin-right:4%}}@media(max-width:780px){.workspace{grid-template-columns:1fr}.lower{grid-template-columns:1fr}.heading{display:block}.heading .text-button{padding-left:0}.photo-stage{height:300px}.identity-grid{grid-template-columns:repeat(2,1fr)}.panel{padding:19px}.saved-card{gap:12px;flex-wrap:wrap}.private{display:none}.values .value strong{font-size:23px}}
 /* Accuracy dashboard: visible evidence, never an AI confidence guess. */
 .accuracy-dashboard{margin:14px 0;padding:16px;border:1px solid #b9cee9;border-radius:14px;background:#f3f8ff}
 .accuracy-dashboard h3{margin:0 0 5px;color:#0b2c58}
@@ -57,6 +57,7 @@
 .corner-quality{display:block;font-size:12px;line-height:1.4;color:#536f91;margin-top:5px}.corner-quality.needs-review{color:#88511c;font-weight:700}
 .catalog-filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}.catalog-filters label{min-width:160px;flex:1;font-size:13px;font-weight:600}.catalog-filters input,.catalog-filters select{width:100%;display:block;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:9px;background:white}.catalog-product{border-top:1px solid var(--line);padding:14px 0}.catalog-product h3{margin:0 0 6px;font-size:17px}.catalog-subsets{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:9px;margin-top:12px}.catalog-subset{background:#f1f5fb;border-radius:9px;padding:9px;font-size:13px}.catalog-subset small{display:block;color:var(--muted)}
 @media(max-width:650px){nav{flex-wrap:wrap;padding-inline:10px}nav button{flex:1 1 auto;padding:9px 12px;white-space:normal}.catalog-filters label{min-width:0;flex-basis:100%}.catalog-product{overflow-wrap:anywhere}}
+.scan-status{margin:0 0 14px;padding:14px 16px;border-radius:12px;background:#e8f5ec;color:#14532d;font-size:1.05rem;font-weight:700;border:1px solid #9fd5b0}
 </style></head><body><header><div class="brand"><span class="logo">GV</span><div>Genius Vault<small>BY KOOLLICKS VAULT</small></div></div><span class="private">Your cards. Your next move.</span></header><nav aria-label="Main"><button data-view="scanner" class="selected" onclick="switchView('scanner')">Scanner</button><button data-view="collection" onclick="switchView('collection')">My collection <span id="collectionCount">0</span></button><button data-view="catalog" onclick="switchView('catalog')">Checklist coverage</button></nav><section id="memberPanel" class="member-dashboard" aria-labelledby="memberTitle">
 <div class="member-head"><div><span class="eyebrow">CUSTOMER ACCOUNTS</span><h2 id="memberTitle">Genius Vault Unlimited</h2><p id="memberStatus" role="status">Unlimited card scans planned at a competitive monthly rate. Membership signup and payment are not open yet.</p></div><span id="memberState" class="member-state">Coming soon</span></div><p class="member-offer"><strong>Unlimited scanning. One simple monthly membership.</strong> No monthly scan-count cap on an active unlimited plan. Pricing will be confirmed after live scan-cost testing; reasonable anti-abuse protections may apply and will be disclosed before launch.</p>
 <div class="member-stats" aria-label="Membership overview">
@@ -68,7 +69,7 @@
 <div id="memberLogin" hidden class="member-login"><label for="memberEmail">Email</label><input id="memberEmail" type="email" autocomplete="email" placeholder="you@example.com"><label for="memberPassword">Password</label><input id="memberPassword" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)"><div class="member-buttons"><button class="secondary" onclick="memberAuth('login')">Sign in</button><button class="secondary" onclick="memberAuth('signup')">Create account</button></div><p class="muted">Accounts must be confirmed before paid memberships can be activated.</p></div>
 <div id="memberActions" hidden class="member-buttons"><button id="memberSubscribeButton" class="secondary" hidden onclick="memberCheckout()">Subscribe securely</button><button class="secondary" onclick="memberRefresh()">Refresh balance</button><button class="text-button" onclick="memberLogout()">Sign out</button></div>
 <p class="member-disclaimer" id="memberDisclaimer">This is a preview of the customer dashboard. No membership charge will be made until checkout is configured and approved for launch.</p>
-</section><main><section id="scanner" class="view"><div class="heading"><div><span class="eyebrow">CARD INTELLIGENCE</span><h1>Know what’s in your hands.</h1><p class="muted">Identify the card. Check the sales. Make your next move.</p></div><button class="text-button" onclick="resetScan()">＋ Start a new scan</button></div><div class="workspace"><aside class="panel scanner"><div class="panel-head"><h2>Scan your card</h2><span class="step">01</span></div><p class="muted">Clear photos make a better match.</p><div class="photo-stage"><img id="preview" alt="Front of your card" style="display:none"><div class="placeholder"><div class="card-symbol">GV</div><small>Add the front of your card<br>Keep all four corners visible.</small></div></div><label for="imageUpload">Front photo</label><input type="file" id="imageUpload" accept="image/*" onchange="previewImage()"><div class="upload-row"><label for="backImageUpload">Back photo <small> · Recommended</small></label><input type="file" id="backImageUpload" accept="image/*" onchange="previewBackImage()"><img id="backPreview" alt="Back of your card" style="display:none"></div><details id="serialDetails"><summary>Add a serial-number close-up</summary><input aria-label="Serial-number photo" type="file" id="serialUpload" accept="image/*" onchange="previewSerialImage()"><img id="serialPreview" alt="Serial number close-up" style="display:none"></details><button id="scanButton" class="primary wide" onclick="aiScan()">Identify card</button><small style="display:block;text-align:center;margin-top:12px">Year · Set · Parallel · Sold comps</small></aside><section class="panel"><div class="panel-head"><div><h2 id="resultTitle">Card intelligence</h2><p id="resultSubtitle" class="muted">One card. A clearer picture.</p></div><span class="badge" id="resultBadge">Ready to scan</span></div><div id="emptyResult" class="empty">Your card details and market snapshot will appear here.</div><div id="resultBody" hidden><section id="accuracyDashboard" class="accuracy-dashboard" aria-labelledby="accuracyTitle"><h3 id="accuracyTitle">Accuracy dashboard</h3><p class="accuracy-intro">What the evidence confirms, what needs review, and what has not been verified.</p><div id="accuracyOverview" class="accuracy-overview"></div><div id="accuracyChecks" class="accuracy-checks"></div><p id="accuracyFooter" class="accuracy-footer"></p></section><div id="output"></div><div id="parallelSlot"></div><div class="values"><div class="value"><small>RETURNED AUCTION MEDIAN</small><strong id="rawValue">—</strong><p id="rawDetail"></p></div><div class="value"><small>GRADE / SLAB</small><strong id="gradedValue">—</strong><p id="gradedDetail"></p></div></div><h3>Recent sold records</h3><p id="soldMatchSummary" class="muted"></p><div id="sales"></div><details class="review" id="soldAuditPanel" hidden><summary>Why some sold listings were excluded</summary><div id="soldAuditReasons"></div></details><div class="links"><a id="ebaySold" class="primary" target="_blank" rel="noopener noreferrer">View eBay sold listings ↗</a><a id="pointSold" class="secondary" target="_blank" rel="noopener noreferrer">130Point sales ↗</a></div><details class="review"><summary style="color:#5e7662">Search phrase and asking prices</summary><input id="searchCopyBox" aria-label="Sold-search phrase" type="text" readonly><button class="secondary" onclick="copySearchText()">Copy phrase</button><p id="activeAsks" class="muted"></p></details><details class="review"><summary style="color:#5e7662">Identity checks and condition review</summary><pre id="verification"></pre><p class="muted">Inspect centering, corners, edges and surface under good light. A photo does not establish a PSA grade; grading and graded value stay unavailable unless supported data is returned.</p></details></div><button id="saveCard" class="secondary wide" disabled onclick="saveCard()">＋ Save to my collection</button><small style="display:block;margin-top:8px;text-align:center">Saved on this browser and device.</small></section></div><div class="lower"><section class="panel"><span class="eyebrow">SHARE YOUR FIND</span><h2 style="margin:8px 0 16px">TikTok post</h2><button class="secondary" onclick="generateTikTok()">Create post + first comment</button><button class="text-button" onclick="copyText(document.getElementById('tiktokBox').textContent)">Copy</button><div class="result" id="tiktokBox">Your post will appear here.</div></section><section class="panel"><span class="eyebrow">READY TO LIST</span><h2 style="margin:8px 0 16px">eBay listing</h2><button class="secondary" onclick="generateEbay()">Create listing draft</button><button class="text-button" onclick="copyText(document.getElementById('ebayBox').textContent)">Copy</button><div class="result" id="ebayBox">Your listing will appear here.</div></section></div><section class="panel photo-lab" aria-labelledby="photoLabTitle"><span class="eyebrow">LISTING PHOTO STUDIO · LOCAL PREVIEW</span><h2 id="photoLabTitle">Prepare a listing photo</h2><p class="muted">Crop, straighten in 90° steps, and export a clean square JPG from a card photo. Your original is unchanged. This is a free browser tool, not CardSight CardMagic or an AI-generated image.</p><div class="photo-lab-controls"><label class="secondary photo-pick">Choose photo<input type="file" id="listingPhotoFile" accept="image/jpeg,image/png,image/webp" onchange="loadListingPhoto(event)" aria-label="Choose card photo"></label><label>Zoom <input type="range" id="listingZoom" min="100" max="300" value="100" oninput="drawListingPhoto()" aria-label="Listing crop zoom"></label><button class="secondary" id="listingAutoFrame" onclick="autoFrameListingPhoto()" disabled>Auto-frame card</button><label>Fine rotate <input type="range" id="listingFineRotate" min="-15" max="15" step="1" value="0" oninput="drawListingPhoto()" aria-label="Fine straightening angle"></label><output id="listingAngleValue" for="listingFineRotate">0°</output><button class="secondary" onclick="rotateListingPhoto()">Rotate 90°</button><button class="secondary" onclick="resetListingPhoto()">Reset crop</button><button id="listingDownload" class="primary" onclick="downloadListingPhoto()" disabled>Export JPG</button></div><canvas id="listingPhotoPreview" width="600" height="600" aria-label="Square listing photograph preview" role="img"></canvas><p id="listingPhotoStatus" class="muted" role="status">Select a photo to preview it. Images are processed on this device; no API credits needed.</p><div class="listing-corners" id="listingCorners" hidden><h3>Four corner close-ups</h3><p id="listingQuality" class="muted" role="status">Corner photo quality not assessed.</p><p class="muted">Preview crops from the original photo's detected card edges—not a grading report. Review each corner carefully; glare or an imperfect crop can hide damage.</p><div class="listing-corner-grid"><figure><canvas id="listingCornerTL" width="240" height="240" role="img" aria-label="Top-left corner close-up"></canvas><figcaption>Top left<small class="corner-quality" id="listingCornerQualityTL" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerTR" width="240" height="240" role="img" aria-label="Top-right corner close-up"></canvas><figcaption>Top right<small class="corner-quality" id="listingCornerQualityTR" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerBL" width="240" height="240" role="img" aria-label="Bottom-left corner close-up"></canvas><figcaption>Bottom left<small class="corner-quality" id="listingCornerQualityBL" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerBR" width="240" height="240" role="img" aria-label="Bottom-right corner close-up"></canvas><figcaption>Bottom right<small class="corner-quality" id="listingCornerQualityBR" aria-live="polite">Not assessed</small></figcaption></figure></div><button class="secondary" id="listingCornerExport" onclick="downloadListingCorners()">Export corner collage JPG</button></div></section></section><section id="collection" class="view" hidden><div class="heading"><div><span class="eyebrow">MY COLLECTION</span><h1>Your corner of the hobby.</h1><p class="muted">Saved identifications and market snapshots from this device.</p></div><div class="member-buttons"><button class="secondary" onclick="exportCollection()">Export backup (JSON)</button><button class="secondary" onclick="exportCollectionCsv()">Export CSV</button><button class="secondary" onclick="document.getElementById('collectionRestoreFile').click()">Restore backup (JSON)</button><input id="collectionRestoreFile" type="file" accept=".json,application/json" hidden onchange="restoreCollectionBackup(event)"></div></div><p class="muted collection-backup-warning">Cards are stored only on this browser. Export a JSON backup regularly. Restoring a backup can add cards or replace your entire local collection; you will be asked before anything changes. CSV is for spreadsheets, not restoration.</p>
+</section><main><section id="scanner" class="view"><div class="heading"><div><span class="eyebrow">CARD INTELLIGENCE</span><h1>Know what’s in your hands.</h1><p class="muted">Identify the card. Check the sales. Make your next move.</p></div><button class="text-button" onclick="resetScan()">＋ Start a new scan</button></div><div class="workspace"><aside class="panel scanner"><div class="panel-head"><h2>Scan your card</h2><span class="step">01</span></div><p class="muted">Clear photos make a better match.</p><div class="photo-stage"><img id="preview" alt="Front of your card" style="display:none"><div class="placeholder"><div class="card-symbol">GV</div><small>Add the front of your card<br>Keep all four corners visible.</small></div></div><label for="imageUpload">Front photo</label><input type="file" id="imageUpload" accept="image/*" onchange="previewImage()"><div class="upload-row"><label for="backImageUpload">Back photo <small> · Recommended</small></label><input type="file" id="backImageUpload" accept="image/*" onchange="previewBackImage()"><img id="backPreview" alt="Back of your card" style="display:none"></div><details id="serialDetails"><summary>Add a serial-number close-up</summary><input aria-label="Serial-number photo" type="file" id="serialUpload" accept="image/*" onchange="previewSerialImage()"><img id="serialPreview" alt="Serial number close-up" style="display:none"></details><button id="scanButton" class="primary wide" onclick="aiScan()">Identify card</button><small style="display:block;text-align:center;margin-top:12px">Year · Set · Parallel · Sold comps</small></aside><section class="panel"><p id="scanStatus" class="scan-status" role="status" aria-live="polite" hidden></p><div class="panel-head"><div><h2 id="resultTitle">Card intelligence</h2><p id="resultSubtitle" class="muted">One card. A clearer picture.</p></div><span class="badge" id="resultBadge">Ready to scan</span></div><div id="emptyResult" class="empty">Your card details and market snapshot will appear here.</div><div id="resultBody" hidden><section id="accuracyDashboard" class="accuracy-dashboard" aria-labelledby="accuracyTitle"><h3 id="accuracyTitle">Accuracy dashboard</h3><p class="accuracy-intro">What the evidence confirms, what needs review, and what has not been verified.</p><div id="accuracyOverview" class="accuracy-overview"></div><div id="accuracyChecks" class="accuracy-checks"></div><p id="accuracyFooter" class="accuracy-footer"></p></section><div id="output"></div><div id="manualEntrySlot"></div><div id="parallelSlot"></div><div class="values"><div class="value"><small>RETURNED AUCTION MEDIAN</small><strong id="rawValue">—</strong><p id="rawDetail"></p></div><div class="value"><small>GRADE / SLAB</small><strong id="gradedValue">—</strong><p id="gradedDetail"></p></div></div><h3>Recent sold records</h3><p id="soldMatchSummary" class="muted"></p><div id="sales"></div><details class="review" id="soldAuditPanel" hidden><summary>Why some sold listings were excluded</summary><div id="soldAuditReasons"></div></details><div class="links"><a id="ebaySold" class="primary" target="_blank" rel="noopener noreferrer">View eBay sold listings ↗</a><a id="pointSold" class="secondary" target="_blank" rel="noopener noreferrer">130Point sales ↗</a></div><details class="review"><summary style="color:#5e7662">Search phrase and asking prices</summary><input id="searchCopyBox" aria-label="Sold-search phrase" type="text" readonly><button class="secondary" onclick="copySearchText()">Copy phrase</button><p id="activeAsks" class="muted"></p></details><details class="review"><summary style="color:#5e7662">Identity checks and condition review</summary><pre id="verification"></pre><p class="muted">Inspect centering, corners, edges and surface under good light. A photo does not establish a PSA grade; grading and graded value stay unavailable unless supported data is returned.</p></details></div><button id="saveCard" class="secondary wide" disabled onclick="saveCard()">＋ Save to my collection</button><small style="display:block;margin-top:8px;text-align:center">Saved on this browser and device.</small></section></div><div class="lower"><section class="panel"><span class="eyebrow">SHARE YOUR FIND</span><h2 style="margin:8px 0 16px">TikTok post</h2><button class="secondary" onclick="generateTikTok()">Create post + first comment</button><button class="text-button" onclick="copyText(document.getElementById('tiktokBox').textContent)">Copy</button><div class="result" id="tiktokBox">Your post will appear here.</div></section><section class="panel"><span class="eyebrow">READY TO LIST</span><h2 style="margin:8px 0 16px">eBay listing</h2><button class="secondary" onclick="generateEbay()">Create listing draft</button><button class="text-button" onclick="copyText(document.getElementById('ebayBox').textContent)">Copy</button><div class="result" id="ebayBox">Your listing will appear here.</div></section></div><section class="panel photo-lab" aria-labelledby="photoLabTitle"><span class="eyebrow">LISTING PHOTO STUDIO · LOCAL PREVIEW</span><h2 id="photoLabTitle">Prepare a listing photo</h2><p class="muted">Crop, straighten in 90° steps, and export a clean square JPG from a card photo. Your original is unchanged. This is a free browser tool, not CardSight CardMagic or an AI-generated image.</p><div class="photo-lab-controls"><label class="secondary photo-pick">Choose photo<input type="file" id="listingPhotoFile" accept="image/jpeg,image/png,image/webp" onchange="loadListingPhoto(event)" aria-label="Choose card photo"></label><label>Zoom <input type="range" id="listingZoom" min="100" max="300" value="100" oninput="drawListingPhoto()" aria-label="Listing crop zoom"></label><button class="secondary" id="listingAutoFrame" onclick="autoFrameListingPhoto()" disabled>Auto-frame card</button><label>Fine rotate <input type="range" id="listingFineRotate" min="-15" max="15" step="1" value="0" oninput="drawListingPhoto()" aria-label="Fine straightening angle"></label><output id="listingAngleValue" for="listingFineRotate">0°</output><button class="secondary" onclick="rotateListingPhoto()">Rotate 90°</button><button class="secondary" onclick="resetListingPhoto()">Reset crop</button><button id="listingDownload" class="primary" onclick="downloadListingPhoto()" disabled>Export JPG</button></div><canvas id="listingPhotoPreview" width="600" height="600" aria-label="Square listing photograph preview" role="img"></canvas><p id="listingPhotoStatus" class="muted" role="status">Select a photo to preview it. Images are processed on this device; no API credits needed.</p><div class="listing-corners" id="listingCorners" hidden><h3>Four corner close-ups</h3><p id="listingQuality" class="muted" role="status">Corner photo quality not assessed.</p><p class="muted">Preview crops from the original photo's detected card edges—not a grading report. Review each corner carefully; glare or an imperfect crop can hide damage.</p><div class="listing-corner-grid"><figure><canvas id="listingCornerTL" width="240" height="240" role="img" aria-label="Top-left corner close-up"></canvas><figcaption>Top left<small class="corner-quality" id="listingCornerQualityTL" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerTR" width="240" height="240" role="img" aria-label="Top-right corner close-up"></canvas><figcaption>Top right<small class="corner-quality" id="listingCornerQualityTR" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerBL" width="240" height="240" role="img" aria-label="Bottom-left corner close-up"></canvas><figcaption>Bottom left<small class="corner-quality" id="listingCornerQualityBL" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerBR" width="240" height="240" role="img" aria-label="Bottom-right corner close-up"></canvas><figcaption>Bottom right<small class="corner-quality" id="listingCornerQualityBR" aria-live="polite">Not assessed</small></figcaption></figure></div><button class="secondary" id="listingCornerExport" onclick="downloadListingCorners()">Export corner collage JPG</button></div></section></section><section id="collection" class="view" hidden><div class="heading"><div><span class="eyebrow">MY COLLECTION</span><h1>Your corner of the hobby.</h1><p class="muted">Saved identifications and market snapshots from this device.</p></div><div class="member-buttons"><button class="secondary" onclick="exportCollection()">Export backup (JSON)</button><button class="secondary" onclick="exportCollectionCsv()">Export CSV</button><button class="secondary" onclick="document.getElementById('collectionRestoreFile').click()">Restore backup (JSON)</button><input id="collectionRestoreFile" type="file" accept=".json,application/json" hidden onchange="restoreCollectionBackup(event)"></div></div><p class="muted collection-backup-warning">Cards are stored only on this browser. Export a JSON backup regularly. Restoring a backup can add cards or replace your entire local collection; you will be asked before anything changes. CSV is for spreadsheets, not restoration.</p>
 <div class="collection-tools" aria-label="Collection filters"><input id="collectionSearch" type="search" placeholder="Search player, set, team or card number" aria-label="Search saved cards" oninput="renderCollection()"><select id="collectionFilter" aria-label="Filter saved cards" onchange="renderCollection()"><option value="all">All cards</option><option value="verified">Identity verified</option><option value="review">Needs review</option><option value="numbered">Numbered</option><option value="autograph">Autographs</option><option value="duplicates">Potential duplicates</option></select><select id="collectionSort" aria-label="Sort saved cards" onchange="renderCollection()"><option value="newest">Newest saved</option><option value="oldest">Oldest saved</option><option value="player">Player A–Z</option><option value="year">Newest card year</option></select></div><p id="collectionSummary" class="muted" aria-live="polite"></p><div id="collectionItems" class="panel"></div>
 <dialog id="collectionEditDialog" class="collection-dialog" aria-labelledby="collectionEditTitle"><form id="collectionEditForm" onsubmit="saveCollectionEdit(event)"><h2 id="collectionEditTitle">Edit saved card</h2><p class="muted">Manual corrections are labeled as user-edited, not independently verified.</p><input id="collectionEditId" type="hidden"><div class="collection-edit-grid"><label>Player<input id="collectionEditPlayer" maxlength="120" required></label><label>Year<input id="collectionEditYear" type="number" min="1880" max="2100"></label><label>Set<input id="collectionEditSet" maxlength="130"></label><label>Card number<input id="collectionEditNumber" maxlength="50"></label><label>Parallel<input id="collectionEditParallel" maxlength="100"></label><label>Stamped serial (e.g. 25/99)<input id="collectionEditSerial" maxlength="30"></label></div><div class="member-buttons"><button class="primary" type="submit">Save changes</button><button class="secondary" type="button" onclick="document.getElementById('collectionEditDialog').close()">Cancel</button></div></form></dialog></section><section id="catalog" class="view" hidden><div class="heading"><div><span class="eyebrow">ACCURACY RESEARCH</span><h1>Checklist coverage</h1><p class="muted">Explore which product releases, rookie subsets, autograph subsets, and variations our reference project covers. Counts describe catalog records, not confirmed card identifications.</p></div></div>
 <section class="panel"><div class="catalog-filters"><label>Find release<input id="catalogSearch" type="search" placeholder="Optic, Chrome, Prizm, football..." oninput="renderCatalogCoverage()"></label><label>Sport<select id="catalogSport" onchange="renderCatalogCoverage()"><option value="">All sports</option><option value="football">Football</option><option value="baseball">Baseball</option></select></label><label>Subset type<select id="catalogType" onchange="renderCatalogCoverage()"><option value="">All</option><option value="rookie">Rookie</option><option value="autograph">Autograph</option></select></label></div><p id="catalogStatus" class="muted" role="status">Choose this tab to load checklist coverage.</p><div id="catalogResults"></div><p class="muted">Reference coverage and source checks are not proof that a particular physical card, parallel, or autograph is authentic. Full parallel listings will only be publicly offered when data rights and licensing are confirmed.</p></section></section></main><footer>Genius Vault · Koollicks Vault · Prices reflect returned sale records, not guaranteed offers.</footer><div id="notice" role="status" aria-live="polite"></div><script>
@@ -271,7 +272,12 @@ function previewSerialImage() {
   }
 }
 
-function compressImage(file) {
+// Photo upload sizing. 2026-12-12 (Gary-approved, ChatGPT-reviewed): front/back go back to the BENCHMARKED setting,
+// 1200 px wide at JPEG quality 0.75 - exactly what the H3 serial retry was validated on (the 2400 px setting was never
+// benchmarked with H3). opts: {maxLong} caps the longer side; {maxWidth} caps the width.
+const CANVAS_MAX_SIDE = 4096, CANVAS_MAX_PIXELS = 16000000;
+function compressImage(file, opts = {}) {
+  const { maxLong = null, maxWidth = 1200, quality = 0.75 } = opts;
   return new Promise((resolve, reject) => {
     const img = new Image();
     const reader = new FileReader();
@@ -279,8 +285,12 @@ function compressImage(file) {
     reader.onload = e => {
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        const maxWidth = 1200;
-        const scale = Math.min(1, maxWidth / img.width);
+        // Every canvas (front, back AND close-up) also stays inside Safari's canvas limits, whatever the photo's
+        // shape: at most 4096 px on either side and at most 16,000,000 pixels (Safari refuses more than 16,777,216).
+        const scale = Math.min(1,
+          maxLong ? maxLong / Math.max(img.width, img.height) : maxWidth / img.width,
+          CANVAS_MAX_SIDE / Math.max(img.width, img.height),
+          Math.sqrt(CANVAS_MAX_PIXELS / (img.width * img.height)));
 
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
@@ -290,11 +300,13 @@ function compressImage(file) {
 
         canvas.toBlob(
           blob => {
+            // Free the canvas memory at once: iOS Safari caps the total memory of all canvases on a page.
+            canvas.width = 0; canvas.height = 0;
             if (blob) resolve(blob);
             else reject(new Error("Image compression failed"));
           },
           "image/jpeg",
-          0.75
+          quality
         );
       };
 
@@ -305,6 +317,44 @@ function compressImage(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+// The whole encoded request (every photo, the optional close-up and every form field) must stay under the server's
+// request limit (Vercel: 4.5 MB). We measure the real multipart body and step down until it fits, with headroom.
+const SCAN_BODY_LIMIT = 3800000;
+// Step 0 is the benchmarked setting and is what a normal photo always gets. The smaller steps exist only so an
+// unusual photo can never make the request too large; they are never larger than step 0.
+const SCAN_PHOTO_STEPS = [
+  { card: { maxWidth: 1200, quality: 0.75 }, closeup: { maxWidth: 1200, quality: 0.75 } },
+  { card: { maxWidth: 1200, quality: 0.7 }, closeup: { maxWidth: 1000, quality: 0.7 } },
+  { card: { maxWidth: 1000, quality: 0.7 }, closeup: { maxWidth: 900, quality: 0.65 } },
+];
+// Exact size: the browser encodes the multipart body itself (Response(FormData) is available in every current
+// browser, Safari included). If that ever fails, a deliberately HIGH estimate is used instead: every file's bytes,
+// every text field's UTF-8 bytes, plus 512 bytes per part and 512 for the end, so the check can only be stricter.
+async function encodedFormSize(form) {
+  try { return (await new Response(form).arrayBuffer()).byteLength; }
+  catch { return estimatedFormSize(form); }
+}
+function estimatedFormSize(form) {
+  let n = 512;
+  for (const [k, v] of form.entries()) n += 512 + new Blob([k]).size + (v instanceof Blob ? v.size + new Blob([v.name || '']).size : new Blob([String(v)]).size);
+  return n;
+}
+async function buildScanForm(photos, extra, onStage) {
+  for (let i = 0; i < SCAN_PHOTO_STEPS.length; i++) {
+    const step = SCAN_PHOTO_STEPS[i];
+    const form = new FormData();
+    for (const [key, file] of photos) if (file) {
+      if (onStage) onStage('preparing ' + key + ' photo');
+      form.append(key, await compressImage(file, key === 'serial' ? step.closeup : step.card), key + '.jpg');
+    }
+    for (const [k, v] of Object.entries(extra || {})) form.append(k, v);
+    const size = await encodedFormSize(form);
+    // Tests may LOWER the limit (never raise it) to prove an oversized request is never sent.
+    const limit = Math.min(SCAN_BODY_LIMIT, Number(window.gvTestScanBodyLimit) || Infinity);
+    if (size <= limit) return { form, size, step: i };
+  }
+  throw new Error('Your photos are too large to send even after shrinking them. Use smaller photos.');
 }
 function scannerFileError(file,label){
  if(!file)return null;
@@ -318,44 +368,73 @@ function scanFailureMessage(status,data){
  if(status===401)return 'Sign in again before scanning.';
  if(status===413)return 'Photo upload is too large. Try smaller images.';
  if(status===429)return 'Too many requests right now. Wait briefly and try again.';
+ if(status===409&&fromServer)return fromServer.slice(0,250); // duplicate scan: nothing was charged (2026-12-09)
+ if(status===503&&data?.code==='duplicate_protection_unavailable'&&fromServer)return fromServer.slice(0,250);
  if(status===503)return 'Scanning is temporarily unavailable. Please try later.';
  if(status>=500)return 'The scanner service had a problem. Please try again later.';
  if(fromServer)return fromServer.slice(0,250);
  return 'The scan could not be completed. Please try again.';
 }
-async function aiScan() {
+async function aiScan(extra=null) {
  const front=document.getElementById('imageUpload').files[0], back=document.getElementById('backImageUpload').files[0], serial=document.getElementById('serialUpload').files[0];
  if(!front){notice('Add a front photo first.');return;}
  for(const [file,label] of [[front,'Front photo'],[back,'Back photo'],[serial,'Serial close-up']]){
   const error=scannerFileError(file,label);
   if(error){notice(error);return;}
  }
+ // 2026-12-09: the same photos were scanned twice by accident (the 6-second pop-up was unreadable). Each scan is paid,
+ // so re-sending the exact same photos needs an explicit yes.
+ const fingerprint=[front,back,serial].map(f=>f?[f.name,f.size,f.lastModified,f.type].join(':'):'-').join('|')+(extra?'|'+JSON.stringify(extra):'');
+ const sameAsLast=window.gvLastScanFingerprint===fingerprint;
+ if(sameAsLast&&!(extra&&extra.allowRepeat==='1')&&!confirm('You already scanned these exact photos. Scan them again? This uses another scan.')){notice('Not scanned again. Your last result is still below.');return;}
+ // The server refuses the same photos again unless the owner confirmed (cross-server duplicate protection, 2026-12-09).
+ if(sameAsLast&&!(extra&&extra.allowRepeat))extra={...(extra||{}),allowRepeat:'1'};
+ setScanStatus('');
  const button=document.getElementById('scanButton'); button.disabled=true; button.textContent='Identifying your card…';
  for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).disabled=true;
  window.gvLast=null;document.getElementById('saveCard').disabled=true;document.getElementById('resultBody').hidden=true;document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Reading card details and checking matching sales…';
- let scanStage='preparing images';
+ let scanStage='preparing images';let askRepeat=false;
  try {
- const form=new FormData();
- for(const [key,file] of [['image',front],['back',back],['serial',serial]])if(file){scanStage='preparing '+key+' photo';form.append(key,await compressImage(file),key+'.jpg');}
+ // Photos (front/back 1200 px wide at quality 0.75, as benchmarked; close-up unchanged) plus owner-entered details; the whole body is size-checked.
+ const {form,size:uploadBytes,step:uploadStep}=await buildScanForm([['image',front],['back',back],['serial',serial]],extra,(stage)=>{scanStage=stage;});
+ window.gvLastUpload={bytes:uploadBytes,step:uploadStep}; // which size step was needed (0 = full size); for checks only
  scanStage='sending scan request';
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),180000);
  let response;try{response=await fetch('/api/scan',{method:'POST',body:form,signal:controller.signal,headers:gvMemberToken?{Authorization:'Bearer '+gvMemberToken}:{}});}finally{clearTimeout(timer);}
  scanStage='reading scan response';
  const raw=await response.text();let data;
  try{data=JSON.parse(raw);}catch{throw new Error(response.ok?'The scanner returned an unreadable response. Please try again.':scanFailureMessage(response.status,null));}
+ if(response.status===409&&data?.duplicate?.reason==='recent_duplicate'&&!(extra&&extra.allowRepeat))askRepeat=true; // e.g. after a page reload
  if(!response.ok||data.error)throw new Error(scanFailureMessage(response.status,data));
  if(!data.scan)throw new Error('No card identification returned. Try clear front and back photos.');
  scanStage='displaying scan result';
- window.gvLast=data;window.gvOrigParallel=data.scan.parallel||'';renderScan(data);notice('Scan ready. Check any unconfirmed details.');
+ window.gvLast=data;window.gvOrigParallel=data.scan.parallel||'';renderScan(data);window.gvLastScanFingerprint=fingerprint;setScanStatus('Scan complete. Review the details below; anything marked Unconfirmed was not verified.');notice('Scan complete.');
  }catch(e){console.error('Genius Vault scan failed at:',scanStage,e);document.getElementById('emptyResult').textContent=e.name==='AbortError'?'The scanner took too long to respond. Its final processing status is unknown; please check before retrying.':e instanceof TypeError&&scanStage==='sending scan request'?'Network connection failed. Check your internet and try again.':('Scan failed while '+scanStage+': '+(e.message||'Please try again.'));notice('No completed scan result was received.');}
  finally{button.disabled=false;button.textContent='Identify card';for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).disabled=false;}
+ if(askRepeat&&confirm('These exact photos were scanned a few minutes ago. Scan them again? This uses another scan.'))return aiScan({...(extra||{}),allowRepeat:'1'});
+}
+// 2026-12-09 (owner safeguard): when no photo read saw a card number (e.g. a sticker covers it), offer a manual entry
+// backed by an official manufacturer checklist instead of leaving the owner stuck. Never prefilled; re-scanning is paid.
+function renderManualEntry(data){
+ const slot=document.getElementById('manualEntrySlot');if(!slot)return;
+ const m=data&&data.manualEntry;if(!m){slot.innerHTML=data&&data.manualNumber&&data.manualNumber.status==='accepted'?'<p class="muted">Card number entered by you and checked against the official manufacturer checklist.</p>':'';return;}
+ const prev=m.previousAttempt&&m.previousAttempt.status==='rejected'?`<p class="muted">Last entry not used: ${escHtml(m.previousAttempt.reason)}.</p>`:'';
+ slot.innerHTML=`<details class="review" id="manualEntry" open><summary>Card number hidden? Enter it with the official checklist</summary><p class="muted">${escHtml(m.reason)} You can enter the number yourself if the manufacturer's official checklist lists it. Nothing is priced unless the exact card is then confirmed.</p>${prev}<label for="manualCardNumber">Card number, as printed</label><input id="manualCardNumber" type="text" maxlength="20" autocomplete="off"><label for="manualChecklistUrl">Official manufacturer checklist link</label><input id="manualChecklistUrl" type="url" placeholder="https://…topps.com/…"><label for="manualProductName">Product name, as printed (starts with its year)</label><input id="manualProductName" type="text" maxlength="120" placeholder="e.g. 2024 Topps Resurgence Football"><button class="secondary wide" onclick="submitManualEntry()">Scan again with these details (uses another scan)</button></details>`;
+}
+function submitManualEntry(){
+ const v=id=>document.getElementById(id).value.trim();
+ const number=v('manualCardNumber'),url=v('manualChecklistUrl'),text=v('manualProductName');
+ if(!number||!url||!text){notice('Enter the card number, the checklist link and the product name.');return;}
+ if(!/^https:\/\//i.test(url)){notice('The checklist link must start with https://');return;}
+ if(!confirm('Scan these photos again with the number you entered? This uses another scan.'))return;
+ aiScan({manualCardNumber:number,productEvidence:JSON.stringify({kind:'manufacturer_checklist',text,sourceUrl:url,cardNumber:number})});
 }
 // Explain existing server evidence without spending credits or inventing certainty.
 function renderAccuracyDashboard(data) {
  const card=data.scan||{}, fields=data.pipeline?.fields||{}, verification=data.verification||{};
  const keys=[
   ['year','Year',card.year],
-  ['set','Set',[card.brand,card.set].filter(Boolean).join(' ')],
+  ['set','Set',card.set],  // the set only: a blank set must never show the brand (2026-12-09)
   ['cardNumber','Card number',card.cardNumber],
   ['parallel','Parallel',card.parallel||fields.parallel?.value],
   ['serial','Stamped serial',card.serialNumber||(card.numberedTo?'/'+card.numberedTo:null)]
@@ -386,15 +465,16 @@ function renderAccuracyDashboard(data) {
 // Renders the scan output. Called again when the user picks a parallel.
 function renderScan(data) {
  renderAccuracyDashboard(data);
+ renderManualEntry(data);
  const card=data.scan||{}, comps=data.comps||{}, fields=data.pipeline?.fields||{};
- const field=(key,label,value)=>`<div class="identity-field"><small>${label}</small><strong>${escHtml(value||'Unconfirmed')}</strong><span class="${fields[key]?.status==='confirmed'?'confirmed':'unconfirmed'}">${fields[key]?.status==='confirmed'?'Confirmed':'Unconfirmed'}</span></div>`;
+ const field=(key,label,value)=>{const ok=fields[key]?.status==='confirmed'&&value!==null&&value!==undefined&&value!=='';/* 'Confirmed' only with a value (2026-12-09) */return `<div class="identity-field"><small>${label}</small><strong>${escHtml(value||'Unconfirmed')}</strong><span class="${ok?'confirmed':'unconfirmed'}">${ok?'Confirmed':'Unconfirmed'}</span></div>`;};
  const query=data.soldComps?.query||'';
  document.getElementById('resultTitle').textContent=card.player||'Card needs review';
  document.getElementById('resultSubtitle').textContent=[card.year,card.brand,card.set].filter(Boolean).join(' ')||'Review the identification below';
  document.getElementById('resultBadge').textContent=data.verification?.status==='verified'&&data.pipeline?.allConfirmed===true?'Identity verified':'Review card details';
  document.getElementById('emptyResult').hidden=true;
  document.getElementById('resultBody').hidden=false;
- document.getElementById('output').innerHTML=`<div class="identity-grid">${field('year','YEAR',card.year)}${field('set','SET',[card.brand,card.set].filter(Boolean).join(' '))}${field('cardNumber','CARD NUMBER',card.cardNumber)}${field('parallel','PARALLEL',card.parallel||fields.parallel?.value)}${field('serial','SERIAL NUMBER',card.serialNumber||(card.numberedTo?'/'+card.numberedTo:null))}<div class="identity-field"><small>AUTOGRAPH</small><strong>${card.autograph?'Yes — autograph detected':'Not detected'}</strong></div><div class="identity-field"><small>PATCH / RELIC</small><strong>${card.memorabilia?'Yes — patch or relic detected':'Not detected'}</strong></div></div><div class="tags">${card.rookie?'<span>Rookie</span>':''}${card.autograph?'<span>Autograph</span>':''}${card.memorabilia?'<span>Patch / Relic</span>':''}</div>`;
+ document.getElementById('output').innerHTML=`<div class="identity-grid">${field('year','YEAR',card.year)}${field('set','SET',card.set)}${field('cardNumber','CARD NUMBER',card.cardNumber)}${field('parallel','PARALLEL',card.parallel||fields.parallel?.value)}${field('serial','SERIAL NUMBER',card.serialNumber||(card.numberedTo?'/'+card.numberedTo:null))}<div class="identity-field"><small>AUTOGRAPH</small><strong>${card.autograph?'Yes — autograph detected':'Not detected'}</strong></div><div class="identity-field"><small>PATCH / RELIC</small><strong>${card.memorabilia?'Yes — patch or relic detected':'Not detected'}</strong></div></div><div class="tags">${card.rookie?'<span>Rookie</span>':''}${card.autograph?'<span>Autograph</span>':''}${card.memorabilia?'<span>Patch / Relic</span>':''}</div>`;
  document.getElementById('rawValue').textContent=comps.count?money(comps.median,comps.currency):(data.parallelPicker?.needsPick?'Confirm parallel':'No sales loaded');
  document.getElementById('rawDetail').textContent=comps.count?`${comps.count} returned auctions · Average ${money(comps.mean,comps.currency)} · ${money(comps.min,comps.currency)} – ${money(comps.max,comps.currency)}${thinSalesNote(comps)}`:(comps.error||'Verify the exact card to find matching sales.');
  document.getElementById('gradedValue').textContent=card.grade?`${card.gradingCompany||'Graded'} ${card.grade}`:'Not available';
@@ -438,72 +518,48 @@ const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;
 
 // "Pick the parallel" menu: every parallel CardSight lists for this exact card.
 function parallelPickerHtml(data) {
+  // Pricing safety v3: reference only. Other parallels are never priced and choosing one loads nothing.
   const pk = data.parallelPicker;
   if (!pk || !pk.options?.length) return "";
   const label = (o) => `${o.name}${Number(o.numberedTo) === 1 ? " 1/1 (one of one)" : o.numberedTo ? ` /${o.numberedTo}` : ""}`;
   const sugg = new Set(pk.suggestedIds || []);
   const top = (pk.suggestedIds || []).map((id) => pk.options.find((o) => o.id === id)).filter(Boolean);
   const rest = pk.options.filter((o) => !sugg.has(o.id));
-  const opt = (o) => `<option value="${escHtml(o.id)}" ${pk.selectedId === o.id ? "selected" : ""}>${escHtml(label(o))}</option>`;
-  const sales = "";
-  const baseColors = !pk.needsPick && pk.selectedId === "null" && pk.baseColors?.length ? pk.baseColors.join(", ") : "";
+  const opt = (o) => `<option value="${escHtml(o.id)}">${escHtml(label(o))}</option>`;
   return `<div class="parallel-picker" style="margin-top:15px;padding:16px;background:#e8f2ff;border-radius:12px;">
-    ${!pk.needsPick && !baseColors ? '<details><summary>Change parallel (optional)</summary>' : ''}
-    <b style="color:#326748;">PARALLEL${pk.needsPick ? " - PICK ONE TO LOAD SOLD PRICES" : baseColors ? " - CHECK YOUR COLOR" : ""}:</b><br>
-    ${pk.needsPick ? `<div style="margin:8px 0;">${escHtml(pk.reason || "The scanner is not sure which parallel this is.")} Pick the parallel on your card below.</div>`
-      : baseColors ? `<div style="margin:8px 0;">Priced as <b>Base</b>. This card also comes in ${escHtml(baseColors)} with no serial number. If your card is one of those colors, pick it below and prices reload.</div>`
-      : `<div style="margin:8px 0;">Wrong parallel? Pick the right one and prices reload.</div>`}
+    <details><summary><b style="color:#326748;">OTHER VERSIONS OF THIS CARD (REFERENCE ONLY - NOT PRICED)</b></summary>
+    <div style="margin:8px 0;">${escHtml(pk.reason || "Other versions of this card are listed for reference only. Prices are shown only for the exact card the scan verified.")} If your card looks different, rescan the front and back in bright light.</div>
     ${pk.options.some((o) => o.numberedTo) ? `<label for="parallelRun" style="display:block;font-size:13px;margin-bottom:4px;">Numbered card? Type the number after the slash (e.g. 189 for 039/189) to narrow the list:</label>
     <input id="parallelRun" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 189" oninput="filterParallelRun()" style="width:100%;padding:10px;border-radius:8px;font-size:16px;margin-bottom:8px;border:1px solid #b9cde6;">
     <div id="parallelRunNote" style="font-size:13px;margin-bottom:6px;"></div>` : ""}
     <select id="parallelPick" style="width:100%;padding:10px;border-radius:8px;font-size:16px;margin-bottom:10px;">
-      <option value="" ${pk.selectedId ? "" : "selected"} disabled>Choose the parallel on your card...</option>
+      <option value="" selected disabled>Versions listed for this card...</option>
       ${top.length ? `<optgroup label="Most likely">${top.map(opt).join("")}</optgroup><optgroup label="All parallels for this card">${rest.map(opt).join("")}</optgroup>` : pk.options.map(opt).join("")}
     </select>
-    <button onclick="pickParallel()" style="background:#00c853;color:white;border:none;padding:12px;border-radius:8px;width:100%;font-weight:bold;cursor:pointer;">LOAD SOLD PRICES FOR THIS PARALLEL</button>
-    <div id="parallelPickStatus" style="margin-top:8px;"></div>
-    ${sales ? `<div style="margin-top:10px;"><b>Recent sales:</b>${sales}</div>` : ""}
-    ${!pk.needsPick && !baseColors ? "</details>" : ""}
+    </details>
   </div>`;
 }
 
 // "Pick the version" menu: shown when several catalog cards share the player and number (e.g. Base vs Chrome).
 function versionPickerHtml(data) {
+  // Pricing safety v3: several catalog versions match, so the exact card is not verified and nothing is priced.
   const vp = data.versionPicker;
   if (!vp || !vp.candidates?.length) return "";
   const label = (c) => [c.year, c.release, c.set && !/^base set$/i.test(c.set) ? c.set : (c.set ? "Base" : ""), c.name, c.number ? "#" + c.number : ""].filter(Boolean).join(" ");
   return `<div class="parallel-picker" style="margin-top:15px;padding:16px;background:#e8f2ff;border-radius:12px;">
-    <b style="color:#326748;">VERSION - PICK ONE TO LOAD SOLD PRICES:</b><br>
-    <div style="margin:8px 0;">${escHtml(vp.reason || "More than one version of this card matches.")}</div>
+    <b style="color:#326748;">SEVERAL VERSIONS MATCH (REFERENCE ONLY - NOT PRICED):</b><br>
+    <div style="margin:8px 0;">${escHtml(vp.reason || "More than one version of this card matches.")} The exact card could not be verified, so no price is shown. Rescan the front and back in bright light with the set name and card number visible.</div>
     <select id="versionPick" style="width:100%;padding:10px;border-radius:8px;font-size:16px;margin-bottom:10px;">
-      <option value="" selected disabled>Choose the version you have...</option>
+      <option value="" selected disabled>Versions that match...</option>
       ${vp.candidates.map((c) => `<option value="${escHtml(c.id)}">${escHtml(label(c))}</option>`).join("")}
     </select>
-    <button onclick="pickVersion()" style="background:#00c853;color:white;border:none;padding:12px;border-radius:8px;width:100%;font-weight:bold;cursor:pointer;">USE THIS VERSION</button>
-    <div id="versionPickStatus" style="margin-top:8px;"></div>
   </div>`;
 }
 
-async function pickVersion() {
-  const data = window.gvLast;
-  const sel = document.getElementById("versionPick");
+function pickVersion() {
+  // Retired by pricing safety v3: choosing a version never loads prices or makes a request.
   const status = document.getElementById("versionPickStatus");
-  if (!data?.versionPicker || !sel?.value) { if (status) status.textContent = "Choose a version first."; return; }
-  status.textContent = "Loading parallels for this version...";
-  try {
-    const r = await fetch(`/api/parallel-comps?cardId=${encodeURIComponent(sel.value)}&options=1${data.scanLogId ? `&logId=${encodeURIComponent(data.scanLogId)}` : ""}`, { headers: gvMemberToken ? { Authorization: "Bearer " + gvMemberToken } : {} });
-    const c = await r.json();
-    if (!r.ok || !Array.isArray(c.options)) throw new Error(c.error || "Could not load this version.");
-    const n = Number(data.scan?.numberedTo) || null;
-    // Suggest parallels with the same print run the scan read (e.g. every /50).
-    const suggestedIds = n ? c.options.filter((o) => Number(o.numberedTo) === n).map((o) => o.id) : [];
-    data.parallelPicker = { cardId: sel.value, options: c.options, selectedId: null, needsPick: true, suggestedIds,
-      reason: n ? `Version chosen. Now pick the parallel on your card (the scan read a /${n} serial).` : "Version chosen. Now pick the parallel on your card." };
-    data.versionPicker = null;
-    document.getElementById("parallelSlot").innerHTML = parallelPickerHtml(data);
-  } catch (e) {
-    status.textContent = e.message || "Could not load this version.";
-  }
+  if (status) status.textContent = "Prices are shown only for the exact card the scan verified.";
 }
 
 // Narrow the parallel menu to one print run (the number after the slash on the serial).
@@ -519,46 +575,14 @@ function filterParallelRun() {
   const label = (o) => `${o.name}${Number(o.numberedTo) === 1 ? " 1/1 (one of one)" : o.numberedTo ? ` /${o.numberedTo}` : ""}`;
   sel.innerHTML = `<option value="" disabled ${hits.length === 1 ? "" : "selected"}>${hits.length ? "Choose the parallel on your card..." : "No parallel numbered to /" + n}</option>`
     + hits.map((o) => `<option value="${escHtml(o.id)}" ${hits.length === 1 ? "selected" : ""}>${escHtml(label(o))}</option>`).join("");
-  if (note) note.textContent = hits.length === 1 ? `Only one /${n} version: ${hits[0].name}. Tap the button to load prices.`
+  if (note) note.textContent = hits.length === 1 ? `Only one /${n} version: ${hits[0].name}.`
     : hits.length ? `${hits.length} versions are numbered to /${n}.` : `This card has no version numbered to /${n}. Check the number, or clear the box to see every version.`;
 }
 
-async function pickParallel() {
-  const data = window.gvLast;
-  const sel = document.getElementById("parallelPick");
+function pickParallel() {
+  // Retired by pricing safety v3: choosing a parallel never loads prices or makes a request.
   const status = document.getElementById("parallelPickStatus");
-  if (!data?.parallelPicker || !sel?.value) { if (status) status.textContent = "Choose a parallel first."; return; }
-  const pk = data.parallelPicker;
-  const choice = pk.options.find((o) => o.id === sel.value);
-  status.textContent = "Loading sold prices...";
-  try {
-    const r = await fetch(`/api/parallel-comps?cardId=${encodeURIComponent(pk.cardId)}&parallelId=${encodeURIComponent(sel.value)}${data.scanLogId ? `&logId=${encodeURIComponent(data.scanLogId)}` : ""}`, { headers: gvMemberToken ? { Authorization: "Bearer " + gvMemberToken } : {} });
-    const c = await r.json();
-    if (!r.ok) throw new Error(c.error || "Could not load sold prices.");
-    // The user confirmed the parallel: it now counts as confirmed for prices and listings.
-    const isBase = choice.id === "null";
-    data.scan = { ...(data.scan || {}), parallel: isBase ? null : choice.name };
-    if (data.pipeline?.fields) {
-      data.pipeline.fields.parallel = { value: choice.name, status: "confirmed", basis: "Chosen by you for sold-price matching; physical numbering is verified separately." };
-      data.pipeline.unconfirmed = (data.pipeline.unconfirmed || []).filter((k) => k !== "parallel");
-    }
-    data.comps = { ...(data.comps || {}), count: c.count, min: c.min, max: c.max, median: c.median, mean: c.mean, coverageNote: c.coverageNote, warnings: c.warnings, fetchedAt: c.fetchedAt, latestSaleDate: c.latestSaleDate, items: c.items, source: c.source,
-      status: c.count ? "comps_found" : "no_sales", error: c.count ? null : `No sold auction sales found for the ${choice.name} parallel in CardSight data (checked up to all time).` };
-    if (data.soldComps) {
-      // Rebuild the title from the original: drop the scanner's parallel, add the picked one (without "Rated Rookie").
-      if (pk.origQuery === undefined) { pk.origQuery = String(data.soldComps.query || ""); pk.origParallel = pk.origParallel ?? (window.gvOrigParallel || ""); }
-      let q = pk.origQuery;
-      if (pk.origParallel) q = q.replace(new RegExp(`\\s*${pk.origParallel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"), "");
-      const short = choice.name.replace(/^rated rookies?\s+/i, "");
-      const hasRc = /\bRC\b/.test(q);
-      q = q.replace(/\s+RC\b/, "").trim();
-      data.soldComps.query = `${q}${isBase ? "" : ` ${short}`}${hasRc ? " RC" : ""}`.replace(/\s+/g, " ").trim();
-    }
-    pk.selectedId = choice.id; pk.needsPick = false; pk.reason = null;
-    renderScan(data);
-  } catch (e) {
-    status.textContent = e.message;
-  }
+  if (status) status.textContent = "Prices are shown only for the exact card the scan verified.";
 }
 
 // Field-by-field verification from the server pipeline. Unresolved fields say "Unconfirmed".
@@ -707,6 +731,8 @@ ${priceLine}
 Ships protected with care.`;
 }
 
+// Stays on screen until the next scan starts (unlike notice(), which clears after 6 seconds).
+function setScanStatus(message){const el=document.getElementById('scanStatus');if(!el)return;el.textContent=message;el.hidden=!message;}
 function notice(message){const el=document.getElementById('notice');el.textContent=message;clearTimeout(window.noticeTimer);window.noticeTimer=setTimeout(()=>el.textContent='',6000);}
 async function copyText(value){try{await navigator.clipboard.writeText(value);notice('Copied.');}catch{notice('Copy unavailable. Select the text and copy it.');}}
 function switchView(view){document.querySelectorAll('.view').forEach(el=>el.hidden=el.id!==view);document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('selected',el.dataset.view===view));if(view==='collection')renderCollection();if(view==='catalog')loadCatalogCoverage();}
@@ -924,7 +950,7 @@ function exportCollectionCsv(){
  const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
  downloadCollectionFile('\uFEFF'+csv,'genius-vault-collection.csv','text/csv;charset=utf-8');
 }
-function resetScan(){if(document.getElementById('scanButton').disabled){notice('Wait for the scan to finish.');return;}window.gvLast=null;for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).value='';for(const id of ['preview','backPreview','serialPreview']){const el=document.getElementById(id);el.removeAttribute('src');el.style.display='none';}document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Your card details and market snapshot will appear here.';document.getElementById('resultBody').hidden=true;document.getElementById('resultTitle').textContent='Card intelligence';document.getElementById('resultSubtitle').textContent='One card. A clearer picture.';document.getElementById('saveCard').disabled=true;document.getElementById('tiktokBox').textContent='Your post will appear here.';document.getElementById('ebayBox').textContent='Your listing will appear here.';}
+function resetScan(){if(document.getElementById('scanButton').disabled){notice('Wait for the scan to finish.');return;}window.gvLast=null;window.gvLastScanFingerprint=null;setScanStatus('');for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).value='';for(const id of ['preview','backPreview','serialPreview']){const el=document.getElementById(id);el.removeAttribute('src');el.style.display='none';}document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Your card details and market snapshot will appear here.';document.getElementById('resultBody').hidden=true;document.getElementById('resultTitle').textContent='Card intelligence';document.getElementById('resultSubtitle').textContent='One card. A clearer picture.';document.getElementById('saveCard').disabled=true;document.getElementById('tiktokBox').textContent='Your post will appear here.';document.getElementById('ebayBox').textContent='Your listing will appear here.';}
 for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).addEventListener('change',()=>{window.gvLast=null;document.getElementById('saveCard').disabled=true;document.getElementById('resultBody').hidden=true;document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Photos updated. Identify the card to refresh its details.';});
 updateCount();
 

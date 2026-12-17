@@ -139,7 +139,8 @@ test('serial: two matching full-photo observations narrow print run but never ex
 test('reference catalog uses release and subset scope and never fills in invented print runs',async()=>{
  const {catalogCoverage,listReferenceVariants,vocabularyCandidates}=await import('../api/_lib/catalog-reference.js');
  const coverage=catalogCoverage();
- assert.equal(coverage.length,7);
+ assert.equal(coverage.length,8); // 2026-12-09: + verified 2024 Topps Resurgence Football checklist
+ assert.ok(coverage.some(p=>p.id==="2024-topps-resurgence-football"));
  assert.ok(coverage.every(p=>p.sourceUrls.length>=2 && p.variantRows>0));
  assert.ok(coverage.every(p=>p.crossCheckedRows+p.singleSourceOrUnresolvedRows===p.variantRows));
  const release=coverage.find(p=>p.id==='2025-donruss-optic-football');

@@ -2,6 +2,8 @@
 const BASE = "https://api.cardsight.ai";
 
 import { eligibleAuction, saleKey, exactTitleMatch, summarizeSales } from "./_lib/sold-records.js";
+import { CARDSIGHT_TIMEOUT_MS } from "./_lib/scan-timing.js";
+import { requireSpend } from "./_lib/spend-guard.js";
 
 function key() { return process.env.CARDSIGHT_API_KEY || ""; }
 export function cardsightConfigured() { return Boolean(key()); }
@@ -12,10 +14,13 @@ let callCount = 0;
 export function takeCardsightCalls() { const n = callCount; callCount = 0; return n; }
 
 async function call(path, options = {}, attempt = 0) {
+  // Spending guard (2026-12-08): every attempt, retries included, takes a per-scan unit and a daily unit first,
+  // or it is not sent. Price lookups (/v1/pricing) and catalog/identify requests have separate per-scan caps.
+  await requireSpend("cardsight", String(path).startsWith("/v1/pricing") ? "A:cardsight-price" : "A:cardsight-verify");
   callCount += 1;
   const response = await fetch(BASE + path, { ...options, headers: { "X-API-Key": key(), ...(options.headers || {}) },
-    signal: AbortSignal.timeout(25000) });
-  // Rate limited: wait briefly and retry (twice at most).
+    signal: AbortSignal.timeout(CARDSIGHT_TIMEOUT_MS) });
+  // Rate limited: wait briefly and retry (twice at most). Each retry takes its own units (above).
   if (response.status === 429 && attempt < 2) {
     await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
     return call(path, options, attempt + 1);
@@ -182,7 +187,9 @@ async function soldCompsFor(cardId, { parallelId = "null", gradeId = "null", par
     autoTitled: autoTitled.map(r => ({ title: r.title || null, price: r.price, date: r.date || null, url: r.url, parallel: r.parallel_name || null })),
     min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
     median: prices.length ? Math.round(median(prices) * 100) / 100 : null,
-    items: records.map(r => ({ title: r.title || null, price: r.price, date: r.date || null, source: r.source || null, listing_type: r.listing_type || "auction", url: r.url, image: r.image_url || null })),
+    // card_id / parallel_id are kept (when the provider sends them) so the exact-record filter can check them.
+    items: records.map(r => ({ title: r.title || null, price: r.price, date: r.date || null, source: r.source || null, listing_type: r.listing_type || "auction", url: r.url, image: r.image_url || null,
+      card_id: r.card_id ?? null, parallel_id: r.parallel_id ?? null })),
     catalogCard: body?.card ? { name: body.card.name, number: body.card.number, set: body.card.set, parallel: body.card.parallel || null } : null
   };
 }
@@ -275,6 +282,16 @@ export function pickCatalogCard(cards, { player, number, year, set, brand, autog
   const candidates = fits.slice(0, 10).map((c) => ({ id: c.id, name: c.name, number: c.number, release: c.releaseName || null, set: c.setName || null,
     year: c.releaseYear || null, attributes: c.attributes || [], description: c.description || null }));
   return { status: fits.length ? "ambiguous" : "no_match", card: null, count: fits.length, candidates };
+}
+
+// ID-only query (release-year lookup): the raw catalog rows for last name + card number, no year filter.
+// The caller decides with a strict exact match (api/_lib/identity-year-lookup.js); nothing is picked here.
+export async function cardsightCatalogCards({ player, number } = {}) {
+  const last = words(player).pop();
+  if (!last || !code(number)) return [];
+  const qs = new URLSearchParams({ name: last, number: String(number).replace(/^#/, ""), take: "50" });
+  const body = await call(`/v1/catalog/cards?${qs}`);
+  return Array.isArray(body?.cards) ? body.cards : [];
 }
 
 export async function cardsightFindByDetails(details) {

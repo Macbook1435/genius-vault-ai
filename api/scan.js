@@ -5,26 +5,53 @@ import fs from "fs";
 import OpenAI from "openai";
 import { cardsightConfigured, cardsightIdentify, resolveParallel, cardsightSoldComps, cardsightFindByDetails,
   cardsightCardInfo, pickParallel, parallelCompsPlan, baseLookalikes, parallelOptions, suggestOptionIds,
-  isAutoCard, isRelicCard, takeCardsightCalls } from "./cardsight.js";
+  isAutoCard, isRelicCard, takeCardsightCalls, cardsightCatalogCards } from "./cardsight.js";
+import { lookupReleaseYear, productEvidenceYear, MANUFACTURER_HOSTS } from "./_lib/identity-year-lookup.js";
 import { buildFieldVerification, buildMarket, integrationStatus } from "./_lib/verification.js";
 import { promptExamples } from "./_lib/prompt-examples.js";
 import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
+import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS, refusalReason, requestParams } from "./_lib/ai-models.js";
 import { writeScanLog, countApiCalls } from "./_lib/scan-log.js";
 import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
-import { readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
+import { clearStampSide, diagSerial, diagSide, readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
 import { readCopyrightCloseup } from "./_lib/copyright-closeup.js";
 import { ebayConfigured, ebaySearch } from "./ebay-browse.js";
+// Pricing safety v3: one gate, eligibility before any request, per-scan caps, exact records, final backstop.
+import { localPricingChecks, pricingEligibility } from "./_lib/pricing-eligibility.js";
+import { requestExactSales } from "./_lib/exact-pricing-gate.js";
+import { createScanBudget, takeDailyPricing, dailyPricingStore, DAILY_PRICING_LIMIT } from "./_lib/request-budget.js";
+import { exactCardsightRecords, exactCardApiRecords } from "./_lib/exact-sold-records.js";
+import { reconcileScanResponse } from "./_lib/scan-response-policy.js";
+import { summarizeSales } from "./_lib/sold-records.js";
 import { PARALLEL_CHECKLISTS } from "./_data/parallel-checklists.js";
 import { scannerChecklistReference } from "./_lib/checklist-registry.js";
 import { describeMemorabiliaEvidence } from "./_lib/memorabilia-evidence.js";
+import { requireSpend, createSpendGuard, runWithSpendGuard, currentSpendGuard, setDefaultCounterFactory } from "./_lib/spend-guard.js";
+import { counterFromEnv } from "./_lib/spend-counter-pg.js";
+import { scanFingerprint, claimScan, finishScanClaim, releaseScanClaim, setDefaultScanClaimFactory } from "./_lib/scan-claims.js";
+import { FUNCTION_MAX_DURATION_S, PAID_REQUEST_DEADLINE_MS, OPENAI_TIMEOUT_MS, assertTimingInvariants } from "./_lib/scan-timing.js";
+import { verifyOfficialListing } from "./_lib/official-checklist.js";
+import { productLineYear, COPYRIGHT_ONLY_NOTE } from "./_lib/release-year.js";
+setDefaultCounterFactory(() => counterFromEnv()); // inactive until the counter password setting and CA file exist
+// Duplicate-scan claims use the same restricted login. Until database/scan-claims.sql is approved and applied, every
+// claim fails and every scan is refused before any paid request (fail closed, 2026-12-09).
+setDefaultScanClaimFactory(() => counterFromEnv());
 
 export const config = {
   api: { bodyParser: false },
+  // 2026-12-10: explicit limit, well under the Hobby plan's 300 s maximum and the 120 s claim lease (api/_lib/scan-timing.js).
+  // MUST be a plain number: Vercel reads this block without running the code and rejects names ("Unhandled type:
+  // Identifier"). tests/vercel-config-static.test.mjs checks it is a literal equal to FUNCTION_MAX_DURATION_S.
+  maxDuration: 60,
 };
+assertTimingInvariants(); // refuses to load if the time limits ever stop leaving the safety margin
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY,
-});
+let openai;
+function getOpenAI() {
+  const apiKey = process.env.OPENAI_API_KEY || process.env.SPECIAL_API_KEY;
+  if (!apiKey) { const e = new Error("Provider unavailable"); e.code = "provider_unavailable"; throw e; }
+  return openai ||= new OpenAI({ apiKey, maxRetries: 0, timeout: OPENAI_TIMEOUT_MS }); // 2026-12-10: explicit timeout
+}
 
 const CARD_SCHEMA = {
   type: "object",
@@ -520,6 +547,13 @@ function parseSerial(v) {
 // Hard conflicts -> "rejected" (no title, no pricing).
 // Unsupported details -> field is cleared and a warning is added.
 // Confidence never comes from the model's own matchScore.
+// Release-year rule (api/_lib/release-year.js): the copyright line can only rule a year out. The year counts as a
+// strong identifier only when a printed product line names it, or an accepted catalog match supplies it.
+function releaseYearProven(card, ev) {
+  if (ev.yearSource === "product_line" || ev.yearSource === "catalog") return true;
+  return Boolean(card.year) && productLineYear(ev.yearText) === Number(card.year);
+}
+
 function verifyIdentity(card) {
   const ev = card.evidence || {};
   const warnings = [];
@@ -553,22 +587,23 @@ function verifyIdentity(card) {
   if (card.year && (card.year < 1880 || card.year > currentYear + 1)) {
     rejected.push(`Year ${card.year} is not a possible card year.`);
   } else if (card.year && copyrightYears.length && !copyrightYears.includes(card.year)) {
-    // Card copyright years are usually the release year (or one year earlier for some sets).
+    // Owner safeguard 2026-12-09: a card can be printed (and ©-dated) years after its product year, redemptions
+    // especially, so an EARLIER year is never rejected by a later ©; it simply stays unproven. Only a year more than
+    // one after the © is impossible (some sets carry a © from the year before their product year).
     const closest = Math.max(...copyrightYears);
-    // A product line like "2023 PANINI - FLAWLESS FOOTBALL" can carry a © one year later.
-    const productLine = yearsIn(ev.yearText).includes(card.year) && card.year === closest - 1;
-    if (card.year !== closest + 1 && !productLine) {
+    if (card.year > closest + 1) {
       rejected.push(
         `Year ${card.year} does not match the copyright line (${copyrightYears.join(", ")}).`,
       );
-    } else yearOk = true;
+    } else yearOk = releaseYearProven(card, ev);
   } else if (card.year && evidenceYears.length && !evidenceYears.includes(card.year)) {
     rejected.push(`Year ${card.year} does not match the year printed on the card.`);
   } else if (card.year && evidenceYears.length) {
-    yearOk = true;
+    yearOk = releaseYearProven(card, ev);
   } else {
     warnings.push("Year/copyright line was not readable.");
   }
+  if (card.year && !yearOk && !rejected.some((r) => r.startsWith("Year "))) warnings.push(COPYRIGHT_ONLY_NOTE);
 
   // --- Card number: must match the printed card number exactly ---
   let numberOk = false;
@@ -635,7 +670,10 @@ function verifyIdentity(card) {
   else if (playerOk && strong >= 4) status = "verified";
   else if (playerOk && strong >= 3) status = "likely";
 
-  return { status, warnings, rejected, cleared, strongIdentifiers: strong, identity: { playerOk, yearOk, numberOk, setOk } };
+  // Year read and consistent with a © line, but not proven: an ID-only lookup may settle it (identity-year-lookup.js).
+  const yearPending = Boolean(card.year && !yearOk && copyrightYears.length && !rejected.some((r) => r.startsWith("Year ")));
+  return { status, warnings, rejected, cleared, strongIdentifiers: strong,
+    identity: { playerOk, yearOk, numberOk, setOk, yearPending, copyrightYear: copyrightYears.length ? Math.max(...copyrightYears) : null } };
 }
 
 // Second, independent read focused only on serial numbers.
@@ -671,8 +709,9 @@ const SERIAL_SCHEMA = {
 //  - both reads put it on the same side of the card,
 //  - its numbers do not come from a printed date (e.g. "09/25" from "9/14/25").
 // Anything else is removed. A missing serial is safer than an invented one.
-function applySerialCheck(card, checks, warnings) {
-  if (!cleanPart(card.serialNumber) && !card.numberedTo) return;
+// photos: which sides were supplied. A serial the checks place on a side with no photo is removed (2026-12-12).
+function applySerialCheck(card, checks, warnings, photos = { front: true, back: true }) {
+  if (!cleanPart(card.serialNumber) && !card.numberedTo) return { accepted: false, code: "no_serial", reason: "No serial was reported, so there was nothing to check." };
 
   const claimed = parseSerial(card.serialNumber);
   const valid = (checks || []).filter(Boolean);
@@ -693,23 +732,26 @@ function applySerialCheck(card, checks, warnings) {
   const same = (r) => r && claimed && r.num === claimed.num && r.den === claimed.den;
   const shown = valid.map((c) => `"${c.stampedSerial ?? "none"}"`).join(" and ");
 
-  let reason = null;
-  if (valid.length < 2) reason = "Serial number removed: the serial checks could not run.";
-  else if (!claimed) reason = `Serial number removed: "${card.serialNumber}" is not a valid serial.`;
-  else if (reads.some((r) => !r)) reason = `Serial number removed: not every check found a stamped serial (checks read ${shown}).`;
-  else if (!reads.every(same)) reason = `Serial number removed: the checks read ${shown}, not "${card.serialNumber}".`;
-  else if (!sides[0] || sides.some((x) => x !== sides[0])) reason = "Serial number removed: the checks did not agree on where the serial is printed.";
-  else if (fromDate) reason = `Serial number removed: "${card.serialNumber}" uses numbers from the printed date ${[...new Set(dates)].join(", ")}. If the card really has a stamped serial, enter it manually.`;
+  let reason = null, code = null;
+  if (valid.length < 2) { code = "checks_missing"; reason = "Serial number removed: the serial checks could not run."; }
+  else if (!claimed) { code = "invalid_serial"; reason = `Serial number removed: "${card.serialNumber}" is not a valid serial.`; }
+  else if (reads.some((r) => !r)) { code = "check_found_no_serial"; reason = `Serial number removed: not every check found a stamped serial (checks read ${shown}).`; }
+  else if (!reads.every(same)) { code = "checks_disagree_digits"; reason = `Serial number removed: the checks read ${shown}, not "${card.serialNumber}".`; }
+  else if (!sides[0] || sides.some((x) => x !== sides[0])) { code = "checks_disagree_side"; reason = "Serial number removed: the checks did not agree on where the serial is printed."; }
+  else if (!(sides[0] === "front" || sides[0] === "back") || !photos?.[sides[0]]) { code = "side_photo_missing"; reason = `Serial number removed: the checks put the serial on the ${sides[0]}, but no ${sides[0]} photo was supplied.`; }
+  else if (fromDate) { code = "serial_from_date"; reason = `Serial number removed: "${card.serialNumber}" uses numbers from the printed date ${[...new Set(dates)].join(", ")}. If the card really has a stamped serial, enter it manually.`; }
 
   if (reason) {
     card.serialNumber = null;
     card.numberedTo = null;
     if (card.evidence) card.evidence.serialNumberText = null;
     warnings.push(reason);
-  } else {
-    card.numberedTo = claimed.den;
-    warnings.push(`Serial ${card.serialNumber} confirmed by two separate checks (${sides[0]}).`);
+    return { accepted: false, code, reason };
   }
+  card.numberedTo = claimed.den;
+  const confirmed = `Serial ${card.serialNumber} confirmed by two separate checks (${sides[0]}).`;
+  warnings.push(confirmed);
+  return { accepted: true, code: "confirmed_two_checks", reason: confirmed };
 }
 
 // Second, independent read for card number, product/set name, and parallel.
@@ -862,8 +904,94 @@ function resolveCardNumber(earlier, strongText) {
   };
 }
 
+// A reason or warning for the log, built only from known words (2026-12-12 review). Model output can reach warning
+// texts (quoted or unquoted: a parallel name, a reported side, a printed date), so nothing free-form is kept:
+// quoted values become an n/d serial or "unrecognized"; other tokens are kept only if they are an n/d serial, a
+// plain number, or a word from the fixed vocabulary of the scanner's own serial/parallel messages; anything else
+// becomes "[?]". The user-facing warnings are unchanged.
+const DIAG_WORDS = new Set(("serial number removed the checks could not run is not a valid every check found stamped "
+  + "read did agree on where printed put but no photo was supplied uses numbers from date if card really has enter it "
+  + "manually confirmed by two separate front back numbered-to numbered to was of from close-up close up reads agree "
+  + "both ai readers are same model so independent enlarged photos used placed side they were shown physical recovered "
+  + "automatically independent retake closer with less glare parallel probably checklist closer look add a confirm "
+  + "set only for this needs verification before pricing cardsight suggests removed looks like base card color or "
+  + "special finish it unconfirmed none in an and on at not be any there may more than one card read checks "
+  + "enlarged-photo full-card retry ran rounds without agreeing refused failed answered remained final see warnings "
+  + "earlier removal reported or no").split(/\s+/));
+function diagReason(text) {
+  if (typeof text !== "string") return null;
+  // Split on quotes WITHOUT any marker: even parts are free text (vocabulary-filtered), odd parts are quoted values
+  // (reduced to an n/d serial or "unrecognized"). No input text can be mistaken for a quoted value (2026-12-12:
+  // the earlier "QVAL" marker could be forged by model output).
+  const parts = text.split(/"([^"]*)"/);
+  const out = parts.map((part, i) => {
+    if (i % 2 === 1) return `"${part === "none" ? "none" : diagSerial(part) ?? "none"}"`;
+    return part.split(/\s+/).filter(Boolean).map((tok) => {
+      const [, pre, core, post] = tok.match(/^([(]?)(.*?)([.,:;)]*)$/);
+      const ok = core === "" || /^\d{1,5}(\/\d{1,5})?$/.test(core) || /^\/\d{1,5}$/.test(core) || DIAG_WORDS.has(core.toLowerCase());
+      return pre + (ok ? core : "[?]") + post;
+    }).join(" ");
+  });
+  return out.join(" ").replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+// Retry signals for the diagnostics log only (2026-12-12): what the whole-card reads noticed that could justify an
+// enlarged-photo retry even when no reader returned a serial. Nothing reads this to decide anything.
+const SIGNAL_COLORS = new Set(["pink", "blue", "gold", "green", "purple", "orange", "red", "black", "aqua", "teal", "yellow", "white", "silver"]);
+const SIGNAL_FINISHES = new Set(["plain_refractor", "wave", "lava", "geometric", "football_leather", "prizm", "xfractor", "pulsar", "raywave", "shimmer", "mojo", "cracked_ice", "no_shine", "other", "unknown"]);
+function slashSignals(check) {
+  const list = Array.isArray(check?.slashTexts) ? check.slashTexts.slice(0, 20) : [];
+  const kinds = { stamped_serial: 0, date: 0, other: 0 };
+  let serialShaped = 0;
+  for (const t of list) {
+    const kind = ["stamped_serial", "date"].includes(t?.kind) ? t.kind : "other";
+    kinds[kind] += 1;
+    const shaped = diagSerial(t?.text);
+    if (kind !== "date" && shaped && shaped !== "unrecognized" && !looksLikeDate(String(t?.text || ""))) serialShaped += 1;
+  }
+  return { answered: Boolean(check), slashTexts: list.length, kinds, serialShapedNonDate: serialShaped };
+}
+function retrySignals(scan, combined, strong) {
+  const color = String(combined?.parallelColor || "").trim().toLowerCase();
+  const finish = String(combined?.parallelFinish || "").trim().toLowerCase();
+  return {
+    mainNumberedTo: Number.isInteger(scan?.numberedTo) ? scan.numberedTo : null,
+    mainSerialTextSeen: Boolean(String(scan?.evidence?.serialNumberText || "").trim()),
+    combined: slashSignals(combined),
+    strong: slashSignals(strong),
+    parallelColor: color ? (SIGNAL_COLORS.has(color) ? color : "other") : null,
+    parallelFinish: finish ? (SIGNAL_FINISHES.has(finish) ? finish : "other") : null,
+    memorabilia: typeof scan?.memorabilia === "boolean" ? scan.memorabilia : null,
+  };
+}
+
+// Per-scan OpenAI delivery counts for the scan log (diagnostics only), keyed by the scan's spending guard.
+const openaiStats = new WeakMap();
+// Request counts for the log. attempts = units the guard took; authorized = attempts the daily counter allowed
+// (the request was then handed to OpenAI); refused = never sent, with the reason; responded = OpenAI answered
+// (proves transmission); noResponse = authorized but no answer (connection failure/timeout: delivery unknown).
+function openaiRequestCounts(guard) {
+  const g = guard?.snapshot?.();
+  if (!g) return { openaiAttempts: null, openaiAuthorized: null, openaiRefused: null, openaiResponded: null, openaiNoResponse: null };
+  const refused = (g.refused || []).filter((r) => r.startsWith("A:openai:"));
+  const attempts = g.attempts?.["A:openai"] ?? 0;
+  const st = openaiStats.get(guard) || { responded: 0, noResponse: 0, errorStatuses: [] };
+  return { openaiAttempts: attempts, openaiAuthorized: attempts - refused.length, openaiRefused: refused,
+    openaiResponded: st.responded, openaiNoResponse: st.noResponse, openaiErrorStatuses: st.errorStatuses.slice(0, 10) };
+}
+function openaiStatsFor(guard) {
+  if (!guard) return null;
+  if (!openaiStats.has(guard)) openaiStats.set(guard, { responded: 0, noResponse: 0, errorStatuses: [] });
+  return openaiStats.get(guard);
+}
+
 // ---- Shared OpenAI vision call with one retry on rate limits ----
 async function askVision({ model, prompt, name, schema, frontImage, backImage, maxTokens, extraImages }) {
+  // Refused before sending (api/_lib/ai-models.js). If either reader's setting is not allowlisted, no request is sent at all.
+  // Also refused when gpt-6-luna is chosen without an explicit, allow-listed reasoning effort.
+  const refusal = refusalReason();
+  if (refusal) { const e = new Error(`OpenAI settings refused: ${refusal}`); e.code = refusal; throw e; }
+  const modelParams = requestParams(model, maxTokens); // throws before sending if anything is off
   const content = [
     { type: "text", text: prompt },
     { type: "image_url", image_url: { url: frontImage, detail: "high" } },
@@ -873,13 +1001,28 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
   }
   for (const url of extraImages || []) content.push({ type: "image_url", image_url: { url, detail: "high" } });
 
-  const call = () =>
-    openai.chat.completions.create({
-      model,
-      messages: [{ role: "user", content }],
-      response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-      max_tokens: maxTokens,
-    });
+  // Spending guard (2026-12-08): each attempt, retries included, takes a per-scan and a daily unit first.
+  const call = async () => {
+    const client = getOpenAI(); // no key -> "provider unavailable" BEFORE any spending unit is taken (2026-12-09)
+    await requireSpend("openai", "A:openai");
+    // Diagnostics only (2026-12-12): after the guard authorized the request, record whether OpenAI answered.
+    // An HTTP status (success or error) proves the request reached OpenAI; a connection failure or timeout does
+    // not tell us, so it is counted separately as "no response". Never changes what is sent or returned.
+    const stats = openaiStatsFor(currentSpendGuard());
+    try {
+      const out = await client.chat.completions.create({
+        model,
+        messages: [{ role: "user", content }],
+        response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+        ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
+      });
+      if (stats) stats.responded += 1;
+      return out;
+    } catch (e) {
+      if (stats) { if (Number.isInteger(e?.status)) { stats.responded += 1; stats.errorStatuses.push(e.status); } else stats.noResponse += 1; }
+      throw e;
+    }
+  };
 
   let completion;
   try {
@@ -946,7 +1089,7 @@ const COMBINED_SCHEMA = {
 
 function runCombinedCheck(frontImage, backImage, ex = promptExamples(false), v2 = false) {
   return askVision({
-    model: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
+    model: visionModels().fast,
     name: "combined_check",
     schema: v2 ? {
       ...COMBINED_SCHEMA,
@@ -1005,7 +1148,7 @@ const STRONG_SCHEMA = {
 
 function runStrongCheck(frontImage, backImage, ex = promptExamples(false), v2 = false) {
   return askVision({
-    model: process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o",
+    model: visionModels().strong,
     name: "strong_check",
     schema: v2 ? {
       ...STRONG_SCHEMA,
@@ -1402,7 +1545,7 @@ function resolvePlayerName(card, combined, strong, warnings) {
 }
 
 // When the checklist leaves 2+ candidates, ask the stronger model to pick one, from the list only.
-async function parallelTiebreak(frontImage, candidates, model = process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o") {
+async function parallelTiebreak(frontImage, candidates, model = visionModels().strong) {
   const options = candidates.map((c) => c.name);
   const r = await askVision({
     model,
@@ -1488,7 +1631,7 @@ function buildReadoutSummary(card, comps) {
 // Temporary troubleshooting aid: when GV_SCAN_DEBUG_LOG=1 is set in Vercel,
 // log one line per completed scan (identity, verification, price summary).
 // No photos, image data, or user identity are logged. Unset it to turn off.
-function logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, catalog, photoColor }) {
+function logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, pricingLocal, catalog, photoColor }) {
   if (process.env.GV_SCAN_DEBUG_LOG !== "1") return;
   try {
     const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? null]));
@@ -1499,7 +1642,10 @@ function logScanSummary({ startedAt, phases, scanResult, verification, confidenc
       photoColor: photoColor ?? null,
       verification: verification?.status ?? null,
       confidence,
-      identityTrusted,
+      // 2026-12-09: "identityTrusted" read as if it unlocked pricing. It is display-only (links, pickers); the
+      // pricing/catalog rule is pricingLocal (verified identity + printed evidence), logged next to it.
+      displayIdentityTrusted: identityTrusted,
+      pricingChecks: pricingLocal ? { pass: pricingLocal.pass, reasons: (pricingLocal.reasons || []).slice(0, 5) } : null,
       comps: pick(comps, ["source", "status", "count", "min", "median", "max", "mean", "error", "providerStatus", "cardApiRows", "cardApiQuery"]),
       compAudit: comps?.matchAudit ? { candidates: comps.matchAudit.candidateCount, kept: comps.matchAudit.acceptedCount,
         dropped: (comps.matchAudit.excluded || []).slice(0, 3) } : null,
@@ -1519,8 +1665,15 @@ function logScanSummary({ startedAt, phases, scanResult, verification, confidenc
   }
 }
 
+// One spending guard per scan (2026-12-08): every paid request inside this scan must take its units from it.
+// 2026-12-10: the scan may START paid requests only during its first PAID_REQUEST_DEADLINE_MS (counted before it claims).
 export default async function handler(req, res) {
+  return runWithSpendGuard(createSpendGuard({ deadlineAt: Date.now() + PAID_REQUEST_DEADLINE_MS }), () => scanHandler(req, res));
+}
+
+async function scanHandler(req, res) {
   let scanReservation = null;
+  let scanClaim = null; // cross-server duplicate-scan claim (fingerprint), released if the scan fails
   const startedAt = Date.now();
   const phases = {}; // debug timing, ms since start
   const mark = (k) => { phases[k] = Date.now() - startedAt; };
@@ -1529,15 +1682,6 @@ export default async function handler(req, res) {
       res.setHeader("Allow", "POST");
       return res.status(405).json({
         results: "Use POST only.",
-      });
-    }
-
-    if (
-      !process.env.OPENAI_API_KEY &&
-      !process.env.SPECIAL_API_KEY
-    ) {
-      return res.status(500).json({
-        results: "Missing OpenAI API key in Vercel.",
       });
     }
 
@@ -1551,6 +1695,18 @@ export default async function handler(req, res) {
     // Pipeline v2: "off" (default, today's scanner), "shadow" (test only: runs v2 next to
     // v1 and returns it under "v2"), or "primary" (only when GV_PIPELINE=v2 is set).
     const v2Mode = pipelineV2Mode(formFields);
+    // Optional owner product evidence (redemption card text / official manufacturer checklist), JSON. Year only.
+    let productEvidence = null;
+    try {
+      const rawEv = Array.isArray(formFields?.productEvidence) ? formFields.productEvidence[0] : formFields?.productEvidence;
+      if (rawEv && String(rawEv).length <= 1000) productEvidence = JSON.parse(String(rawEv));
+    } catch { productEvidence = null; }
+    if (!productEvidence || typeof productEvidence !== "object" || Array.isArray(productEvidence)) productEvidence = null;
+    else { delete productEvidence.pageVerified; delete productEvidence.pageCheck; } // only the server may set these
+    // Optional owner-entered card number, used ONLY when no photo read saw any number (e.g. a sticker covers it) and an
+    // official manufacturer checklist listing that exact number is supplied (owner safeguard 2026-12-09).
+    const rawManual = Array.isArray(formFields?.manualCardNumber) ? formFields.manualCardNumber[0] : formFields?.manualCardNumber;
+    const manualCardNumber = rawManual && String(rawManual).trim().length <= 20 ? cleanPart(String(rawManual)).replace(/^#/, "") || null : null;
     const ex = promptExamples(v2Mode !== "off");
 
     const frontFile =
@@ -1581,10 +1737,33 @@ export default async function handler(req, res) {
       });
     }
 
+    // Cross-server duplicate-scan protection (owner safeguard 2026-12-09): one atomic claim per exact scan BEFORE the
+    // scan allowance or any paid request. A double tap, retry or the same photos on another server get nothing charged.
+    {
+      const read = (f) => (f?.filepath ? fs.readFileSync(f.filepath) : null);
+      const fp = scanFingerprint({ memberId: member?.id || null, images: [read(frontFile), read(backFile), read(serialFile)],
+        details: { manualCardNumber, productEvidence: productEvidence ? JSON.stringify(productEvidence) : null } });
+      const rawRepeat = Array.isArray(formFields?.allowRepeat) ? formFields.allowRepeat[0] : formFields?.allowRepeat;
+      const claim = await claimScan(fp, { allowRepeat: String(rawRepeat || "") === "1" });
+      if (!claim.ok) {
+        const unavailable = claim.reason === "duplicate_protection_unavailable" || claim.reason === "duplicate_protection_error";
+        return res.status(unavailable ? 503 : 409).json({
+          code: unavailable ? "duplicate_protection_unavailable" : "duplicate_scan",
+          duplicate: unavailable ? null : { reason: claim.reason, scanLogId: claim.scanLogId ?? null, secondsAgo: claim.secondsAgo ?? null },
+          error: unavailable
+            ? "Scanning is paused: duplicate-scan protection is not available, so the scan was not started. Nothing was charged."
+            : claim.reason === "in_flight"
+              ? "These exact photos are already being scanned. Nothing more was charged."
+              : "You scanned these exact photos a few minutes ago. Nothing was charged. Confirm if you want to scan them again.",
+        });
+      }
+      scanClaim = claim.claim; // { fp, token }: only this owner token can finish or release it
+    }
+
     if (member) {
       const requestId = randomUUID();
       const allowed = await reserveScan(member.id, requestId);
-      if (!allowed) return res.status(402).json({ error: "No scans available on your current plan." });
+      if (!allowed) { currentSpendGuard()?.stop("claim_released"); await releaseScanClaim(scanClaim); scanClaim = null; return res.status(402).json({ error: "No scans available on your current plan." }); }
       scanReservation = { userId: member.id, requestId };
     }
 
@@ -1632,7 +1811,7 @@ Strict rules:
       });
 
     const mainScan = askVision({
-      model: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
+      model: visionModels().fast,
       name: "sports_card_identification",
       schema: v2Mode !== "off" ? {
         ...CARD_SCHEMA,
@@ -1656,6 +1835,24 @@ Strict rules:
     ]);
 
     mark("vision");
+    // Serial diagnostics (2026-12-12, reviewer specification): text only - models, reported serials and sides,
+    // retry rounds, the final decision and its exact reason. Never images, keys or customer data. Logging only:
+    // nothing below reads this object to make a decision.
+    const serialDiag = {
+      photos: { front: Boolean(frontImage), back: Boolean(backImage) },
+      fullCard: [
+        { reader: "main", model: visionModels().fast, serial: diagSerial(scanResult?.serialNumber), numberedTo: Number.isInteger(scanResult?.numberedTo) ? scanResult.numberedTo : null, side: null, answered: Boolean(scanResult) },
+        { reader: "combined_check", model: visionModels().fast, serial: diagSerial(combinedCheck?.stampedSerial), side: diagSide(combinedCheck?.stampedSerialSide), answered: Boolean(combinedCheck) },
+        { reader: "strong_check", model: visionModels().strong, serial: diagSerial(strongCheck?.stampedSerial), side: diagSide(strongCheck?.stampedSerialSide), answered: Boolean(strongCheck) },
+      ],
+      independentReaders: visionModels().independent,
+      // Possible retry signals, logged only (2026-12-12): NOT used to decide anything. Sanitized: counts, booleans,
+      // and words from fixed lists only.
+      signals: retrySignals(scanResult, combinedCheck, strongCheck),
+      retry: { ran: false, reason: null },
+      closeup: { ran: false },
+      decision: null,
+    };
     if (!scanResult) {
       throw new Error("OpenAI returned an empty identification.");
     }
@@ -1678,6 +1875,8 @@ Strict rules:
 
     // Card number: strong read decides, checked against the two cheaper reads.
     const secondCardNumber = cleanPart(combinedCheck?.cardNumberText).replace(/^#/, "");
+    // True only when NO read saw any card number at all (hidden/obscured), not when reads disagreed.
+    const numberReadsEmpty = !firstCardNumber && !secondCardNumber && !cleanPart(strongCheck?.cardNumberText);
     if (strongCheck) {
       const resolved = resolveCardNumber([firstCardNumber, secondCardNumber], strongCheck.cardNumberText);
       scanResult.cardNumber = resolved.value;
@@ -1708,7 +1907,10 @@ Strict rules:
       detailWarnings.push(scanResult.year ? `Year changed from ${scanResult.year} to ${productYear}: the product line on the back says ${productYear}.` : `Year ${productYear} read from the product line on the back.`);
       scanResult.year = productYear;
     }
-    if (productYearOk && scanResult.evidence) scanResult.evidence.yearText = `${productYear} (product line)`;
+    if (productYearOk && scanResult.evidence) {
+      scanResult.evidence.yearText = `${productYear} (product line)`;
+      scanResult.evidence.yearSource = "product_line";
+    }
     // Otherwise the stronger model reads the copyright year independently.
     const strongYear = productYearOk ? null : copyrightRead;
     const tooEarly = (y) => latestEvent && y < latestEvent;
@@ -1756,12 +1958,29 @@ Strict rules:
     // costs ~40s, which is too slow for a live break.
     const serialHint = Boolean(mainSerial || checkA || checkB || scanResult.numberedTo || cleanPart(scanResult.serialNumber)
       || cleanPart(combinedCheck?.stampedSerial) || cleanPart(strongCheck?.stampedSerial));
-    if (!serialImage && serialHint && (!mainSerial || !sameSerial(mainSerial, checkA) || !sameSerial(mainSerial, checkB))) {
+    const retryNeeded = !serialImage && serialHint && (!mainSerial || !sameSerial(mainSerial, checkA) || !sameSerial(mainSerial, checkB));
+    serialDiag.retry.reason = serialImage ? "skipped: a close-up serial photo was supplied"
+      : !serialHint ? "skipped: none of the three full-card reads reported a serial"
+      : !retryNeeded ? "skipped: all three full-card reads agree on the serial"
+      : "ran: the full-card reads missed or disagree on the serial";
+    if (retryNeeded) {
+      const targetSide = clearStampSide([combinedCheck, strongCheck], { front: Boolean(frontImage), back: Boolean(backImage) });
       serialPhotoRetry = await readSerialFromPhotos(frontImage, backImage, askVision, {
-        fast: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
-        strong: process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o",
-      });
+        fast: visionModels().fast,
+        strong: visionModels().strong,
+      }, undefined, { side: targetSide });
       mark("serialRetry");
+      serialDiag.retry = { ...serialDiag.retry, ran: true, targetedSide: targetSide, rounds: serialPhotoRetry.rounds || [],
+        agreed: diagSerial(serialPhotoRetry.serial?.text), status: serialPhotoRetry.status ?? null };
+      const unsentSide = serialPhotoRetry.refusedUnsentSide || serialPhotoRetry.fallback?.refusedUnsentSide;
+      if (!serialPhotoRetry.serial && unsentSide) {
+        detailWarnings.push(`Serial read from enlarged photos was not used: both readers placed it on the ${unsentSide}, a side they were not shown.`);
+      }
+      if (serialPhotoRetry.serial && !visionModels().independent) {
+        detailWarnings.push("Serial read from enlarged photos was not used: both AI readers are the same model, so the two reads are not independent.");
+        serialPhotoRetry = { ...serialPhotoRetry, serial: null, status: "not_independent" };
+        serialDiag.retry.notUsed = "both AI readers are the same model";
+      }
       if (serialPhotoRetry.serial) {
         const stamp = serialPhotoRetry.serial;
         scanResult.serialNumber = stamp.text;
@@ -1778,27 +1997,32 @@ Strict rules:
     let verification_closeup = null;
     if (serialImage) {
       const [c1, c2] = await Promise.all([
-        safe("serial close-up read 1", readSerialCloseup(serialImage, process.env.OPENAI_VISION_MODEL || "gpt-4o-mini", ex)),
-        safe("serial close-up read 2", readSerialCloseup(serialImage, process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o", ex)),
+        safe("serial close-up read 1", readSerialCloseup(serialImage, visionModels().fast, ex)),
+        safe("serial close-up read 2", readSerialCloseup(serialImage, visionModels().strong, ex)),
       ]);
       let p1 = c1 && !c1.isDate ? parseSerial(c1.stampedSerial) : null;
       const p2 = c2 && !c2.isDate ? parseSerial(c2.stampedSerial) : null;
       let shown = `"${c1?.stampedSerial ?? "none"}" / "${c2?.stampedSerial ?? "none"}"`;
-      // The smaller model missed the serial (no conflicting value): take one more independent
-      // read with the stronger model; the two stronger reads must still agree exactly.
+      // The smaller model missed the serial (no conflicting value): give the SMALLER model one more read.
+      // Two reads from the stronger model are not independent (same model), so they can never confirm a
+      // serial between themselves; a close-up confirmation always needs both models to agree exactly.
       if (!p1 && p2 && !cleanPart(c1?.stampedSerial)) {
-        const c3 = await safe("serial close-up read 3", readSerialCloseup(serialImage, process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o", ex));
+        const c3 = await safe("serial close-up read 3", readSerialCloseup(serialImage, visionModels().fast, ex));
         const p3 = c3 && !c3.isDate ? parseSerial(c3.stampedSerial) : null;
         shown += ` / "${c3?.stampedSerial ?? "none"}"`;
         if (p3) p1 = p3;
       }
-      if (p1 && p2 && p1.num === p2.num && p1.den === p2.den) {
+      if (p1 && p2 && p1.num === p2.num && p1.den === p2.den && !visionModels().independent) {
+        detailWarnings.push("Close-up serial reads agree, but both AI readers are the same model, so the serial is not confirmed.");
+      } else if (p1 && p2 && p1.num === p2.num && p1.den === p2.den) {
         closeupSerial = { text: cleanPart(c2.stampedSerial), ...p1 };
         detailWarnings.push(`Serial ${closeupSerial.text} confirmed from the close-up photo by two separate reads.`);
       } else {
         detailWarnings.push(`Serial close-up could not be confirmed (reads: ${shown}). Retake it closer, with less glare.`);
       }
       verification_closeup = { reads: [c1, c2] };
+      serialDiag.closeup = { ran: true, reads: [[visionModels().fast, c1], [visionModels().strong, c2]].map(([model, c]) =>
+        ({ model, serial: diagSerial(c?.stampedSerial), isDate: typeof c?.isDate === "boolean" ? c.isDate : null, answered: Boolean(c) })), confirmed: diagSerial(closeupSerial?.text) };
     }
     // Close-up result replaces whatever the full-card scan said about the serial.
     if (serialImage) {
@@ -1814,7 +2038,12 @@ Strict rules:
     const catalogParallels = catalog.status === "accepted" && !catalog.parallelConfirmed
       ? (catalog.rawParallels || []).map((p) => ({ name: p.name, numberedTo: p.numberedTo || null }))
       : null;
-    const ebayMatches = await ebayOutsideMatches(scanResult);
+    // Per-scan request budget (pricing safety v3): V = catalog verification, P = paid pricing.
+    const budget = createScanBudget();
+    // eBay active listings were a pricing request made before the identity decision: removed (cap 0).
+    const ebayMatches = budget.take("P:ebayActive")
+      ? await ebayOutsideMatches(scanResult)
+      : { configured: ebayConfigured(), status: "removed_pricing_safety", listings: [] };
     // Active listings are not catalog data: a year they agree on is only a suggestion.
     if (ebayMatches.topYear && !scanResult.year) {
       ebayMatches.suggestedYear = ebayMatches.topYear;
@@ -1823,10 +2052,79 @@ Strict rules:
     if (catalog.status === "accepted" && scanResult.evidence && scanResult.year) {
       scanResult.evidence.yearText = String(scanResult.year);
       scanResult.evidence.copyrightLineText = `© ${scanResult.year}`;
+      scanResult.evidence.yearSource = "catalog";
     }
 
-    const verification = verifyIdentity(scanResult);
-    verification.outside = { catalog, ebay: ebayMatches };
+    // Official checklist page (owner safeguard 2026-12-09): before a manufacturer checklist link counts for anything, the
+    // server opens it once and must find this card on it (number + full player name on one line, product year + name).
+    let officialPage = null;
+    if (productEvidence?.kind === "manufacturer_checklist") {
+      officialPage = budget.take("I:checklistPage")
+        ? await verifyOfficialListing({ url: productEvidence.sourceUrl, cardNumber: productEvidence.cardNumber, player: scanResult.player, productText: productEvidence.text })
+        : { status: "fetch_failed", reason: "checklist page limit reached for this scan", host: null };
+      mark("checklistPage");
+      productEvidence.pageVerified = officialPage.status === "listed";
+      productEvidence.pageCheck = officialPage;
+      if (officialPage.status !== "listed") detailWarnings.push(`Official checklist link not used: ${officialPage.reason || officialPage.status}.`);
+    }
+
+    // Manual card number (owner safeguard 2026-12-09): only for a number no read could see, and only with an official
+    // manufacturer checklist (https, allowlisted manufacturer domain) that lists this exact number for this product.
+    let manualNumber = null;
+    if (manualCardNumber) {
+      const ev = productEvidence?.kind === "manufacturer_checklist" ? productEvidenceYear(productEvidence, {
+        player: scanResult.player, number: manualCardNumber, brand: scanResult.brand, set: scanResult.set, copyrightYear: null }) : { status: "evidence_missing" };
+      if (!numberReadsEmpty) manualNumber = { status: "rejected", reason: "a card number was read from the photos; a manual entry cannot replace it" };
+      else if (ev.status !== "matched") manualNumber = { status: "rejected", reason: `needs an official manufacturer checklist listing this exact number (${ev.reason || ev.status})` };
+      else {
+        manualNumber = { status: "accepted", value: manualCardNumber, source: String(productEvidence.sourceUrl) };
+        scanResult.cardNumber = manualCardNumber;
+        if (scanResult.evidence) { scanResult.evidence.cardNumberText = manualCardNumber; scanResult.evidence.cardNumberSource = "owner_entry_manufacturer_checklist"; }
+        detailWarnings.push(`Card number ${manualCardNumber} entered by the owner (not readable on the card) and listed on an official manufacturer checklist.`);
+      }
+      if (manualNumber.status === "rejected") detailWarnings.push(`Manual card number not used: ${manualNumber.reason}.`);
+    }
+
+    let verification = verifyIdentity(scanResult);
+    // ID-only release-year lookup (owner direction 2026-12-09): only when the year is the ONE missing identifier and
+    // rests on a © line. Local catalog first, then at most one CardSight identification query (class V, its own
+    // per-scan unit, never a pricing request). Exactly one card must fit player + number + manufacturer + set.
+    // 2026-12-11 (reviewer direction: product-year logic for all cards): a card whose number cannot be read at all is
+    // looked up too, by player and the traits read off the card, against complete published checklists only
+    // (localPlayerYearLookup), or by the owner's redemption evidence. A number that was read but not verified still
+    // blocks the lookup, and no catalog query is ever made without a verified number.
+    let yearLookup = null;
+    const idn0 = verification.identity;
+    const numberUnread = !cleanPart(scanResult.cardNumber);
+    if (!verification.rejected.length && idn0.yearPending && idn0.playerOk && idn0.setOk && (idn0.numberOk || numberUnread)) {
+      const want = { player: scanResult.player, number: idn0.numberOk ? scanResult.cardNumber : null, brand: scanResult.brand, set: scanResult.set,
+        autograph: typeof scanResult.autograph === "boolean" ? scanResult.autograph : undefined,
+        memorabilia: typeof scanResult.memorabilia === "boolean" ? scanResult.memorabilia : undefined,
+        rookie: typeof scanResult.rookie === "boolean" ? scanResult.rookie : undefined,
+        copyrightYear: idn0.copyrightYear };
+      const remote = idn0.numberOk && cardsightConfigured() ? () => (budget.take("V:yearLookup") ? cardsightCatalogCards(want) : Promise.reject(new Error("ID lookup limit reached"))) : null;
+      yearLookup = await lookupReleaseYear(want, { fetchCards: remote, evidence: productEvidence });
+      mark("yearLookup");
+      if (yearLookup.status === "matched") {
+        if (Number(scanResult.year) !== yearLookup.year) {
+          const by = yearLookup.source === "redemption" ? "the owner's redemption card"
+            : yearLookup.source === "manufacturer_checklist" ? "an official manufacturer checklist"
+            : yearLookup.source === "local_checklist" ? `the published checklists (the only ${[scanResult.rookie === true ? "rookie" : "", scanResult.memorabilia === false ? "non-relic" : "", scanResult.autograph === true ? "autograph" : "card"].filter(Boolean).join(" ")} of ${scanResult.player} in ${scanResult.brand} ${scanResult.set}: ${yearLookup.card?.year} ${yearLookup.card?.set}${numberUnread ? `, listed as ${yearLookup.card?.number}; the number itself is not readable on this card and stays unconfirmed` : ""})`
+            : "a unique exact catalog match";
+          detailWarnings.push(`Year set to ${yearLookup.year} by ${by} (the © line read ${idn0.copyrightYear}; a card can be printed after its product year).`);
+        }
+        scanResult.year = yearLookup.year;
+        if (scanResult.evidence) { scanResult.evidence.yearText = String(yearLookup.year); scanResult.evidence.yearSource = "catalog"; }
+        verification = verifyIdentity(scanResult);
+      } else {
+        detailWarnings.push(yearLookup.status === "ambiguous"
+          ? `Year not confirmed: ${yearLookup.candidates.length} ${yearLookup.source === "local_checklist" ? "checklist cards fit this player and what was read off the card" : "catalog cards fit this player, number, manufacturer and set"} (${[...new Set(yearLookup.candidates.map((c) => c.year))].join(", ")}); no price until the exact card is known.`
+          : yearLookup.source === "local_checklist"
+            ? `Year not confirmed: the card number is not readable and ${yearLookup.status === "no_complete_local_list" ? "the published checklists for every set this card could belong to are not all on file" : "the published checklists do not list this player in a set that fits what was read off the card"}; no price until the release year is confirmed.`
+            : "Year not confirmed: no unique exact catalog match; no price until the release year is confirmed.");
+      }
+    }
+    verification.outside = { catalog, ebay: ebayMatches, ...(yearLookup ? { yearLookup } : {}), ...(officialPage ? { officialPage } : {}) };
 
     verification.warnings.push(...detailWarnings);
     verification.detailCheck = combinedCheck;
@@ -1838,10 +2136,38 @@ Strict rules:
     // (Skipped when a close-up photo already confirmed or ruled out the serial.)
     if (!serialImage && (cleanPart(scanResult.serialNumber) || scanResult.numberedTo)) {
       const serialChecks = serialPhotoRetry?.serial ? serialPhotoRetry.reads : [combinedCheck, strongCheck];
-      applySerialCheck(scanResult, serialChecks, verification.warnings);
+      const serialDecision = applySerialCheck(scanResult, serialChecks, verification.warnings, { front: Boolean(frontImage), back: Boolean(backImage) });
+      serialDiag.decision = { stage: serialPhotoRetry?.serial ? "enlarged_photo_reads" : "full_card_checks", accepted: serialDecision.accepted,
+        code: serialDecision.code, reason: diagReason(serialDecision.reason) };
       verification.serialCheck = serialChecks.map((c) =>
         c ? { stampedSerial: c.stampedSerial, side: c.stampedSerialSide, slashTexts: c.slashTexts } : null,
       );
+    }
+    {
+      const unsent = serialPhotoRetry?.refusedUnsentSide || serialPhotoRetry?.fallback?.refusedUnsentSide;
+      const retryResult = !serialPhotoRetry ? "not_run"
+        : serialPhotoRetry.status === "not_independent" ? "not_used_same_model"
+        : serialPhotoRetry.serial ? "agreed"
+        : unsent ? "refused_unsent_side"
+        : serialPhotoRetry.status === "error" ? "error"
+        : "no_agreement";
+      const retryText = {
+        not_used_same_model: "the enlarged-photo reads agreed but came from the same model, so they were not used",
+        refused_unsent_side: `the enlarged-photo readers placed the serial on the ${diagSide(unsent)}, a side they were not shown, so it was refused`,
+        error: "the enlarged-photo retry failed before both readers answered",
+        no_agreement: `the enlarged-photo retry ran ${serialDiag.retry.rounds?.length ?? 0} rounds without two readers agreeing on a shown side`,
+      }[retryResult];
+      if (!serialDiag.decision) {
+        serialDiag.decision = serialImage
+          ? { stage: "closeup_photo", accepted: Boolean(closeupSerial), code: closeupSerial ? "closeup_confirmed" : "closeup_not_confirmed",
+              reason: closeupSerial ? `Serial ${diagSerial(closeupSerial.text)} confirmed from the close-up photo by two separate reads.` : "Serial close-up could not be confirmed by two separate reads." }
+          : retryText
+            ? { stage: "enlarged_photo_reads", accepted: false, code: `retry_${retryResult}`, reason: `No serial confirmed: ${retryText}; no serial remained for the final check (see warnings for any earlier removal).` }
+            : { stage: "none", accepted: false, code: "no_serial_remaining", reason: "No serial remained for the final check (none reported, or removed earlier: see warnings)." };
+      } else if (retryText) {
+        serialDiag.decision.retryNote = retryText; // the retry failed; the full-card checks then decided
+      }
+      serialDiag.decision.retryResult = retryResult;
     }
     // Parallel is resolved AFTER the serial checks, so an invented serial can never pick a parallel.
     verification.parallelId = catalog.parallelConfirmed
@@ -1891,24 +2217,33 @@ Strict rules:
           serialImage: Boolean(serialImage),
           // v2 only, and only when the full-photo reads do not settle the copyright year:
           // a zoomed-in copyright crop read twice.
-          copyrightCloseup: () => readCopyrightCloseup(backImage, askVision, {
-            fast: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
-            strong: process.env.OPENAI_TIEBREAK_MODEL || "gpt-4o",
+          copyrightCloseup: () => !visionModels().independent
+            ? Promise.resolve({ reads: [], status: "not_independent" })
+            : readCopyrightCloseup(backImage, askVision, {
+            fast: visionModels().fast,
+            strong: visionModels().strong,
           }).catch((e) => ({ reads: [], status: "error", error: e.message })),
           // v2: two independent closer looks (strong + fast model); both must agree to confirm.
           tiebreak: async (candidates) => {
             const [a, b] = await Promise.all([
               parallelTiebreak(frontImage, candidates).catch(() => null),
-              parallelTiebreak(frontImage, candidates, process.env.OPENAI_VISION_MODEL || "gpt-4o-mini").catch(() => null),
+              parallelTiebreak(frontImage, candidates, visionModels().fast).catch(() => null),
             ]);
             if (!a) return null;
-            return { ...a, agreed: Boolean(b && b.answer === a.answer), second: b?.answer || null };
+            // Same model for both looks = not independent: never counts as agreement.
+            return { ...a, agreed: visionModels().independent && Boolean(b && b.answer === a.answer), second: b?.answer || null };
           },
         });
         mark("v2");
         if (v2Mode === "primary" && v2?.scan) {
           for (const k of ["player", "cardNumber", "parallel"]) scanResult[k] = v2.scan[k];
           if (scanResult.evidence) scanResult.evidence.cardNumberText = v2.scan.cardNumber;
+          if (manualNumber?.status === "accepted") { // v2 saw no number (it is hidden): keep the accepted manual entry
+            scanResult.cardNumber = manualNumber.value;
+            if (scanResult.evidence) scanResult.evidence.cardNumberText = manualNumber.value;
+            if (v2.pipeline?.fields) v2.pipeline.fields.cardNumber = { value: manualNumber.value, status: "confirmed",
+              basis: `Entered by the owner (hidden on the card); listed on an official manufacturer checklist (${new URL(manualNumber.source).hostname}).` };
+          }
           // Year and set from the checklist only when v2 confirmed them; otherwise keep the read.
           const vf = v2.pipeline?.fields || {};
           if (vf.year?.status === "confirmed" && vf.year.value) scanResult.year = vf.year.value;
@@ -1926,18 +2261,25 @@ Strict rules:
     }
 
     const confidence = getConfidence(verification);
+    // Display only (listing titles, pickers, alternates). Pricing never uses this: see pricingLocal / pricingDecision.
     const identityTrusted =
       verification.status === "verified" || verification.status === "likely";
+    // Step 2 (pricing safety v3): local checks, no network. Only verified identities whose printed
+    // name and number agree may make ANY catalog-verification or pricing request.
+    const pricingLocal = localPricingChecks({ verificationStatus: verification.status, scan: scanResult });
+    let pricingDecision = { allowed: false, reason: pricingLocal.pass ? "not_evaluated" : pricingLocal.reasons[0] };
+    let pricingEligible = { eligible: false, reasons: pricingLocal.reasons };
 
-    // Unverified identities never reach pricing or listing titles.
+    // Manual search links only (no request is made here).
     const query = identityTrusted ? buildSoldCompQuery(scanResult) : "";
-    // The sold search runs alongside the catalog lookups below; it is awaited before comps is used.
     const comps = {
-      ...calculateCompStats([]), currency: "USD", items: [], source: "ebay_sold", sourceUrl: null, searchUrl: null,
-      status: "not_searched", error: "Price estimate unavailable until the card identity is confirmed." };
-    const compsReady = identityTrusted
-      ? fetchSoldComps(query, scanResult).then((found) => Object.assign(comps, found))
-      : Promise.resolve(comps);
+      ...calculateCompStats([]), currency: "USD", items: [], source: "ebay_sold",
+      sourceUrl: query ? buildEbaySoldUrl(query) : null, searchUrl: query ? build130PointUrl(query) : null,
+      status: "not_searched", error: "Price estimate unavailable until the exact card and parallel are verified." };
+    // Sold requests no longer start early: they run only after the pricing decision (below).
+    const compsReady = Promise.resolve(comps);
+    // Captured inside the catalog block; used by the eligibility decision after serial confirmation.
+    let pricingCtx = null;
 
     // Field-level verification + market data (additive; a failure here never breaks the scan).
     let pipeline = null;
@@ -1952,6 +2294,8 @@ Strict rules:
         identity: verification.identity,
         strongCheck,
       });
+      if (manualNumber?.status === "accepted" && pipeline?.fields) pipeline.fields.cardNumber = { value: manualNumber.value, status: "confirmed",
+        basis: `Entered by the owner (hidden on the card); listed on an official manufacturer checklist (${new URL(manualNumber.source).hostname}).` };
     } catch (e) {
       console.error("pipeline error:", e);
     }
@@ -1975,7 +2319,8 @@ Strict rules:
         }
       }
       // Photo match was a different card: look the verified card up by player + number + year instead.
-      if (identityTrusted && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber) {
+      if (pricingLocal.pass && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber
+          && budget.take("V:findByDetails")) {
         const found = await cardsightFindByDetails({ player: scanResult.player, number: scanResult.cardNumber,
           year: scanResult.year, set: scanResult.set, brand: scanResult.brand,
           autograph: typeof scanResult.autograph === "boolean" ? scanResult.autograph : undefined,
@@ -1996,7 +2341,8 @@ Strict rules:
       }
       // Retry a details lookup without the vision-guessed year/set when the
       // initial lookup fails. Accept only a unique matching autograph card.
-      if (identityTrusted && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber) {
+      if (pricingLocal.pass && !pricingCardId && catalog.configured && scanResult.player && scanResult.cardNumber
+          && budget.take("V:findByDetails")) {
         const retry = await cardsightFindByDetails({ player: scanResult.player,
           number: scanResult.cardNumber, autograph: scanResult.autograph === true,
           memorabilia: scanResult.memorabilia === true }).catch((e) => ({status:"error",error:e.message}));
@@ -2010,7 +2356,7 @@ Strict rules:
         }
       }
       if (pricingCardId) versionPicker = null;
-      if (identityTrusted && pricingCardId) {
+      if (pricingLocal.pass && pricingCardId) {
         // Comps must be for the same parallel as the card: base, one confirmed parallel, or none at all.
         const effective = v2Mode === "primary" && v2?.pipeline ? v2.pipeline : pipeline;
         const plan = parallelCompsPlan({
@@ -2020,7 +2366,11 @@ Strict rules:
         });
         let parallelId = "null";
         catalog.parallelComps = { mode: plan.mode, name: plan.name || null, reason: plan.reason || null };
-        const info = await cardsightCardInfo(pricingCardId).catch((e) => ({ error: e.message }));
+        // Field status BEFORE any catalog promotion: the promotion is derived, not independent evidence.
+        const fieldStatusBefore = effective?.fields?.parallel?.status || null;
+        const info = budget.take("V:cardInfo")
+          ? await cardsightCardInfo(pricingCardId).catch((e) => ({ error: e.message }))
+          : { error: "Catalog verification limit reached for this scan." };
         mark("cardInfo");
         const list = info?.error ? info : info.parallels;
         // A confirmed serial print run (e.g. 13/250) rules out base: use the one parallel with that print run.
@@ -2115,30 +2465,29 @@ Strict rules:
             if (colors.length) parallelPicker.baseColors = colors.slice(0, 8);
           }
         }
-        await compsReady;
-        // The catalog lacks this parallel (e.g. Wild Card, Flawless, new colors), but strict-title sold
-        // records from the second source name it: price from those instead of hiding prices.
-        const externalCovers = plan.mode === "blocked" && catalog.parallelComps?.status === "not_in_catalog"
-          && comps.source === "thecardapi_sold" && comps.count > 0;
-        if (externalCovers) {
-          catalog.parallelComps.externalSource = "thecardapi_sold";
-          if (parallelPicker) parallelPicker.reason = `${catalog.parallelComps.reason.replace(/, so sold prices are not shown\.$/, ".")} Sold prices below are from eBay sales whose titles name the same card.`;
-        } else if (plan.mode === "blocked") {
+        // Pricing safety v3: the title-match fallback ("externalCovers") is removed, and no sold request is
+        // made here. The evidence is recorded and the single gated request runs after serial confirmation.
+        if (plan.mode === "blocked") {
           Object.assign(comps, { ...calculateCompStats([]), items: [], status: "parallel_not_confirmed", error: catalog.parallelComps.reason });
-        } else {
-          catalogSold = await cardsightSoldComps(pricingCardId, { parallelId, parallels: Array.isArray(list) ? list : null,
-            cardIsAuto: info && !info.error ? info.isAuto : null }).catch((e) => ({ error: e.message, count: 0 }));
-          if (catalogSold && parallelId !== "null") catalogSold.parallelName = catalog.parallelComps.catalogParallel?.name || plan.name;
-          mark("soldComps");
-          catalog.soldLookup = { cardId: pricingCardId, parallelId, count: catalogSold?.count || 0, error: catalogSold?.error || null };
-          // No sales for the version the scan assumed: the color or serial may have been missed
-          // (e.g. a Red /99 read as base). Open the parallel menu instead of hiding it.
-          if (parallelPicker && !catalogSold?.count && !comps.count) {
-            const assumed = parallelId === "null" ? "the base version" : `the ${catalogSold?.parallelName || plan.name || "selected"} parallel`;
-            parallelPicker.needsPick = true;
-            parallelPicker.reason = `No sold auction sales were found for ${assumed}. If your card has a color or a serial number like /99, pick it below.`;
-          }
         }
+        pricingCtx = {
+          cardId: pricingCardId, mode: plan.mode, parallelId, list: Array.isArray(list) ? list : null,
+          cardIsAuto: info && !info.error ? info.isAuto : null,
+          fieldStatusBefore,
+          pidStatus: v2Mode === "primary" ? (v2?.parallel?.status || verification.parallelId?.status) : verification.parallelId?.status,
+          catalogParallel: catalog.parallelComps?.status === "matched" ? catalog.parallelComps.catalogParallel : null,
+          parallelName: catalog.parallelComps?.catalogParallel?.name || plan.name || null,
+          base: {
+            noFinishSeen: !cleanPart(scanResult.parallel) || /^(base|none)$/i.test(cleanPart(scanResult.parallel)),
+            // The checklist resolvers report a proven base card as status "base" (no serial, colour or special
+            // finish against the product's checklist). Any parallel-like status from either resolver contradicts it.
+            checkSaysBase: !String(combinedCheck?.parallelColor || "").trim()
+              && [verification.parallelId?.status, v2?.parallel?.status].includes("base")
+              && ![verification.parallelId?.status, v2?.parallel?.status].some((st) =>
+                ["confirmed", "confirmed_by_tiebreak", "probable", "ambiguous", "single_source", "unconfirmed"].includes(st)),
+            catalogHasBaseLookalike: shinyLookalikes.length > 0 || colorVersions.length > 0,
+          },
+        };
       }
       // When independent magnified-photo reads agree, preserve that evidence in the
       // displayed verification status (a stale earlier pipeline may say unconfirmed).
@@ -2229,6 +2578,72 @@ Strict rules:
         result.unconfirmed = keys.filter((key) => result.fields[key]?.status !== "confirmed");
         result.allConfirmed = result.unconfirmed.length === 0;
       }
+      // ---- Pricing decision (pricing safety v3): eligibility E1–E7, one gate, capped requests, exact records ----
+      // Backstop: without the detail check (empty, cut-off or failed answer) the parallel and print run are unknown,
+      // so no sold-price lookup may run at all.
+      if (pricingLocal.pass && pricingCtx && pricingCtx.mode !== "blocked" && combinedCheck) {
+        const effective = v2Mode === "primary" && v2?.pipeline ? v2.pipeline : pipeline;
+        const serialField = effective?.fields?.serial;
+        pricingEligible = pricingEligibility({
+          verificationStatus: verification.status, scan: scanResult, catalogConfigured: cardsightConfigured(),
+          details: catalog.detailsLookup?.status === "matched" ? catalog.detailsLookup
+            : (catalog.status === "accepted" && catalog.match?.id === pricingCtx.cardId
+              ? { status: "matched", match: { id: catalog.match.id, name: catalog.match.name, number: catalog.match.number } } : null),
+          photoMatchCardId: catalog.status === "accepted" ? catalog.match?.id || null : null,
+          parallel: pricingCtx.mode === "base"
+            ? { mode: "base", base: pricingCtx.base }
+            : { mode: pricingCtx.mode, fieldStatus: pricingCtx.fieldStatusBefore, pidStatus: pricingCtx.pidStatus, catalogParallel: pricingCtx.catalogParallel },
+          serial: { serialNumber: scanResult.serialNumber || null, numberedTo: scanResult.numberedTo || null,
+            confirmed: serialField?.status === "confirmed" },
+        });
+        const daily = () => takeDailyPricing(dailyPricingStore(), "P", { limit: DAILY_PRICING_LIMIT });
+        const sold = await requestExactSales(pricingEligible.gateInput, async () => {
+          if (!budget.take("P:cardsightSold")) return { blocked: "scan_limit_reached" };
+          const d = await daily();
+          if (!d.allowed) return { blocked: d.reason };
+          return cardsightSoldComps(pricingCtx.cardId, { parallelId: pricingCtx.parallelId, parallels: pricingCtx.list,
+            cardIsAuto: pricingCtx.cardIsAuto }).catch((e) => ({ error: e.message, count: 0 }));
+        });
+        pricingDecision = { ...sold.decision };
+        if (sold.called && sold.result?.blocked) pricingDecision = { allowed: false, reason: sold.result.blocked };
+        mark("soldComps");
+        if (pricingDecision.allowed && sold.result && !sold.result.error) {
+          // Safeguard: every record must match the exact card and parallel before it counts.
+          const exact = exactCardsightRecords(sold.result.items, { cardId: pricingCtx.cardId, parallelId: pricingCtx.parallelId,
+            parallels: pricingCtx.list || [], cardIsAuto: pricingCtx.cardIsAuto === true });
+          catalogSold = { ...sold.result, ...summarizeSales(exact), parallelName: pricingCtx.parallelId !== "null" ? pricingCtx.parallelName : null,
+            excludedRecords: (sold.result.items || []).length - exact.length };
+          // Second source only when the catalog found no exact sales; same gate, own cap, same daily ceiling.
+          if (!catalogSold.count && cardApiConfigured() && budget.take("P:thecardapiSold")) {
+            const d = await daily();
+            if (d.allowed) {
+              const found = await fetchCardApiComps({ ...scanResult, parallel: pricingCtx.parallelId === "null" ? null : pricingCtx.parallelName },
+                comps.sourceUrl, comps.searchUrl).catch((e) => ({ error: e.message, items: [] }));
+              const items = exactCardApiRecords(found.items, { parallelName: pricingCtx.parallelId === "null" ? null : pricingCtx.parallelName,
+                numberedTo: scanResult.numberedTo });
+              if (items.length) Object.assign(comps, found, { ...calculateCompStats(items), items, status: "comps_found", error: null });
+            }
+          }
+        } else if (sold.called && sold.result?.error) {
+          catalogSold = { count: 0, error: sold.result.error };
+        }
+        catalog.soldLookup = { cardId: pricingCtx.cardId, parallelId: pricingCtx.parallelId, count: catalogSold?.count || 0,
+          error: catalogSold?.error || null, decision: pricingDecision.reason };
+      }
+      // Always state why pricing did not run (a decision left "not_evaluated" means the catalog step stopped it).
+      if (pricingLocal.pass && pricingDecision.reason === "not_evaluated") {
+        const why = !pricingCtx ? "catalog_card_not_unique" : pricingCtx.mode === "blocked" ? "parallel_not_confirmed" : !combinedCheck ? "detail_check_unavailable" : "not_evaluated";
+        pricingDecision = { allowed: false, reason: why };
+        if (!pricingEligible.reasons.length) pricingEligible = { eligible: false, reasons: [why] };
+      }
+      catalog.pricing = { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, decision: pricingDecision, budget: budget.snapshot() };
+      if (!pricingDecision.allowed) {
+        Object.assign(comps, { ...calculateCompStats([]), items: [], count: 0,
+          status: comps.status === "parallel_not_confirmed" ? comps.status : "exact_match_unverified",
+          error: comps.status === "parallel_not_confirmed" ? comps.error
+            : "No price shown: the exact card and parallel could not be verified (" + (pricingDecision.reason || "not eligible") + ")." });
+        catalogSold = null;
+      }
       await compsReady;
       // Completed catalog auctions take precedence over blocked or incomplete
       // eBay scraping. Update comps BEFORE computing the market summary.
@@ -2264,7 +2679,7 @@ Strict rules:
     // unverified identity or a numbered-card exact-match failure.
     // Active listings remain visible strictly as asking prices, not value.
     await compsReady;
-    const soldBlocked = !identityTrusted || comps.status === "exact_match_unverified";
+    const soldBlocked = !pricingDecision.allowed || comps.status === "exact_match_unverified";
     if (soldBlocked && market?.sold) {
       market.sold = {
         kind: "sold",
@@ -2297,11 +2712,15 @@ Strict rules:
       : "No prices auto-pulled. Use the sold-comps link below.";
 
     scanReservation = null; // A completed result legitimately consumes one scan.
-    logScanSummary({ startedAt, phases, scanResult, verification, confidence, comps, market, identityTrusted, catalog, photoColor: combinedCheck?.parallelColor });
+    logScanSummary({ startedAt, phases: { ...phases, serialDiag }, scanResult, verification, confidence, comps, market, identityTrusted, pricingLocal, catalog, photoColor: combinedCheck?.parallelColor });
     const keep = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? null]));
     const cardsightCalls = takeCardsightCalls();
     const [scanLogId] = await Promise.all([writeScanLog({
-      user_id: member?.id || null, ms: Date.now() - startedAt, phases: { ...phases, cardsightCalls },
+      user_id: member?.id || null, ms: Date.now() - startedAt, phases: { ...phases, cardsightCalls, ...openaiRequestCounts(currentSpendGuard()), serialRetryTargeted: serialPhotoRetry?.targeted ? 1 : 0,
+        serialDiag: { ...serialDiag, final: { serial: diagSerial(scanResult.serialNumber), numberedTo: Number.isInteger(scanResult.numberedTo) ? scanResult.numberedTo : null },
+          // Every serial / numbered-to warning the scan produced, from any step, in order (sanitized): the full trail
+          // of why a serial was kept or removed, including removals made before the serial checks.
+          warnings: (verification?.warnings || []).filter((w) => /serial|numbered-to|numbered to/i.test(String(w))).slice(0, 12).map(diagReason) } },
       card: keep(scanResult, ["year", "brand", "set", "player", "cardNumber", "parallel", "numberedTo", "serialNumber", "autograph", "memorabilia", "rookie"]),
       verification: verification?.status ?? null, confidence: confidence ?? null,
       catalog_card_id: catalog?.soldLookup?.cardId || catalog?.match?.id || catalog?.detailsLookup?.match?.id || null,
@@ -2310,9 +2729,26 @@ Strict rules:
       parallel_name: catalog?.parallelComps?.name || null,
       comps: keep(comps, ["source", "status", "count", "min", "median", "max"]),
     }), countApiCalls("cardsight", cardsightCalls), countApiCalls("thecardapi", comps.cardApiRows || 0)]);
-    return res.status(200).json({
+    if (scanClaim) {
+      currentSpendGuard()?.stop("claim_finished"); // no paid request after the claim is done
+      if (!(await finishScanClaim(scanClaim, scanLogId || null))) console.warn("scan claim: finish not applied (lease expired, replaced or unavailable)");
+      scanClaim = null;
+    }
+    // Final backstop: prices survive only with an allowed gate decision and a clean identity.
+    return res.status(200).json(reconcileScanResponse({
+      pricingDecision,
+      pricing: { eligible: pricingEligible.eligible, reasons: pricingEligible.reasons, requests: budget.snapshot(), spend: currentSpendGuard()?.snapshot() || null },
       results: "Scan completed successfully.",
       scanLogId,
+      // Offer, never assume: when no photo read saw a card number, tell the app what would let the owner continue.
+      ...(numberReadsEmpty && manualNumber?.status !== "accepted" ? { manualEntry: {
+        field: "cardNumber",
+        reason: "The card number could not be read from the photos (it may be covered by a sticker or glare).",
+        needs: ["the card number as printed", `a link to the official manufacturer checklist listing that number (https on ${MANUFACTURER_HOSTS.join(", ")})`, "the product name as printed, starting with its year"],
+        costsAnotherScan: true,
+        ...(manualNumber ? { previousAttempt: manualNumber } : {}),
+      } } : {}),
+      ...(manualNumber ? { manualNumber } : {}),
       scan: scanResult,
       memorabiliaEvidence: describeMemorabiliaEvidence(scanResult.notes, scanResult),
       confidence,
@@ -2345,9 +2781,10 @@ Strict rules:
         url: comps.searchUrl,
         summary: legacySummary,
       },
-    });
+    }));
   } catch (err) {
     console.error("scan error:", err);
+    if (scanClaim) { currentSpendGuard()?.stop("claim_released"); await releaseScanClaim(scanClaim); } // a failed scan gives ITS claim back so the owner can retry
     if (scanReservation) {
       try {
         await releaseScan(scanReservation.userId, scanReservation.requestId);
@@ -2356,6 +2793,12 @@ Strict rules:
       }
     }
     // Never expose provider billing, authentication, or internal stack details.
+    // Spending guard refused a paid request the scan could not do without (e.g. the main AI read): say so plainly.
+    if (err?.code === "spend_refused") {
+      return res.status(503).json({ results: "Scan failed.", code: "spending_paused", spend: currentSpendGuard()?.snapshot() || null,
+        error: "Scanning is paused: the daily spending limit is reached or paid requests are switched off. This attempt is not meant to use a scan." });
+    }
+    if (err?.code === "provider_unavailable") return res.status(503).json({ error: "Scanning is temporarily unavailable.", code: "provider_unavailable" });
     const rateLimited = err?.status === 429 || err?.code === "insufficient_quota";
     return res.status(rateLimited ? 503 : 500).json({
       results: "Scan failed.",

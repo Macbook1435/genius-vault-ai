@@ -8,6 +8,8 @@
 //   Unconfirmed = anything else: missing, conflicting, only read from the photo with
 //                 nothing to check it against, or only suggested by eBay listings.
 //
+// No imports here: tests/offline.test.mjs runs this file as a plain script. Same text as release-year.js.
+const COPYRIGHT_ONLY_NOTE = "Read from the copyright line only; the release year is not confirmed (a set released early in a year carries that year's ©, so the card can be from the year before).";
 // No individual cards are hard-coded here; checklists live in api/_data and are per product.
 
 const FIELDS = ["year", "set", "cardNumber", "parallel", "serial"];
@@ -41,11 +43,14 @@ export function buildFieldVerification(card, v, ctx = {}) {
       ebay.suggestedYear ? `Not read from the card. eBay listings suggest ${ebay.suggestedYear} (not proof).` : "Not readable on the card.");
   } else if (catalogOk && Number(catalog.match?.year) === Number(card.year)) {
     fields.year = field(card.year, "confirmed", "Matches the catalog (CardSight).");
+  } else if (v?.outside?.yearLookup?.status === "matched" && v.outside.yearLookup.year === Number(card.year)) {
+    fields.year = field(card.year, "confirmed", ({ redemption: "Product year from the owner's redemption card; player, number and set proven from the card.", manufacturer_checklist: "Product year from an official manufacturer checklist listing this card number.", local: "Unique exact catalog match on player, card number, manufacturer and set (local catalog, ID lookup).", cardsight: "Unique exact catalog match on player, card number, manufacturer and set (CardSight, ID lookup)." })[v.outside.yearLookup.source] || "Unique exact identity match (ID lookup)");
   } else if (checklist && checklist.year === Number(card.year) && idn.yearOk) {
-    fields.year = field(card.year, "confirmed", `Copyright line agrees and matches the ${checklist.label || checklist.id} checklist.`);
+    // idn.yearOk is true only for a printed product line naming the year (or a catalog match), never a © line.
+    fields.year = field(card.year, "confirmed", `Printed product line names ${card.year} and matches the ${checklist.label || checklist.id} checklist.`);
   } else {
     fields.year = field(card.year, "unconfirmed",
-      idn.yearOk ? "Read from the copyright line; no catalog/checklist to check it against." : "Copyright line not confirmed.");
+      idn.yearOk ? "Printed product line names this year; no catalog/checklist to check it against." : COPYRIGHT_ONLY_NOTE);
   }
 
   // --- Set ---
@@ -107,8 +112,10 @@ export function buildFieldVerification(card, v, ctx = {}) {
 
   // --- Serial ---
   if (!present(card.serialNumber) && !card.numberedTo) {
-    fields.serial = field(null, ctx.serialImage ? "unconfirmed" : "confirmed",
-      ctx.serialImage ? "Close-up could not be confirmed." : "No serial number found (not numbered).");
+    // 2026-12-09 (first paid TEST scan, Bucky Irving card 08): not seeing a serial in the photos does not prove the
+    // card is unnumbered (a sticker, sleeve glare or an uncaptured side can hide it). Never "confirmed" from absence.
+    fields.serial = field(null, "unconfirmed",
+      ctx.serialImage ? "Close-up could not be confirmed." : "No serial number seen in these photos; that does not prove the card is unnumbered.");
   } else if (ctx.serialImage) {
     // A close-up existing is not evidence that its two reads agreed.
     const confirmed = ctx.closeupVerified === true && present(card.serialNumber);

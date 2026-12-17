@@ -1,4 +1,5 @@
-// Real Chromium check of the "pick the version" flow (no AI or CardSight calls).
+// Real Chromium check of the version/parallel pickers (no AI or CardSight calls).
+// Changed by pricing safety v3 (for review): pickers are reference only and never request prices.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
@@ -20,15 +21,9 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const BASE='11111111-1111-4111-8111-111111111111', CHROME='22222222-2222-4222-8222-222222222222', ORANGE='33333333-3333-4333-8333-333333333333';
 const requested=[];
 try{
- await page.route('**/api/parallel-comps**',async route=>{
-  const u=new URL(route.request().url());requested.push(u.search);
-  if(u.searchParams.get('options')==='1'){
-   assert.equal(u.searchParams.get('cardId'),CHROME);
-   return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({cardId:CHROME,options:[{id:'null',name:'Base',numberedTo:null},{id:ORANGE,name:'Orange Refractor',numberedTo:50},{id:'44444444-4444-4444-8444-444444444444',name:'Gold Refractor',numberedTo:25}]})});
-  }
-  assert.equal(u.searchParams.get('parallelId'),ORANGE);
-  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({cardId:CHROME,parallelId:ORANGE,parallelName:'Orange Refractor',count:2,min:40,median:45,max:50,mean:45,latestSaleDate:'2025-01-01T00:00:00Z',items:[{title:'2025 Topps Signature Class Chrome Phil Mafah Orange /50 Auto',price:45,date:'2025-01-01',url:'https://www.ebay.com/itm/1'}],source:'cardsight'})});
- });
+ // Pricing safety v3 (changed for review): the pickers are reference only. No request may go to
+ // /api/parallel-comps, no "load prices" button exists, and choosing a version or parallel prices nothing.
+ await page.route('**/api/parallel-comps**',async route=>{requested.push(route.request().url());return route.fulfill({status:410,body:'{}'});});
  await page.goto(origin,{waitUntil:'domcontentloaded'});
  await page.evaluate(([BASE,CHROME])=>{
   const data={scan:{player:'Phil Mafah',year:2025,brand:'Topps',set:null,cardNumber:'188',parallel:null,numberedTo:50,serialNumber:'42/50',autograph:true,memorabilia:true},
@@ -44,31 +39,28 @@ try{
  assert.ok((await page.textContent('#resultBody')).includes('Yes — patch or relic detected'),'patch field missing');
  const labels=await page.$$eval('#versionPick option',o=>o.map(x=>x.textContent));
  assert.ok(labels.some(l=>l.includes('Topps Signature Class Chrome Phil Mafah #188')),labels.join('|'));
+ const vtext=await page.textContent('.parallel-picker');
+ assert.ok(vtext.includes('NOT PRICED')&&vtext.includes('no price is shown'),vtext);
+ assert.equal(await page.$('text=USE THIS VERSION'),null,'version button must be gone');
  await page.selectOption('#versionPick',CHROME);
- await page.click('text=USE THIS VERSION');
- await page.waitForSelector('#parallelPick');
+ // Parallel list from the scan: reference only, print-run filter still works, no price button.
+ await page.evaluate(([CHROME,ORANGE])=>{const d={...window.gvLast,versionPicker:null,
+  parallelPicker:{cardId:CHROME,options:[{id:'null',name:'Base',numberedTo:null},{id:ORANGE,name:'Orange Refractor',numberedTo:50},{id:'44444444-4444-4444-8444-444444444444',name:'Gold Refractor',numberedTo:25}],selectedId:null,needsPick:false,suggestedIds:[ORANGE]}};
+  window.gvLast=d;renderScan(d);},[CHROME,ORANGE]);
+ await page.click('.parallel-picker summary');
  const likely=await page.$$eval('#parallelPick optgroup[label="Most likely"] option',o=>o.map(x=>x.textContent));
  assert.deepEqual(likely,['Orange Refractor /50']);
- // Typing a print run narrows the menu to that run and auto-selects a single hit.
  await page.fill('#parallelRun','25');
  assert.deepEqual(await page.$$eval('#parallelPick option:not([disabled])',o=>o.map(x=>x.textContent)),['Gold Refractor /25']);
  assert.ok((await page.textContent('#parallelRunNote')).includes('Only one /25 version'));
  await page.fill('#parallelRun','');
  assert.ok((await page.$$eval('#parallelPick option',o=>o.length))>=3);
  await page.selectOption('#parallelPick',ORANGE);
- await page.click('text=LOAD SOLD PRICES FOR THIS PARALLEL');
- await page.waitForFunction(()=>window.gvLast?.comps?.count===2);
- assert.equal(await page.evaluate(()=>window.gvLast.comps.median),45);
- // Two sales, newest long ago: the price is flagged as thin data.
- const detail=await page.textContent('#rawDetail');
- assert.ok(/Thin data: only 2 sales found, newest sale \d+ months ago/.test(detail),detail);
- // Priced as Base on a card that also comes in unnumbered colors: the menu stays open and names them.
- await page.evaluate(()=>{const d={...window.gvLast,versionPicker:null,comps:{count:1,items:[],median:5,currency:'USD'},
-  parallelPicker:{cardId:'c',options:[{id:'null',name:'Base',numberedTo:null},{id:'p',name:'Pink',numberedTo:null}],selectedId:'null',needsPick:false,suggestedIds:[],baseColors:['Pink']}};
-  window.gvLast=d;renderScan(d);});
- const pick=await page.textContent('.parallel-picker');
- assert.ok(pick.includes('CHECK YOUR COLOR')&&pick.includes('This card also comes in Pink'),pick);
- assert.equal(await page.$('.parallel-picker details'),null);
+ assert.equal(await page.$('text=LOAD SOLD PRICES FOR THIS PARALLEL'),null,'price button must be gone');
+ assert.ok((await page.textContent('.parallel-picker')).includes('NOT PRICED'));
+ await page.waitForTimeout(300);
+ assert.equal(await page.evaluate(()=>window.gvLast.comps.count),0,'choosing a parallel must not price it');
+ assert.deepEqual(requested,[],'no request to /api/parallel-comps is allowed');
  assert.deepEqual(errors,[]);
- console.log('PASS version picker: choose Chrome version, suggested /50 parallel, sold prices loaded.');
+ console.log('PASS version picker (pricing safety v3): reference-only pickers, no price requests, print-run filter works.');
 }finally{await browser.close();server.close();}

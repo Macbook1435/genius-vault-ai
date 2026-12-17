@@ -1,0 +1,95 @@
+SOURCE: https://www.beckett.com/news/2025-topps-resurgence-football-cards/
+SUBSET: Rookie Signatures
+STATED_COUNT: 90
+RELIC: false (listed among Autographs, separate from Rookie Relic Autographs)
+FETCHED: 2026-12-11
+101 | Walter Nolen
+103 | Denzel Burke
+104 | Jalon Walker
+105 | Xavier Watts
+107 | Malaki Starks
+108 | Mike Green
+109 | Maxwell Hairston
+110 | T.J. Sanders
+111 | Tetairoa McMillan
+112 | Nic Scourton
+113 | Princely Umanmielen
+114 | Trevor Etienne
+115 | Shemar Turner
+116 | Colston Loveland
+117 | Luther Burden III
+118 | Shemar Stewart
+119 | Tahj Brooks
+120 | Barrett Carter
+122 | Quinshon Judkins
+123 | Dillon Gabriel
+124 | Mason Graham
+125 | Jaydon Blue
+126 | Shavon Revel Jr.
+127 | Jahdae Barron
+128 | RJ Harvey
+129 | Pat Bryant
+130 | Tyleik Williams
+131 | Tate Ratledge
+132 | Isaac TeSlaa
+133 | Matthew Golden
+134 | Savion Williams
+136 | Jayden Higgins
+137 | Jaylen Reed
+138 | Riley Leonard
+139 | Woody Marks
+140 | Tyler Warren
+141 | Travis Hunter
+142 | Bhayshul Tuten
+143 | Jack Kiser
+144 | Jalen Royals
+146 | Omarr Norman-Lott
+147 | Tommy Mellott
+148 | Jack Bech
+149 | Ashton Jeanty
+150 | Omarion Hampton
+151 | Tre Harris III
+152 | Terrance Ferguson
+153 | Chris Paul Jr.
+154 | Ollie Gordon II
+156 | Kenneth Grant
+157 | Tai Felton
+158 | Donovan Jackson
+159 | TreVeyon Henderson
+160 | Will Campbell
+161 | Kyle Williams
+162 | Bradyn Swinson
+163 | Tyler Shough
+164 | Devin Neal
+165 | Kelvin Banks Jr.
+166 | Danny Stutsman
+167 | Jaxson Dart
+168 | Cam Skattebo
+169 | Abdul Carter
+170 | Darius Alexander
+171 | Malachi Moore
+173 | Mason Taylor
+175 | Kyle McCord
+176 | Jihaad Campbell
+177 | Andrew Mukuba
+178 | Ty Robinson
+179 | Kaleb Johnson
+180 | Jack Sawyer
+181 | Derrick Harmon
+182 | Will Howard
+184 | Mykel Williams
+185 | Jordan James
+186 | Alfred Collins
+187 | Elijah Arroyo
+190 | Tory Horton
+191 | Emeka Egbuka
+192 | Benjamin Morrison
+193 | Tez Johnson
+194 | Cam Ward
+195 | Elic Ayomanor
+196 | Gunnar Helm
+197 | Chimere Dike
+198 | Jacory Croskey-Merritt
+199 | Trey Amos
+200 | Jaylin Lane
+202 | Isaiah Bond

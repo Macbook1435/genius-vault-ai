@@ -177,6 +177,8 @@ try{
  // Mock only local compression to avoid needing a photograph fixture.
  await page.evaluate(()=>{window.compressImage=async()=>new Blob(['jpeg-fixture'],{type:'image/jpeg'});});
  await page.locator('#scanButton').click();
+ // The request goes out after the page measures the whole upload size (2026-12-12), so wait for it.
+ for(let i=0;i<100&&apiRequests<1;i++)await page.waitForTimeout(50);
  assert.equal(apiRequests,1);
  await page.waitForFunction(()=>document.getElementById('emptyResult')?.textContent?.includes('temporarily unavailable')); 
  assert.match(await page.locator('#emptyResult').innerText(),/temporarily unavailable/i);

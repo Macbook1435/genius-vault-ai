@@ -10,6 +10,7 @@ import { resolveCardNumberReads, cleanCardNumber } from "./card-number.js";
 import { resolvePlayerNameReads } from "./player-name.js";
 import { findProduct, findSubset, logoProducts, getProduct } from "./checklist-registry.js";
 import { fitsFormat } from "./card-number.js";
+import { resolveProductLineYear, COPYRIGHT_ONLY_NOTE } from "./release-year.js";
 import { matchParallel, isCardTypeNotParallel } from "./parallel-match.js";
 import { buildFieldVerification } from "./verification.js";
 
@@ -89,11 +90,17 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
     years = yearEvidence(main, A, B, raw.copyright);
   }
   // An accepted catalog match (player + card number already agree) is the exact card: its year decides the product.
-  const catalogYear = catalogOk ? Number(catalog.match?.year) || null : null;
+  const idYear = verification?.outside?.yearLookup?.status === "matched" ? Number(verification.outside.yearLookup.year) || null : null;
+  const catalogYear = catalogOk ? Number(catalog.match?.year) || null : idYear; // unique exact ID lookup also settles it
+  // Release-year rule (api/_lib/release-year.js): a printed product line names the year; a © year only rules out.
+  const productLine = resolveProductLineYear([B.productYearText, main.evidence?.yearText]);
+  if (productLine.status === "disagree") notes.push(`Year: product-line reads disagree (${productLine.reads.join(", ")}); not used.`);
   const yearTest = (p) => {
     if (catalogYear) return p.year === catalogYear;
     const { fit, against } = yearSupport(p, years);
-    return fit > 0 ? fit > against : !years.valid.length && (!years.latestEvent || p.year >= years.latestEvent);
+    const copyrightOk = fit > 0 ? fit > against : !years.valid.length && (!years.latestEvent || p.year >= years.latestEvent);
+    if (productLine.year) return p.year === productLine.year && (copyrightOk || !years.valid.length);
+    return copyrightOk; // consistency filter only: several products can pass, and none is confirmed by it
   };
   let prod = findProduct(card, undefined, { yearTest });
   let route = prod.product ? "printed_name" : null;
@@ -119,8 +126,12 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
   }
   const product = prod.product;
   const ysup = product ? yearSupport(product, years) : null;
-  // The product (and so its checklist) is only trusted when the year is backed by a copyright read.
-  const productYearConfirmed = Boolean(product && (catalogYear ? product.year === catalogYear : ysup.fit >= 1 && ysup.fit > ysup.against));
+  // The product (and so its checklist) is only trusted when its release year is confirmed: an accepted catalog match,
+  // or a printed product line naming that year with no © read against it. A © read alone never confirms
+  // (2026-12-09: "© 2025" on a 2024 Topps Resurgence card was "confirmed" as 2025 by elimination).
+  const productYearConfirmed = Boolean(product && (catalogYear
+    ? product.year === catalogYear
+    : productLine.year === product.year && ysup.against === 0));
   if (product && catalogYear) notes.push(`Product: ${product.label} checklist used; year ${catalogYear} from the accepted catalog match.`);
   if (product && productYearConfirmed) card.year = product.year;
   const allFormats = product ? product.subsets.flatMap((s) => s.numberFormats) : [];
@@ -134,13 +145,21 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
   notes.push(...number.notes.map((n) => `Card number: ${n}`));
 
   // 4. Subset (base / rookies / rookie autographs / ...).
-  const sub = product ? findSubset(product, card) : null;
+  // findSubset answers { subset: null, status: "attribute_unknown" | "evidence_conflict" } when the checklist cannot
+  // settle the subset. That is a cautious "not established", never a match: keep it out of the subset-based steps
+  // (previously this crashed v2, and the scanner silently fell back to v1 for exactly these cards).
+  const subLookup = product ? findSubset(product, card) : null;
+  const sub = subLookup?.subset ? subLookup : null;
+  const subUnresolved = subLookup && !subLookup.subset ? subLookup : null;
+  if (subUnresolved) notes.push(`Subset not established (${subUnresolved.status}): ${subUnresolved.reason || "checklist could not decide"}.`);
 
   // 5. Parallel.
   let par = { status: "no_checklist", parallel: null, candidates: [], steps: [] };
   if (present(card.parallel) && isCardTypeNotParallel(card.parallel)) card.parallel = null;
   if (catalogOk && verification?.parallelId?.source === "catalog") {
     par = { status: "confirmed", source: "catalog", parallel: { name: card.parallel, verified: true }, candidates: [] };
+  } else if (subUnresolved) {
+    par = { status: "subset_unresolved", parallel: null, candidates: [], steps: subUnresolved.steps || [], reason: subUnresolved.reason || subUnresolved.status };
   } else if (sub && !sub.subset.parallels.length) {
     par = { status: "none_listed", parallel: null, candidates: [], steps: [] };
     card.parallel = null;
@@ -158,6 +177,9 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
       finish: A.parallelFinish,
       baseFinish: product.baseFinish,
     });
+    // "Base" means the card showed no serial, colour or special finish. If the detail check never ran (empty,
+    // cut-off or failed answer), those things are UNKNOWN, not absent: never confirm base from missing evidence.
+    if (par.status === "base" && !raw?.combined) par = { status: "no_evidence", parallel: null, candidates: [], steps: ["detail check did not run"] };
     if ((printRunFromChecks || !productYearConfirmed) && par.status === "confirmed") par.status = "probable";
     if (par.status === "ambiguous" && par.candidates.length >= 2 && par.candidates.length <= 4 && tiebreak) {
       const tb = await tiebreak(par.candidates).catch(() => null);
@@ -180,7 +202,8 @@ export async function runPipelineV2({ scan, raw, verification, serialImage, tieb
     scan: card,
     year: { reads: years.reads, ignored: years.ignored, superseded: years.superseded, closeup: years.closeup, closeupStatus: years.closeupStatus, closeupFallback: years.closeupFallback, latestEvent: years.latestEvent, productYearConfirmed },
     product: product ? { id: product.id, label: product.label, status: prod.status, route, yearConfirmed: productYearConfirmed, sources: product.sources.length } : { status: prod.status, candidates: prod.candidates || [] },
-    subset: sub ? { id: sub.subset.id, label: sub.subset.label, status: sub.status, steps: sub.steps, numberFits: sub.numberFits } : null,
+    subset: sub ? { id: sub.subset.id, label: sub.subset.label, status: sub.status, steps: sub.steps, numberFits: sub.numberFits }
+      : subUnresolved ? { id: null, label: null, status: subUnresolved.status, steps: subUnresolved.steps, numberFits: subUnresolved.numberFits, reason: subUnresolved.reason || null } : null,
     cardNumber: number,
     player,
     parallel: { status: par.status, name: par.parallel?.name || null, verified: par.parallel?.verified ?? null, candidates: par.candidates.map((c) => `${c.name}${c.numberedTo ? ` /${c.numberedTo}` : ""}${c.verified ? "" : " (1 source)"}`), steps: par.steps, tiebreak: par.tiebreak || null, tiebreakAgreed: par.tiebreakAgreed ?? null, tiebreakSecond: par.tiebreakSecond ?? null },
@@ -205,8 +228,9 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
   // Year (the product year; the copyright line may show the next year, e.g. a 2025 set released in 2026)
   const readList = years.reads.map((r) => `${r.year} (${r.by})`).join(", ") || "none";
   if (catalogOk && Number(catalog.match?.year) === Number(card.year)) f.year = C(card.year, "Matches the catalog (CardSight).");
-  else if (product && productYearConfirmed) f.year = C(product.year, `${years.closeup ? "Zoomed-in copyright line read twice:" : `Copyright read${ysup.fit > 1 ? "s" : ""}`} ${ysup.fitYears.join(", ")} fit the ${product.label} (${product.copyrightYears.join(" or ")} copyright).`);
-  else if (product) f.year = U(card.year, `Copyright year not confirmed (reads: ${readList}${years.ignored.length ? `; ignored ${years.ignored.join(", ")} as earlier than a year printed on the card` : ""}).`);
+  else if (!catalogOk && verification?.outside?.yearLookup?.status === "matched" && verification.outside.yearLookup.year === Number(card.year)) f.year = C(card.year, verification.outside.yearLookup.source === "redemption" ? "Product year from the owner's redemption card." : verification.outside.yearLookup.source === "manufacturer_checklist" ? "Product year from an official manufacturer checklist listing this card number." : "Unique exact catalog match on player, card number, manufacturer and set (ID lookup).");
+  else if (product && productYearConfirmed) f.year = C(product.year, `Printed product line names ${product.year}${ysup.fit ? `; copyright read${ysup.fit > 1 ? "s" : ""} ${ysup.fitYears.join(", ")} fit` : ""} (${product.label}).`);
+  else if (product) f.year = U(card.year, `${COPYRIGHT_ONLY_NOTE} (copyright reads: ${readList}${years.ignored.length ? `; ignored ${years.ignored.join(", ")} as earlier than a year printed on the card` : ""}).`);
   else if (!present(card.year)) f.year = U(null, "Not readable on the card.");
   else f.year = U(card.year, "No catalog/checklist for this product yet.");
 
@@ -216,7 +240,7 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
   else if (product && productYearConfirmed) f.set = C(`${product.label}${sub && sub.status === "matched" ? ` — ${sub.subset.label}` : ""}`, route === "logo"
     ? `No set name printed; 2+ of 3 checks matched the ${product.label} logo, the card number fits ${sub?.subset.label || "its numbering"}, and the copyright year fits (${product.sources.length} sources).`
     : `Matches the ${product.label} checklist (${product.sources.length} sources).`);
-  else if (product) f.set = U(card.set ? setText : null, `Probably ${product.label}${route === "logo" ? " (logo + card number)" : ""}, but the copyright year was not confirmed.`);
+  else if (product) f.set = U(card.set ? setText : null, `Possibly ${product.label}${route === "logo" ? " (logo + card number)" : ""}, but its release year is not confirmed (a copyright year alone cannot confirm it).`);
   else if (prod.status === "ambiguous") f.set = U(setText, `Could be ${prod.candidates.join(" or ")}; sport/set not clear enough.`);
   else f.set = U(setText, "No catalog/checklist for this product yet.");
 
@@ -240,6 +264,8 @@ function buildFieldsV2({ card, raw, verification, catalogOk, catalog, prod, sub,
     no_match: () => U(null, `Nothing in the ${sub?.subset.label || ""} checklist matches what the card shows.`),
     no_checklist: () => U(card.parallel, "No checklist for this product yet."),
     none_listed: () => U(null, `The sources list no parallels for ${sub?.subset.label}; check the card for a serial or color.`),
+    no_evidence: () => U(null, "The detail check did not run, so missing serial, colour or finish is not evidence of a base card; parallel not confirmed."),
+    subset_unresolved: () => U(card.parallel, `Checklist subset not established (${par.reason}); parallel not confirmed.`),
   };
   f.parallel = (parBasis[par.status] || parBasis.no_checklist)();
 
@@ -284,7 +310,10 @@ function yearEvidence(main, A, B, closeup) {
   return { reads, valid, ignored, superseded, latestEvent, closeup: closeAgree ? close[0].year : null, closeupStatus: closeup?.status || null, closeupFallback: closeup?.usedFallback || false };
 }
 
+// A © read fits a product when it is the product year or LATER: cards (redemptions especially) can be printed
+// years after the product year, so a later © never rules an earlier product out (owner safeguard 2026-12-09).
+// A © EARLIER than the product year is impossible and counts against it.
 function yearSupport(p, years) {
-  const fits = years.valid.filter((r) => p.year === r.year || (p.copyrightYears || [p.year]).includes(r.year));
+  const fits = years.valid.filter((r) => r.year >= p.year || (p.copyrightYears || []).includes(r.year));
   return { fit: fits.length, against: years.valid.length - fits.length, fitYears: [...new Set(fits.map((r) => r.year))] };
 }
