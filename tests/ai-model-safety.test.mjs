@@ -22,7 +22,7 @@ test.afterEach(() => setDailyPricingStoreForTests(null));
 // ---------- Model allow-list ----------
 test("allow-list: gpt-4o-mini, gpt-4o, and the prepared gpt-6-luna; defaults unchanged; unknown models refused", () => {
   // Updated 2026-12-08 (Gary-approved, TEST only): gpt-6-luna prepared as gpt-4o's replacement, not the default.
-  assert.deepEqual([...ALLOWED_VISION_MODELS], ["gpt-4o-mini", "gpt-4o", "gpt-6-luna"]);
+  assert.deepEqual([...ALLOWED_VISION_MODELS], ["gpt-4o-mini", "gpt-4o", "gpt-6-luna", "gpt-6.1-terra"]);
   assert.deepEqual(visionModels({}), { fast: "gpt-4o-mini", strong: "gpt-4o", allowed: true, independent: true });
   assert.equal(visionModels({ OPENAI_VISION_MODEL: "gpt-6-luna" }).allowed, false, "gpt-6-luna needs an explicit reasoning effort");
   assert.equal(visionModels({ OPENAI_VISION_MODEL: "gpt-6-luna", OPENAI_REASONING_EFFORT: "low" }).allowed, true);
@@ -194,3 +194,16 @@ test("gpt-6-luna WITH an allowed effort: its requests carry max_completion_token
 });
 
 test("no test in this file reached a real network socket", () => { assert.equal(sockets.length, 0); });
+
+// ---------- gpt-6.1-terra prepared as the second independent reader (2026-12-17, offline, NOT deployed) ----------
+test("gpt-6.1-terra: needs an explicit allowed effort; luna + terra are independent; requests use max_completion_tokens", () => {
+  assert.equal(visionModels({ OPENAI_TIEBREAK_MODEL: "gpt-6.1-terra" }).allowed, false);
+  assert.equal(refusalReason({ OPENAI_TIEBREAK_MODEL: "gpt-6.1-terra" }), "reasoning_effort_not_set");
+  for (const e of ["medium", "high", "max", ""]) assert.equal(visionModels({ OPENAI_TIEBREAK_MODEL: "gpt-6.1-terra", OPENAI_REASONING_EFFORT: e }).allowed, false, e);
+  const v = visionModels({ OPENAI_VISION_MODEL: "gpt-6-luna", OPENAI_TIEBREAK_MODEL: "gpt-6.1-terra", OPENAI_REASONING_EFFORT: "low" });
+  assert.equal(v.allowed, true); assert.equal(v.independent, true);
+  assert.equal(visionModels({ OPENAI_VISION_MODEL: "gpt-6.1-terra", OPENAI_TIEBREAK_MODEL: "gpt-6.1-terra", OPENAI_REASONING_EFFORT: "low" }).independent, false);
+  assert.deepEqual(requestParams("gpt-6.1-terra", 900, { OPENAI_REASONING_EFFORT: "none" }), { max_completion_tokens: 900, reasoning_effort: "none" });
+  assert.throws(() => requestParams("gpt-6.1-terra", 900, {}), /reasoning effort not set/);
+  assert.throws(() => assertAllowedModel("gpt-6.1-sol"), /not allowed/);
+});

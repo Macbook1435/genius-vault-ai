@@ -4,7 +4,9 @@
 // gpt-4o and gpt-4o-mini shut down Jan 14, 2027; OpenAI's named replacement is gpt-6-luna (deprecations page,
 // re-read 2026-12-08). gpt-6-luna is PREPARED here (Gary-approved, TEST only, 2026-12-08) but is NOT the default
 // and is usable only with an explicit OPENAI_REASONING_EFFORT; its real-card accuracy is NOT yet tested.
-export const ALLOWED_VISION_MODELS = Object.freeze(["gpt-4o-mini", "gpt-4o", "gpt-6-luna"]);
+// gpt-6.1-terra added 2026-12-17 (offline, NOT deployed): candidate second, independent reader to replace gpt-4o.
+// OpenAI model page (read 2026-12-17): text+image input, Chat Completions supported, reasoning effort none..max.
+export const ALLOWED_VISION_MODELS = Object.freeze(["gpt-4o-mini", "gpt-4o", "gpt-6-luna", "gpt-6.1-terra"]);
 
 // How each allowed model must be asked (OpenAI Chat Completions reference, read 2026-12-08):
 //  - gpt-4o / gpt-4o-mini: max_tokens, exactly as today (no change to the current scanner's requests).
@@ -15,6 +17,7 @@ const REQUEST_RULES = Object.freeze({
   "gpt-4o-mini": { tokenParam: "max_tokens", reasoning: false },
   "gpt-4o": { tokenParam: "max_tokens", reasoning: false },
   "gpt-6-luna": { tokenParam: "max_completion_tokens", reasoning: true },
+  "gpt-6.1-terra": { tokenParam: "max_completion_tokens", reasoning: true },
 });
 export const ALLOWED_REASONING_EFFORTS = Object.freeze(["none", "low"]); // small, fixed token limits: no higher effort
 const DEFAULTS = { fast: "gpt-4o-mini", strong: "gpt-4o" };
