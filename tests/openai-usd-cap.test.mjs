@@ -199,3 +199,22 @@ test("scan: counter error, slow counter, missing reservation id or wrong environ
     assert.equal(fakes.visionCalls.length, 0);
   }
 });
+
+test("scan with the new readers (gpt-6-luna + gpt-6.1-terra, effort low) under the dollar cap: runs, every request reserved and settled", async () => {
+  const c = usdCounter();
+  setup({ spend: c, env: { OPENAI_VISION_MODEL: "gpt-6-luna", OPENAI_TIEBREAK_MODEL: "gpt-6.1-terra", OPENAI_REASONING_EFFORT: "low" } });
+  fakes.usage = { prompt_tokens: 4000, completion_tokens: 150 };
+  const res = await scan();
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body)?.slice(0, 300));
+  const models = new Set(fakes.visionCalls.map((p) => p.model));
+  assert.ok([...models].every((m) => m === "gpt-6-luna" || m === "gpt-6.1-terra"), [...models].join());
+  for (const p of fakes.visionCalls) {
+    assert.equal(p.reasoning_effort, "low"); assert.equal(p.max_tokens, null); assert.ok(p.max_completion_tokens > 1200);
+  }
+  const openai = c.takes.filter(([k]) => k === "openai");
+  assert.equal(openai.length, fakes.visionCalls.length);
+  const reservedTotal = openai.reduce((a, [, o]) => a + o.reserveMicroUsd, 0);
+  assert.ok(reservedTotal < 1_000_000, `one full scan reserves ${reservedTotal} micro-dollars worst case`);
+  assert.equal(c.settles.length, openai.length);
+  console.log(`new readers, one scan: ${openai.length} requests, worst case reserved $${(reservedTotal / 1e6).toFixed(4)}, settled to $${(c.settles.reduce((a, [, x]) => a + x, 0) / 1e6).toFixed(4)}`);
+});
