@@ -79,7 +79,7 @@ export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null
   claimStore = claims === "memory" ? memoryClaimStore() : claims;
   setScanClaimStoreForTests(claimStore);
   setSpendStoreForTests(spend === "allow" ? allowAllCounter() : spend);
-  requests.length = 0; sockets.length = 0; fakes.visionCalls.length = 0;
+  requests.length = 0; sockets.length = 0; fakes.visionCalls.length = 0; fakes.usage = null;
   routes = {};
   if (cardsight) routes["api.cardsight.ai"] = cardsight;
   if (cardapi) routes["www.thecardapi.com"] = cardapi;
