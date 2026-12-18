@@ -163,3 +163,39 @@ test("scan: the dollar cap refusing stops the request (nothing sent) - fail clos
   await scan();
   assert.equal(fakes.visionCalls.length, 0);
 });
+
+// ---------- static: there is exactly ONE way to reach OpenAI, and it goes through the cap ----------
+test("static: one OpenAI client, one request call, and the reservation is taken right before it", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (e.name === "node_modules") continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p); else if (/\.(m?js)$/.test(e.name)) files.push(p); } };
+  walk(new URL("../api", import.meta.url).pathname);
+  const hits = (re) => files.flatMap((f) => (fs.readFileSync(f, "utf8").match(re) || []).map(() => path.basename(f)));
+  assert.deepEqual(hits(/new OpenAI\(/g), ["scan.js"]);
+  assert.deepEqual(hits(/\.create\(\{/g).filter((f) => f === "scan.js").length, 1);
+  assert.deepEqual(hits(/api\.openai\.com|responses\.create|embeddings\.create|images\.generate/g), []);
+  const src = fs.readFileSync(new URL("../api/scan.js", import.meta.url), "utf8");
+  assert.equal((src.match(/function getOpenAI\(\)/g) || []).length, 1, "one client factory");
+  assert.equal((src.match(/(?<!function )getOpenAI\(\)/g) || []).length, 1, "the client is used in exactly one place");
+  const call = src.slice(src.indexOf("const call = async () => {"), src.indexOf("completions.create("));
+  assert.match(call, /getOpenAI\(\);[\s\S]*await requireSpend\("openai", "A:openai", \{ reserveMicroUsd \}\)/);
+  assert.ok(!/completions\.create/.test(call), "no request before the reservation");
+});
+
+test("scan: counter error, slow counter, missing reservation id or wrong environment -> nothing sent (fail closed)", async () => {
+  const cases = [
+    { take: async () => { throw new Error("db down"); } },
+    { take: () => new Promise(() => {}) }, // never answers: the 2 s guard timeout refuses
+    { take: async () => ({ ok: false, reason: "no_reservation", environment: "isolated-test" }) },
+    { take: async () => ({ ok: true, reason: null, environment: "production", reservation: "00000000-0000-4000-8000-000000000001" }) },
+  ];
+  for (const spend of cases) {
+    setup({ spend });
+    await scan();
+    assert.equal(fakes.visionCalls.length, 0);
+  }
+});
