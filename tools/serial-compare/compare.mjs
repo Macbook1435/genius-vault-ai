@@ -22,6 +22,8 @@
 //         node tools/serial-compare/compare.mjs --cards DIR --out results.json --live     (PAID: needs approval and
 //              GV_BENCH_OPENAI_KEY; --ceiling-usd and --max-requests may only LOWER the hard limits below)
 //         node tools/serial-compare/compare.mjs --cards DIR --plan                        (worst-case budget, $0)
+//   Add --compare-models to any of the above to compare TODAY's pair (h3) with the proposed replacement pair
+//   gpt-6-luna + gpt-6.1-terra (h3_gpt6), same H3 retry, same uploads, same agreement rule, same hard limits.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -31,22 +33,38 @@ import { presizedCropper } from "../../api/_lib/presized-crop.js";
 import { readSerialFromPhotos as oldRetry, agreeSerialReads } from "./old-retry.mjs";
 
 export const VERSIONS = Object.freeze(["old", "h3"]);
+// Model-migration comparison (prepared offline 2026-12-17; a paid run needs Gary's separate approval): the SAME H3 retry
+// with today's pair vs the proposed replacement pair (gpt-4o/gpt-4o-mini shut down Jan 14, 2027).
+export const PAIR_VERSIONS = Object.freeze(["h3", "h3_gpt6"]);
 // The SAME frozen retry code for both versions; H3 only passes the presized cropper (one decode per photo).
 export const RETRY = Object.freeze({
   old: (f, b, ask) => oldRetry(f, b, ask, MODELS),
   h3: (f, b, ask) => oldRetry(f, b, ask, MODELS, presizedCropper()),
+  h3_gpt6: (f, b, ask) => oldRetry(f, b, ask, GPT6_MODELS, presizedCropper()),
 });
 
 export const HARD_LIMITS = Object.freeze({ usd: 4.0, requests: 80, cards: 10 });
 export const MODELS = Object.freeze({ fast: "gpt-4o-mini", strong: "gpt-4o" });
+export const GPT6_MODELS = Object.freeze({ fast: "gpt-6-luna", strong: "gpt-6.1-terra" });
+export const VERSION_MODELS = Object.freeze({ old: MODELS, h3: MODELS, h3_gpt6: GPT6_MODELS });
+// Reasoning models: max_completion_tokens (counts reasoning too) + a fixed low effort, plus a reasoning allowance that is
+// reserved up front like the output (OpenAI model pages, read 2026-12-17).
+export const REASONING = Object.freeze({ "gpt-6-luna": true, "gpt-6.1-terra": true });
+export const REASONING_EFFORT = "low";
+export const REASONING_ALLOWANCE = 1200;
 // Standard prices per 1M tokens (OpenAI pricing page) and image token rules (OpenAI vision docs, detail "high").
 export const PRICES = Object.freeze({
   "gpt-4o": { input: 2.5, output: 10.0, base: 85, tile: 170 },
   "gpt-4o-mini": { input: 0.15, output: 0.6, base: 2833, tile: 5667 },
+  // Image token counts are NOT published for these: reserve 30,000 tokens per image (documented general patch maximum,
+  // same assumption as tools/benchmark/prices.mjs). Over-reserves on purpose; the run measures the real numbers.
+  "gpt-6-luna": { input: 0.1, output: 0.5, imageMax: 30000 },
+  "gpt-6.1-terra": { input: 1.0, output: 5.0, imageMax: 30000 },
 });
 export const UPLOADS = Object.freeze({
   old: { maxWidth: 1200, quality: 75 },
   h3: { maxWidth: 1200, quality: 75 },
+  h3_gpt6: { maxWidth: 1200, quality: 75 },
 });
 const CANVAS_MAX_SIDE = 4096, CANVAS_MAX_PIXELS = 16000000;
 
@@ -78,9 +96,13 @@ export async function attemptCost({ model, images, prompt, schema, maxTokens }) 
   const p = PRICES[model];
   if (!p) throw new Error(`model not allowed: ${model}`);
   let imageTokens = 0;
-  for (const url of images) { const [w, h] = await dataUrlDims(url); imageTokens += p.base + p.tile * imageTiles(w, h); }
+  for (const url of images) {
+    if (p.imageMax) { imageTokens += p.imageMax; continue; }
+    const [w, h] = await dataUrlDims(url); imageTokens += p.base + p.tile * imageTiles(w, h);
+  }
   const textTokens = String(prompt).length + JSON.stringify(schema || {}).length; // over-count on purpose
-  return ((imageTokens + textTokens) * p.input + maxTokens * p.output) / 1e6;
+  const outTokens = maxTokens + (REASONING[model] ? REASONING_ALLOWANCE : 0);
+  return ((imageTokens + textTokens) * p.input + outTokens * p.output) / 1e6;
 }
 
 // One shared budget for the whole run. reserve() is called before every attempt; it refuses (and stops the run)
@@ -102,10 +124,10 @@ export function createBudget({ usd = HARD_LIMITS.usd, requests = HARD_LIMITS.req
 
 // The scanner's request shape (api/scan.js askVision): text + images at detail "high", strict JSON schema output,
 // max_tokens; library retries off; a 429 is retried at most twice, each retry reserved like a first try.
-export function makeAsk({ client, budget, log, onRequest = null }) {
+export function makeAsk({ client, budget, log, onRequest = null, models = MODELS }) {
   const record = (entry) => { log.push(entry); if (onRequest) onRequest(); };
   return async ({ model, prompt, name, schema, frontImage, backImage, maxTokens, extraImages }) => {
-    if (![MODELS.fast, MODELS.strong].includes(model)) throw new Error(`model not allowed: ${model}`);
+    if (![models.fast, models.strong].includes(model)) throw new Error(`model not allowed: ${model}`);
     const images = [frontImage, backImage, ...(extraImages || [])].filter(Boolean);
     const content = [{ type: "text", text: prompt }, ...images.map((url) => ({ type: "image_url", image_url: { url, detail: "high" } }))];
     const cost = await attemptCost({ model, images, prompt, schema, maxTokens });
@@ -116,7 +138,8 @@ export function makeAsk({ client, budget, log, onRequest = null }) {
       let r;
       try {
         r = await client.chat.completions.create({ model, messages: [{ role: "user", content }],
-          response_format: { type: "json_schema", json_schema: { name, strict: true, schema } }, max_tokens: maxTokens });
+          response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+          ...(REASONING[model] ? { max_completion_tokens: maxTokens + REASONING_ALLOWANCE, reasoning_effort: REASONING_EFFORT } : { max_tokens: maxTokens }) });
       } catch (e) {
         record({ name, model, attempt, images: images.length, reservedUsd: cost, ms: Date.now() - t0, status: Number.isInteger(e?.status) ? e.status : "no_response" });
         if (e?.status !== 429 || attempt === 3) throw e;
@@ -144,11 +167,11 @@ export function sanitizedRead(parsed, parseError = false) {
 }
 // One verification decision per round (pair of requests with the same name), using the scanner's own agreement rule
 // (frozen copy). Reasons are fixed codes, decided in this order.
-export function roundDecisions(calls) {
+export function roundDecisions(calls, models = MODELS) {
   const rounds = [];
   for (const name of [...new Set(calls.map((c) => c.name))]) {
     const last = (model) => calls.filter((c) => c.name === name && c.model === model).at(-1);
-    const reads = [MODELS.fast, MODELS.strong].map((m) => ({ model: m, ...(last(m)?.read || { answered: false, serial: null, side: null, isDate: null }) }));
+    const reads = [models.fast, models.strong].map((m) => ({ model: m, ...(last(m)?.read || { answered: false, serial: null, side: null, isDate: null }) }));
     const asModel = reads.map((r) => (r.answered && !r.unreadable ? { stampedSerial: r.serial, stampedSerialSide: r.side, isDate: r.isDate } : null));
     const agreed = agreeSerialReads(asModel);
     const [a, b] = reads;
@@ -175,20 +198,21 @@ export function listCards(dir) {
 // and also just BEFORE every request is sent (its cost already counted in "budget") and after every answer (the unfinished
 // card's answered requests in "inProgress"), so a stopped or interrupted run keeps a record of everything already sent
 // and paid for. complete:false until the last card is done.
-export async function runComparison({ cardsDir, client, budget, onProgress = null }) {
+export async function runComparison({ cardsDir, client, budget, onProgress = null, versions = VERSIONS }) {
+  if (!(versions === VERSIONS || versions === PAIR_VERSIONS)) throw new Error("unknown version set");
   const ids = listCards(cardsDir);
   if (ids.length > HARD_LIMITS.cards) throw new Error(`at most ${HARD_LIMITS.cards} cards per run (got ${ids.length})`);
   const results = [];
   let inProgress = null;
   const snapshot = (complete) => ({ generatedAt: new Date().toISOString(), complete, cardsPlanned: ids.length, cardsDone: results.length,
-    versions: VERSIONS, models: MODELS, uploads: UPLOADS, budget: { ...budget.state }, cards: results,
+    versions, models: Object.fromEntries(versions.map((v) => [v, VERSION_MODELS[v]])), uploads: UPLOADS, budget: { ...budget.state }, cards: results,
     ...(inProgress ? { inProgress: { ...inProgress, calls: [...inProgress.calls] } } : {}) });
   if (onProgress) onProgress(snapshot(false));
   for (const [i, id] of ids.entries()) {
     const front = fs.readFileSync(path.join(cardsDir, id, "front.jpg"));
     const backPath = path.join(cardsDir, id, "back.jpg");
     const back = fs.existsSync(backPath) ? fs.readFileSync(backPath) : null;
-    const order = i % 2 === 0 ? ["old", "h3"] : ["h3", "old"];
+    const order = i % 2 === 0 ? [...versions] : [...versions].reverse();
     const card = { id, order, versions: {} };
     for (const version of order) {
       if (budget.state.stopped) { card.versions[version] = { skipped: budget.state.stopped }; continue; }
@@ -196,13 +220,13 @@ export async function runComparison({ cardsDir, client, budget, onProgress = nul
       const f = await makeUpload(front, up), b = back ? await makeUpload(back, up) : null;
       const log = [];
       inProgress = { id, version, calls: log };
-      const ask = makeAsk({ client, budget, log, onRequest: onProgress ? () => onProgress(snapshot(false)) : null });
+      const ask = makeAsk({ client, budget, log, models: VERSION_MODELS[version], onRequest: onProgress ? () => onProgress(snapshot(false)) : null });
       const t0 = Date.now();
       const out = await RETRY[version](f, b, ask);
       card.versions[version] = { serial: out.serial ? out.serial.text : null, side: out.serial?.side ?? null, status: out.status,
         ms: Date.now() - t0, attempts: log.filter((l) => !l.refused).length, refused: log.filter((l) => l.refused).length,
         reservedUsd: +log.reduce((s, l) => s + (l.refused ? 0 : l.reservedUsd || 0), 0).toFixed(4), calls: log,
-        rounds: roundDecisions(log.filter((l) => !l.refused)) };
+        rounds: roundDecisions(log.filter((l) => !l.refused), VERSION_MODELS[version]) };
       // The recorded decisions are diagnostics; the version's answer is the frozen code's own. Flag any difference.
       const v = card.versions[version];
       v.diagnosticsMatch = (v.rounds.find((r) => r.decision)?.decision ?? null) === v.serial;
@@ -217,14 +241,14 @@ export async function runComparison({ cardsDir, client, budget, onProgress = nul
 }
 
 // Worst-case plan for a folder of cards ($0): reserve every call each version could make, with two 429 retries each.
-export async function planBudget(cardsDir) {
+export async function planBudget(cardsDir, versions = VERSIONS) {
   const rows = [];
   for (const id of listCards(cardsDir)) {
     const front = fs.readFileSync(path.join(cardsDir, id, "front.jpg"));
     const backPath = path.join(cardsDir, id, "back.jpg");
     const back = fs.existsSync(backPath) ? fs.readFileSync(backPath) : null;
     const row = { id };
-    for (const version of VERSIONS) {
+    for (const version of versions) {
       const up = UPLOADS[version];
       const f = await makeUpload(front, up), b = back ? await makeUpload(back, up) : null;
       const sent = [];
@@ -251,7 +275,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
   const cardsDir = arg("--cards");
   if (!cardsDir) { console.error("--cards DIR is required"); process.exit(2); }
-  if (process.argv.includes("--plan")) { console.log(JSON.stringify(await planBudget(cardsDir), null, 1)); process.exit(0); }
+  const versions = process.argv.includes("--compare-models") ? PAIR_VERSIONS : VERSIONS;
+  if (process.argv.includes("--plan")) { console.log(JSON.stringify(await planBudget(cardsDir, versions), null, 1)); process.exit(0); }
   const live = process.argv.includes("--live");
   let client;
   if (live) {
@@ -266,7 +291,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const mode = live ? "LIVE (paid)" : "dry run (fake readers, $0)";
   console.log(`${mode}: spending ceiling $${budget.state.ceiling.toFixed(2)}, request limit ${budget.state.maxRequests}, enforced before every request`);
   const outFile = arg("--out", "serial-compare-results.json");
-  const out = await runComparison({ cardsDir, client, budget, onProgress: (r) => saveResults(outFile, { ...r, mode }) });
+  const out = await runComparison({ cardsDir, client, budget, versions, onProgress: (r) => saveResults(outFile, { ...r, mode }) });
   out.mode = mode;
   console.log(`${out.mode}: ${out.cards.length} cards, ${budget.state.attempts} requests, reserved $${budget.state.reservedUsd.toFixed(4)} of $${budget.state.ceiling}` + (budget.state.stopped ? `, STOPPED: ${budget.state.stopped}` : ""));
 }

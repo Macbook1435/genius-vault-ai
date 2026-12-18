@@ -263,3 +263,53 @@ test("killed at any moment: every request already sent is counted in the saved f
   const counts = sentAtSave.map(([, c]) => c);
   for (let n = 1; n <= sent; n++) assert.ok(counts.includes(n), `a save counted request ${n} before or as it was sent`);
 });
+
+// ---------- Model-migration comparison (offline 2026-12-17): today's pair (h3) vs gpt-6-luna + gpt-6.1-terra ----------
+import { PAIR_VERSIONS, GPT6_MODELS, REASONING_ALLOWANCE } from "../tools/serial-compare/compare.mjs";
+
+test("compare-models dry run: h3 uses today's pair, h3_gpt6 uses luna+terra with reasoning fields; same agreement rule", async () => {
+  const dir = await cardsDir(2);
+  const client = fake(agree);
+  const budget = createBudget();
+  const out = await runComparison({ cardsDir: dir, client, budget, versions: PAIR_VERSIONS });
+  assert.deepEqual(out.versions, ["h3", "h3_gpt6"]);
+  assert.deepEqual(out.models, { h3: { ...MODELS }, h3_gpt6: { ...GPT6_MODELS } });
+  assert.deepEqual(out.cards.map((c) => c.order), [["h3", "h3_gpt6"], ["h3_gpt6", "h3"]]);
+  for (const c of out.cards) for (const v of PAIR_VERSIONS) { assert.equal(c.versions[v].serial, "7/25"); assert.equal(c.versions[v].attempts, 2); }
+  const gpt6 = client.calls.filter((p) => ["gpt-6-luna", "gpt-6.1-terra"].includes(p.model));
+  const old = client.calls.filter((p) => ["gpt-4o-mini", "gpt-4o"].includes(p.model));
+  assert.equal(gpt6.length, 4); assert.equal(old.length, 4);
+  for (const p of gpt6) { assert.equal(p.max_tokens, undefined); assert.equal(p.reasoning_effort, "low"); assert.equal(p.max_completion_tokens, 180 + REASONING_ALLOWANCE); }
+  for (const p of old) { assert.equal(p.max_tokens, 180); assert.equal(p.reasoning_effort, undefined); assert.equal(p.max_completion_tokens, undefined); }
+  assert.equal(budget.state.attempts, client.calls.length);
+});
+
+test("compare-models: disagreement between luna and terra is never accepted", async () => {
+  const dir = await cardsDir(1);
+  const client = fake((p) => answer({ stampedSerial: p.model === "gpt-6-luna" ? "15/49" : "35/49", stampedSerialSide: "front", stampedSerialAppearance: "foil", isDate: false }));
+  const out = await runComparison({ cardsDir: dir, client, budget: createBudget(), versions: PAIR_VERSIONS });
+  assert.equal(out.cards[0].versions.h3_gpt6.serial, null);
+  assert.ok(out.cards[0].versions.h3_gpt6.rounds.every((r) => r.decision === null && /disagree/.test(r.reason)));
+});
+
+test("compare-models: a model outside a version's pair is refused before sending; unknown version sets refused", async () => {
+  const { makeAsk } = await import("../tools/serial-compare/compare.mjs");
+  const client = fake(agree);
+  const ask = makeAsk({ client, budget: createBudget(), log: [], models: GPT6_MODELS });
+  await assert.rejects(ask({ model: "gpt-4o", prompt: "x", name: "r", schema: {}, frontImage: null, backImage: null, maxTokens: 10 }), /not allowed/);
+  assert.equal(client.calls.length, 0);
+  await assert.rejects(runComparison({ cardsDir: await cardsDir(1), client, budget: createBudget(), versions: ["h3", "evil"] }), /unknown version set/);
+});
+
+test("compare-models: worst-case reservation for gpt-6 models uses 30,000 tokens per image + reasoning allowance", async () => {
+  const c = await attemptCost({ model: "gpt-6.1-terra", images: ["a", "b"], prompt: "", schema: null, maxTokens: 180 });
+  assert.ok(Math.abs(c - ((60000 + 2) * 1.0 + (180 + REASONING_ALLOWANCE) * 5.0) / 1e6) < 1e-9);
+});
+
+test("score: model-migration results use today's pair as the baseline", () => {
+  const results = { versions: ["h3", "h3_gpt6"], cards: [{ id: "g", versions: { h3: { serial: "35/49" }, h3_gpt6: { serial: "35/49" } } },
+    { id: "b", versions: { h3: { serial: null }, h3_gpt6: { serial: "3/10" } } }] };
+  const s = scoreRun(results, { g: { numbered: true, serial: "35/49" }, b: { numbered: false, serial: null } });
+  assert.equal(s.baseline, "h3"); assert.equal(s.candidate, "h3_gpt6");
+  assert.equal(s.h3_gpt6.wrong, 1); assert.equal(s.h3_gpt6.pass, false); assert.equal(s.candidateAtLeastAsGood, false);
+});
