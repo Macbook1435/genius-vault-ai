@@ -86,4 +86,10 @@ check "only that one refund applied (900000 - 299000)" "$($P -c "select reserved
 # --- The old request-only function is untouched ---
 check "gv_take_openai() still works the same" "$($P -c "select gv_take_openai()->>'ok'")" "true"
 
+# --- Rollback removes only the dollar-cap objects ---
+$P -v ON_ERROR_STOP=1 -f "$ROOT/database/openai-usd-cap-rollback.sql" >/dev/null
+check "rollback removed the dollar-cap functions and tables" "$($P -c "select count(*) from pg_proc where proname in ('gv_take_openai_usd','gv_settle_openai_usd')")|$($P -c "select count(*) from pg_class where relname in ('gv_openai_daily_usd','gv_openai_usd_ledger')")" "0|0"
+check "rollback kept the request counter and the counter login's grant" "$($P -c "select gv_take_openai() ? 'ok'")|$($P -c "select has_function_privilege('gv_billable_counter','public.gv_take_openai()','EXECUTE')")" "t|t"
+check "after rollback the counter login gets an error, never a grant (fail closed)" "$($C -c "select gv_take_openai_usd(1000)" 2>&1 | grep -c 'does not exist')" "1"
+check "install works again after rollback" "$($P -v ON_ERROR_STOP=1 -f "$ROOT/database/openai-usd-cap.sql" >/dev/null 2>&1 && $P -c "select count(*) from pg_proc where proname in ('gv_take_openai_usd','gv_settle_openai_usd')")" "2"
 echo; echo "openai-usd-cap SQL tests: $pass passed, $fail failed"; [ "$fail" -eq 0 ]
