@@ -31,6 +31,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { diagSerial, diagSide } from "../../api/_lib/serial-photo.js";
 import { presizedCropper } from "../../api/_lib/presized-crop.js";
+import { requestParams, REASONING_TOKEN_ALLOWANCE } from "../../api/_lib/ai-models.js";
 import { readSerialFromPhotos as oldRetry, agreeSerialReads } from "./old-retry.mjs";
 
 export const VERSIONS = Object.freeze(["old", "h3"]);
@@ -55,15 +56,16 @@ export const VERSION_MODELS = Object.freeze({ old: MODELS, h3: MODELS, h3_gpt6: 
 // reserved up front like the output (OpenAI model pages, read 2026-12-17).
 export const REASONING = Object.freeze({ "gpt-6-luna": true, "gpt-6.1-terra": true });
 export const REASONING_EFFORT = "low";
-export const REASONING_ALLOWANCE = 1200;
+// Same allowance and same request fields as the scanner (requestParams from api/_lib/ai-models.js), not a copy.
+export const REASONING_ALLOWANCE = REASONING_TOKEN_ALLOWANCE;
 // Standard prices per 1M tokens (OpenAI pricing page) and image token rules (OpenAI vision docs, detail "high").
 export const PRICES = Object.freeze({
-  "gpt-4o": { input: 2.5, output: 10.0, base: 85, tile: 170 },
-  "gpt-4o-mini": { input: 0.15, output: 0.6, base: 2833, tile: 5667 },
+  "gpt-4o": { input: 2.5, cachedInput: 1.25, output: 10.0, base: 85, tile: 170 },
+  "gpt-4o-mini": { input: 0.15, cachedInput: 0.075, output: 0.6, base: 2833, tile: 5667 },
   // Image token counts are NOT published for these: reserve 30,000 tokens per image (documented general patch maximum,
   // same assumption as tools/benchmark/prices.mjs). Over-reserves on purpose; the run measures the real numbers.
-  "gpt-6-luna": { input: 0.1, output: 0.5, imageMax: 30000 },
-  "gpt-6.1-terra": { input: 1.0, output: 5.0, imageMax: 30000 },
+  "gpt-6-luna": { input: 0.1, cachedInput: 0.01, output: 0.5, imageMax: 30000 },
+  "gpt-6.1-terra": { input: 1.0, cachedInput: 0.05, output: 5.0, imageMax: 30000 },
 });
 export const UPLOADS = Object.freeze({
   old: { maxWidth: 1200, quality: 75 },
@@ -114,9 +116,18 @@ export async function attemptCost({ model, images, prompt, schema, maxTokens }) 
 export function createBudget({ usd = HARD_LIMITS.usd, requests = HARD_LIMITS.requests } = {}) {
   const ceiling = Math.min(HARD_LIMITS.usd, Number(usd) || HARD_LIMITS.usd);
   const maxRequests = Math.min(HARD_LIMITS.requests, Math.floor(Number(requests) || HARD_LIMITS.requests));
-  const state = { ceiling, maxRequests, reservedUsd: 0, attempts: 0, refused: 0, stopped: null };
+  const state = { ceiling, maxRequests, reservedUsd: 0, attempts: 0, refused: 0, stopped: null,
+    // Measured from OpenAI's usage report on each answered request (2026-12-17). Never used to allow spending:
+    // the ceiling above is enforced on the worst-case reservation only.
+    actualUsd: 0, answeredWithUsage: 0, answeredWithoutUsage: 0,
+    tokens: { input: 0, cachedInput: 0, output: 0, reasoning: 0 } };
   return {
     state,
+    recordActual(usage, usd) {
+      if (!usage) { state.answeredWithoutUsage++; return; }
+      state.answeredWithUsage++; state.actualUsd += usd;
+      for (const k of Object.keys(state.tokens)) state.tokens[k] += usage[k];
+    },
     reserve(cost) {
       if (state.stopped) { state.refused++; return false; }
       if (state.attempts + 1 > maxRequests) { state.stopped = "request_limit"; state.refused++; return false; }
@@ -143,7 +154,7 @@ export function makeAsk({ client, budget, log, onRequest = null, models = MODELS
       try {
         r = await client.chat.completions.create({ model, messages: [{ role: "user", content }],
           response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-          ...(REASONING[model] ? { max_completion_tokens: maxTokens + REASONING_ALLOWANCE, reasoning_effort: REASONING_EFFORT } : { max_tokens: maxTokens }) });
+          ...requestParams(model, maxTokens, { OPENAI_REASONING_EFFORT: REASONING_EFFORT }) });
       } catch (e) {
         record({ name, model, attempt, images: images.length, reservedUsd: cost, ms: Date.now() - t0, status: Number.isInteger(e?.status) ? e.status : "no_response" });
         if (e?.status !== 429 || attempt === 3) throw e;
@@ -154,11 +165,31 @@ export function makeAsk({ client, budget, log, onRequest = null, models = MODELS
       const text = r?.choices?.[0]?.message?.content;
       let parsed = null, parseError = false;
       try { parsed = text ? JSON.parse(text) : null; } catch { parseError = true; }
-      record({ name, model, attempt, images: images.length, reservedUsd: cost, ms: Date.now() - t0, status: "ok", read: sanitizedRead(parsed, parseError) });
+      const usage = tokenUsage(r?.usage);
+      const actualUsd = usage ? actualCost(model, usage) : null;
+      budget.recordActual(usage, actualUsd);
+      record({ name, model, attempt, images: images.length, reservedUsd: cost, ms: Date.now() - t0, status: "ok", usage, actualUsd,
+        read: sanitizedRead(parsed, parseError) });
       if (parseError) throw Object.assign(new Error("unreadable model output"), { code: "bad_output" });
       return parsed;
     }
   };
+}
+
+// OpenAI's usage report -> plain token counts (numbers only). Missing or malformed -> null (counted, never guessed).
+export function tokenUsage(u) {
+  const n = (x) => (Number.isFinite(x) && x >= 0 ? Math.floor(x) : null);
+  const input = n(u?.prompt_tokens), output = n(u?.completion_tokens);
+  if (input === null || output === null) return null;
+  return { input, cachedInput: n(u?.prompt_tokens_details?.cached_tokens) ?? 0, output,
+    reasoning: n(u?.completion_tokens_details?.reasoning_tokens) ?? 0 };
+}
+// Actual cost of one answered request from its usage: uncached input + cached input + output (reasoning tokens are
+// billed as output and are already inside completion_tokens).
+export function actualCost(model, usage) {
+  const p = PRICES[model];
+  const cached = Math.min(usage.cachedInput, usage.input);
+  return ((usage.input - cached) * p.input + cached * p.cachedInput + usage.output * p.output) / 1e6;
 }
 
 // A model's reading, kept as text that cannot carry anything else: serial in n/d digits (or "unrecognized"), side

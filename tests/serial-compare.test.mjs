@@ -324,3 +324,39 @@ test("new-readers-only: only luna+terra are called; scoring has no in-file basel
   const s = scoreRun(out, { [out.cards[0].id]: { numbered: true, serial: "7/25" } });
   assert.equal(s.baseline, null); assert.equal(s.candidate, "h3_gpt6"); assert.equal(s.h3_gpt6.correct, 1); assert.equal(s.candidateAtLeastAsGood, null);
 });
+
+// ---------- Token limits aligned with the scanner + measured usage (2026-12-17, offline) ----------
+test("benchmark sends exactly the scanner's request fields (requestParams) for every model", async () => {
+  const { requestParams } = await import("../api/_lib/ai-models.js");
+  const { makeAsk } = await import("../tools/serial-compare/compare.mjs");
+  for (const [models, model] of [[MODELS, "gpt-4o-mini"], [MODELS, "gpt-4o"], [GPT6_MODELS, "gpt-6-luna"], [GPT6_MODELS, "gpt-6.1-terra"]]) {
+    const client = fake(agree);
+    await makeAsk({ client, budget: createBudget(), log: [], models })({ model, prompt: "p", name: "n", schema: {}, frontImage: null, backImage: null, maxTokens: 180 });
+    const p = client.calls[0];
+    const want = requestParams(model, 180, { OPENAI_REASONING_EFFORT: "low" });
+    for (const k of ["max_tokens", "max_completion_tokens", "reasoning_effort"]) assert.equal(p[k], want[k], `${model} ${k}`);
+  }
+});
+
+test("actual usage: tokens and real cost recorded per request and totalled; missing usage counted, never guessed", async () => {
+  const { makeAsk, tokenUsage, actualCost } = await import("../tools/serial-compare/compare.mjs");
+  const usage = { prompt_tokens: 5000, completion_tokens: 300, prompt_tokens_details: { cached_tokens: 1000 }, completion_tokens_details: { reasoning_tokens: 250 } };
+  let n = 0;
+  const client = fake(() => (++n === 1 ? { ...agree(), usage } : agree()));
+  const budget = createBudget(); const log = [];
+  const ask = makeAsk({ client, budget, log, models: GPT6_MODELS });
+  const q = { model: "gpt-6.1-terra", prompt: "p", name: "n", schema: {}, frontImage: null, backImage: null, maxTokens: 180 };
+  await ask(q); await ask(q);
+  const want = (4000 * 1.0 + 1000 * 0.05 + 300 * 5.0) / 1e6;
+  assert.deepEqual(log[0].usage, { input: 5000, cachedInput: 1000, output: 300, reasoning: 250 });
+  assert.ok(Math.abs(log[0].actualUsd - want) < 1e-12);
+  assert.equal(log[1].usage, null); assert.equal(log[1].actualUsd, null);
+  assert.equal(budget.state.answeredWithUsage, 1); assert.equal(budget.state.answeredWithoutUsage, 1);
+  assert.ok(Math.abs(budget.state.actualUsd - want) < 1e-12);
+  assert.deepEqual(budget.state.tokens, { input: 5000, cachedInput: 1000, output: 300, reasoning: 250 });
+  assert.equal(tokenUsage({ prompt_tokens: -1, completion_tokens: 3 }), null);
+  assert.equal(tokenUsage({ prompt_tokens: "9", completion_tokens: 3 }), null);
+  assert.ok(Math.abs(actualCost("gpt-6-luna", { input: 1e6, cachedInput: 0, output: 0, reasoning: 0 }) - 0.1) < 1e-12);
+  // The ceiling is still enforced on the worst-case reservation, never on the (smaller) actual cost.
+  assert.ok(budget.state.reservedUsd > budget.state.actualUsd);
+});
