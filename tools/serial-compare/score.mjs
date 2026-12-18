@@ -9,7 +9,9 @@ import { pathToFileURL } from "node:url";
 // Versions come from the results file (2026-12-12: "old" and "h3"; earlier files: "old" and "new").
 export function scoreRun(results, key) {
   const versions = results.versions || ["old", "new"];
-  const candidate = versions.find((v) => v !== "old");
+  // Baseline: "old" when present; for the model-migration run (["h3", "h3_gpt6"]) it is today's pair, "h3".
+  const baseline = versions.includes("old") ? "old" : versions[0];
+  const candidate = versions.find((v) => v !== baseline);
   const out = { versions, cards: [] };
   for (const v of versions) out[v] = { correct: 0, wrong: 0, unconfirmed: 0, missing: 0 };
   for (const card of results.cards || []) {
@@ -29,9 +31,10 @@ export function scoreRun(results, key) {
     out.cards.push(row);
   }
   for (const v of versions) out[v].pass = out[v].wrong === 0 && out[v].missing === 0;
-  // The candidate must pass AND be at least as accurate as the old method (same correct count, zero wrong).
+  // The candidate must pass AND be at least as accurate as the baseline (same correct count, zero wrong).
+  out.baseline = baseline;
   out.candidate = candidate;
-  out.candidateAtLeastAsGood = out[candidate].pass && out[candidate].correct >= out.old.correct;
+  out.candidateAtLeastAsGood = out[candidate].pass && out[candidate].correct >= out[baseline].correct;
   return out;
 }
 
