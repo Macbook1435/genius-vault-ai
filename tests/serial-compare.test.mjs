@@ -313,3 +313,14 @@ test("score: model-migration results use today's pair as the baseline", () => {
   assert.equal(s.baseline, "h3"); assert.equal(s.candidate, "h3_gpt6");
   assert.equal(s.h3_gpt6.wrong, 1); assert.equal(s.h3_gpt6.pass, false); assert.equal(s.candidateAtLeastAsGood, false);
 });
+
+test("new-readers-only: only luna+terra are called; scoring has no in-file baseline", async () => {
+  const { NEW_ONLY_VERSIONS } = await import("../tools/serial-compare/compare.mjs");
+  const dir = await cardsDir(1);
+  const client = fake(agree);
+  const out = await runComparison({ cardsDir: dir, client, budget: createBudget(), versions: NEW_ONLY_VERSIONS });
+  assert.deepEqual(out.versions, ["h3_gpt6"]);
+  assert.deepEqual([...new Set(client.calls.map((p) => p.model))].sort(), ["gpt-6-luna", "gpt-6.1-terra"]);
+  const s = scoreRun(out, { [out.cards[0].id]: { numbered: true, serial: "7/25" } });
+  assert.equal(s.baseline, null); assert.equal(s.candidate, "h3_gpt6"); assert.equal(s.h3_gpt6.correct, 1); assert.equal(s.candidateAtLeastAsGood, null);
+});

@@ -24,6 +24,7 @@
 //         node tools/serial-compare/compare.mjs --cards DIR --plan                        (worst-case budget, $0)
 //   Add --compare-models to any of the above to compare TODAY's pair (h3) with the proposed replacement pair
 //   gpt-6-luna + gpt-6.1-terra (h3_gpt6), same H3 retry, same uploads, same agreement rule, same hard limits.
+//   Or --new-readers-only to run ONLY h3_gpt6 (compared afterwards with the 2026-12-12 H3 results).
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -36,6 +37,9 @@ export const VERSIONS = Object.freeze(["old", "h3"]);
 // Model-migration comparison (prepared offline 2026-12-17; a paid run needs Gary's separate approval): the SAME H3 retry
 // with today's pair vs the proposed replacement pair (gpt-4o/gpt-4o-mini shut down Jan 14, 2027).
 export const PAIR_VERSIONS = Object.freeze(["h3", "h3_gpt6"]);
+// New readers only (Gary-approved 2026-12-17, $4 hard maximum): today's pair is not re-run; it is compared against
+// the 2026-12-12 H3 results on the same 10 cards and the same photos.
+export const NEW_ONLY_VERSIONS = Object.freeze(["h3_gpt6"]);
 // The SAME frozen retry code for both versions; H3 only passes the presized cropper (one decode per photo).
 export const RETRY = Object.freeze({
   old: (f, b, ask) => oldRetry(f, b, ask, MODELS),
@@ -199,7 +203,7 @@ export function listCards(dir) {
 // card's answered requests in "inProgress"), so a stopped or interrupted run keeps a record of everything already sent
 // and paid for. complete:false until the last card is done.
 export async function runComparison({ cardsDir, client, budget, onProgress = null, versions = VERSIONS }) {
-  if (!(versions === VERSIONS || versions === PAIR_VERSIONS)) throw new Error("unknown version set");
+  if (!(versions === VERSIONS || versions === PAIR_VERSIONS || versions === NEW_ONLY_VERSIONS)) throw new Error("unknown version set");
   const ids = listCards(cardsDir);
   if (ids.length > HARD_LIMITS.cards) throw new Error(`at most ${HARD_LIMITS.cards} cards per run (got ${ids.length})`);
   const results = [];
@@ -275,7 +279,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
   const cardsDir = arg("--cards");
   if (!cardsDir) { console.error("--cards DIR is required"); process.exit(2); }
-  const versions = process.argv.includes("--compare-models") ? PAIR_VERSIONS : VERSIONS;
+  const versions = process.argv.includes("--new-readers-only") ? NEW_ONLY_VERSIONS
+    : process.argv.includes("--compare-models") ? PAIR_VERSIONS : VERSIONS;
   if (process.argv.includes("--plan")) { console.log(JSON.stringify(await planBudget(cardsDir, versions), null, 1)); process.exit(0); }
   const live = process.argv.includes("--live");
   let client;
