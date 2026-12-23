@@ -34,6 +34,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq postgresql >/dev/null
           bash tests/db/run-openai-usd-cap-sql-tests.sh
+          bash tests/db/run-openai-dec23-limit-tests.sh
       - name: Install browser test runner and Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
