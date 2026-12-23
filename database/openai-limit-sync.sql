@@ -24,6 +24,9 @@ do $$ begin
      or to_regclass('public.gv_billable_control') is null then
     raise exception 'spending counter not installed: stop';
   end if;
+  if (select environment from public.gv_billable_control where id) <> 'isolated-test' then
+    raise exception 'not the isolated TEST database: stop';
+  end if;
 end $$;
 
 lock table public.gv_openai_daily in exclusive mode;   -- no request can be counted while the limit is rebuilt

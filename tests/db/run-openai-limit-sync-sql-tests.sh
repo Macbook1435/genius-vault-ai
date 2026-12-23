@@ -30,6 +30,7 @@ $P -v ON_ERROR_STOP=1 >/dev/null <<SQL
 alter table gv_openai_daily drop constraint gv_openai_daily_used_check;
 alter table gv_openai_daily add constraint gv_openai_daily_used_check check (used >= 0 and (used <= 9
   or (day = '2026-12-12' and used <= 25) or (day = '2026-12-13' and used <= 30) or (day = '2026-12-18' and used <= 120)));
+update gv_billable_control set environment='isolated-test';
 insert into gv_openai_daily values ('2026-12-12',22),('2026-12-13',15),('2026-12-18',36);
 create or replace function gv_take_openai() returns jsonb language plpgsql security definer set search_path = public as \$f\$
 declare c record; ok boolean; d date := (now() at time zone 'utc')::date;
