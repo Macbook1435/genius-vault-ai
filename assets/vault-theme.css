@@ -69,3 +69,7 @@ input::placeholder{color:#6F84A0}
 .gv-entrance .gv-tag{font-family:'Eurostile','Bank Gothic','Arial Black',-apple-system,'Segoe UI',sans-serif;font-size:13px;letter-spacing:3px;color:#DCE3EA;line-height:1.7;text-shadow:0 2px 10px rgba(0,0,0,.9)}
 .gv-entrance button{margin-top:22px;width:min(100%,360px);min-height:56px;border-radius:28px;border:1.5px solid #5FB4FF;background:linear-gradient(180deg,#1C6FE0,#0D3F8C);box-shadow:0 0 24px rgba(46,139,255,.55);color:#fff;font-weight:700;font-size:16px;letter-spacing:1.5px}
 @media (prefers-reduced-motion: reduce){.gv-entrance{transition:none}}
+
+/* Result-screen labels: the page's dark navy text is unreadable on the dark panels (2026-12-25) */
+.accuracy-check b{color:#9FB2CC}
+.accuracy-dashboard .accuracy-intro{color:#9FB2CC}
