@@ -1,26 +1,232 @@
 {
- "version": "phase2-key-v1 (OPEN: 1 of 10 cards)",
- "source": "Facts confirmed by Gary only. Replaces the December 3 set for the new-reader test, because those cards are put away (Gary, 2026-12-26).",
+ "version": "phase2-key-v2 (OPEN: 6 of 10 cards, not yet approved by Gary)",
+ "source": "Card 1: facts from Gary, team from his photo. Cards 2-6: printed text read from Gary's photos (2026-12-26), parallel names from published checklists matched to the photos. Nothing here is final until Gary approves the whole key. Replaces the December 3 set, because those cards are put away.",
  "rules": "each field = list of accepted values, or null = unknown (never scored), or [null] = Gary confirmed the card has none; hidden = not visible in the photos (any shown value is an unsupported claim); team/set/insert/brand match if the answer contains an accepted distinctive word",
  "planned_mix": "about 5 numbered, 3 named color parallels, 2 autograph or patch",
  "cards": {
   "new-01": {
    "fields": {
-    "player": ["Jake Briningstool"],
-    "team": null,
-    "year": ["2025"],
-    "brand": ["Panini"],
-    "set": ["Donruss Optic", "Optic"],
-    "insert": ["Signature Series"],
-    "card_number": ["SSH-JB"],
+    "player": [
+     "Jake Briningstool"
+    ],
+    "team": [
+     "Chiefs"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Donruss Optic",
+     "Optic"
+    ],
+    "insert": [
+     "Signature Series"
+    ],
+    "card_number": [
+     "SSH-JB"
+    ],
     "parallel": null,
     "serial_number": null,
-    "autograph": [true],
-    "rookie": [true],
+    "autograph": [
+     true
+    ],
+    "rookie": [
+     true
+    ],
     "memorabilia": null
    },
    "hidden": [],
-   "notes": "Gary, 2026-12-26: 2025 Panini Donruss Optic Signature Series Holo, SSH-JB, autograph, rookie card. The back also says Prizm (a finish, not the set). Holo is part of the set name here, so a shown parallel is listed for review, not scored. Still to confirm: serial number or none. Jack Bech's card in the same set is also listed as SSH-JB, so the player must match too."
+   "notes": "Gary, 2026-12-26: 2025 Panini Donruss Optic Signature Series Holo, SSH-JB, autograph, rookie card. The back also says Prizm (a finish, not the set). Holo is part of the set name here, so a shown parallel is listed for review, not scored. Still to confirm: serial number or none. Jack Bech's card in the same set is also listed as SSH-JB, so the player must match too. Photo check: no stamped number visible front or back."
+  },
+  "new-02": {
+   "fields": {
+    "player": [
+     "Sean Clifford"
+    ],
+    "team": [
+     "Packers"
+    ],
+    "year": [
+     "2024"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Phoenix"
+    ],
+    "insert": [
+     "Phoenician Penmanship"
+    ],
+    "card_number": [
+     "PP-SCD"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": [
+     true
+    ],
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Printed: 2024 Panini - Phoenix Football (copyright line says 2025, which is not the card year). Checklist versions: base, Hyper, Ice, Pandora. The photo shows no foil pattern, so it looks like the base version; parallel stays unknown until Gary confirms. No stamped number is visible front or back; stays unknown until Gary confirms none."
+  },
+  "new-03": {
+   "fields": {
+    "player": [
+     "Mason Graham"
+    ],
+    "team": [
+     "Browns"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Select"
+    ],
+    "insert": [
+     "Club Level"
+    ],
+    "card_number": [
+     "256"
+    ],
+    "parallel": [
+     "Pink Prizm Shock",
+     "Pink Shock Prizm",
+     "Pink Shock"
+    ],
+    "serial_number": null,
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Printed: 2025 Panini - Select Football, Club Level, No. 256 (copyright line says 2026). Parallel from checklist: the pink versions are Pink Prizm Shock (no print run), Pink Glitter /15 and Pink /6; streaky shock foil and no stamped number fit only the first. Plain 'Pink Prizm' is a different card and must fail. No stamped number is visible front or back; stays unknown until Gary confirms none."
+  },
+  "new-04": {
+   "fields": {
+    "player": [
+     "Mason Graham"
+    ],
+    "team": [
+     "Browns"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Topps"
+    ],
+    "set": [
+     "Topps Chrome"
+    ],
+    "insert": [
+     "Rookies Autograph",
+     "Rookie Autograph"
+    ],
+    "card_number": [
+     "RA-MGR"
+    ],
+    "parallel": null,
+    "serial_number": [
+     "069/150"
+    ],
+    "autograph": [
+     true
+    ],
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Printed: Rookies Autograph Variation from 2025 Topps Chrome Football; 069/150 on the front. Two blue autograph versions are listed at /150: Blue Refractor and Blue Lava Refractor. The curved swirl lines in the photo point to Blue Lava; parallel stays unknown until Gary confirms."
+  },
+  "new-05": {
+   "fields": {
+    "player": [
+     "Jalen Milroe"
+    ],
+    "team": [
+     "Seahawks"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Donruss"
+    ],
+    "insert": [
+     "Optic Preview",
+     "Rated Rookie"
+    ],
+    "card_number": [
+     "307"
+    ],
+    "parallel": [
+     "Red Wave",
+     "Red Wave Prizm",
+     "Optic Preview Red Wave",
+     "Optic Preview Red Wave Prizm"
+    ],
+    "serial_number": null,
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "TRAP CARD: the front shows an Optic logo, but the back prints 2025 Panini - Donruss Football and No. 307. It is an Optic Preview card inside 2025 Donruss; Milroe is No. 253 in the real 2025 Donruss Optic set. The scorer's word match would accept 'Donruss Optic' as the set, so CHECK BY HAND: that answer is wrong. Parallel from checklist: red versions are Red Wave, Red Pandora, and Red and Green; the wavy vertical lines fit Red Wave. No stamped number is visible front or back; stays unknown until Gary confirms none."
+  },
+  "new-06": {
+   "fields": {
+    "player": [
+     "Garrett Williams"
+    ],
+    "team": [
+     "Cardinals"
+    ],
+    "year": [
+     "2023"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Prestige"
+    ],
+    "insert": [
+     "Xtra Points"
+    ],
+    "card_number": [
+     "338"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": [
+     true
+    ],
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Printed: 2023 Panini - Prestige Football, No. 338, Xtra Points on the front. Checklist: Rookies Xtra Points Signatures Premium; its color versions are all numbered (Red /199 down to Black 1/1) and none is visible here, so it looks like the unnumbered version. Photo shows a Syracuse uniform; the printed team is Arizona Cardinals. No stamped number is visible front or back; stays unknown until Gary confirms none."
   }
  },
  "approved_phase2_cards": null

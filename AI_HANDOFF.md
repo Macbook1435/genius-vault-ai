@@ -1056,3 +1056,11 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Checked offline with `score-scans.mjs` (PR #42):** today's live scan of card 1 scores 6 details right, none wrong, set missed. A made-up "Panini Prizm" answer is correctly failed.
 - **Trade-off:** no old benchmark results exist for the new cards, so a comparison with the current readers would need extra paid scans (about $0.02 to $0.04 each).
 - **Waiting for:** photos of card 1, then photos and facts for 9 more cards; then Gary's approval for the paid TEST run.
+
+## 2026-12-26 14:45 ET — Claude: answer key has 6 of 10 test cards
+- **Source:** Gary's front and back photos of 6 cards. Printed text was read from the photos; parallel names were matched to published checklists. Key: `benchmark/phase2/answer_key.json` (v2, still OPEN, not yet approved by Gary).
+- **Parallels settled:** card 3 Pink Prizm Shock, card 5 Optic Preview Red Wave.
+- **Left unknown until Gary confirms:** card 4 Blue Lava or plain Blue (both /150), card 2 base or patterned version, and that cards 1, 2, 3, 5 and 6 have no stamped number.
+- **Trap card:** card 5 (Milroe #307) shows an Optic logo but is 2025 Donruss. The scorer accepts "Donruss Optic" by word match, so its set must be checked by hand.
+- **Photos:** untouched originals with checksums are in the private project files, not in this public repository.
+- **Waiting for:** 4 more cards, then Gary's approval of the key and, separately, of the paid TEST run. No scans, paid calls or live changes were made.
