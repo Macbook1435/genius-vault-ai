@@ -1,10 +1,12 @@
 // Sign-in before any scan (2026-12-25), offline: the real /api/scan handler with a fake AI and a fake sign-in database.
 // A refused visitor must cause no photo upload parsing, duplicate claim, scan allowance, daily spending unit or AI call.
 import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { setup, scan, requests, sockets, fakes, spendTakes, claimStore, hostCalls, FAKE_DB_HOST } from "./helpers/scan-harness.mjs";
 import statusHandler from "../api/subscription-status.js";
 import configHandler from "../api/public-config.js";
+import checkoutHandler from "../api/create-checkout.js";
 
 const DB = { SUPABASE_URL: `https://${FAKE_DB_HOST}`, SUPABASE_ANON_KEY: "test-anon-placeholder",
   SUPABASE_SERVICE_ROLE_KEY: "test-service-placeholder", GV_SCAN_LOG: "0" };
@@ -14,8 +16,7 @@ const PLAN = { status: "active", period_start: "2020-01-01T00:00:00Z", period_en
 const RESERVE = "/rest/v1/rpc/gv_reserve_scan";
 
 function use({ env = {}, user = USER, plan = null, reserve = true, used = 0 } = {}) {
-  delete process.env.GV_FREE_SCANS;
-  setup({ env: { ...DB, VERCEL_ENV: "preview", ...env }, supabase: async (url) => {
+  setup({ signIn: true, env: { ...DB, VERCEL_ENV: "preview", ...env }, supabase: async (url) => {
     if (url.pathname === "/auth/v1/user") return user || new Response("{}", { status: 401 });
     if (url.pathname === "/rest/v1/gv_entitlements") return plan === "error" ? new Response("{}", { status: 500 }) : plan ? [plan] : [];
     if (url.pathname === RESERVE) return reserve;
@@ -31,22 +32,74 @@ function assertNothingSpent() {
   assert.ok(requests.every((r) => r.host === FAKE_DB_HOST), "no provider contacted");
   assert.equal(sockets.length, 0);
 }
-async function call(handler, token = null) {
+async function call(handler, token = null, method = "GET") {
   const res = { statusCode: 200, body: null, headers: {}, status(c) { this.statusCode = c; return this; },
     json(b) { this.body = b; return this; }, setHeader(k, v) { this.headers[k] = v; }, end() { return this; } };
-  await handler({ method: "GET", headers: token ? { authorization: "Bearer " + token } : {} }, res);
+  await handler({ method, headers: token ? { authorization: "Bearer " + token } : {} }, res);
   return res;
 }
 
-test("a Vercel deployment always requires sign-in, even when GV_REQUIRE_SUBSCRIPTION is missing or mistyped", async () => {
-  for (const VERCEL_ENV of ["production", "preview", "development"]) for (const flag of [undefined, "0", "true", ""]) {
-    use({ env: { VERCEL_ENV, ...(flag === undefined ? {} : { GV_REQUIRE_SUBSCRIPTION: flag }) } });
-    const res = await scan();
-    assert.equal(res.statusCode, 401, `${VERCEL_ENV} / ${flag}`);
-    assert.equal(res.body.code, "sign_in_required");
-    assert.deepEqual(requests, []);
-    assertNothingSpent();
+test("sign-in is required with every setting missing, wrong or trying to turn it off, on and off Vercel", async () => {
+  const cases = [{}, { GV_REQUIRE_SUBSCRIPTION: "0" }, { GV_REQUIRE_SUBSCRIPTION: "false" }, { GV_REQUIRE_SUBSCRIPTION: "" }];
+  const saved = process.env.GV_REQUIRE_SUBSCRIPTION;
+  try {
+    for (const VERCEL_ENV of [undefined, "production", "preview", "development"]) for (const flags of cases) {
+      use();
+      if (VERCEL_ENV) process.env.VERCEL_ENV = VERCEL_ENV; else delete process.env.VERCEL_ENV;
+      delete process.env.GV_REQUIRE_SUBSCRIPTION; Object.assign(process.env, flags);
+      const res = await scan();
+      assert.equal(res.statusCode, 401, `${VERCEL_ENV} / ${JSON.stringify(flags)}`);
+      assert.equal(res.body.code, "sign_in_required");
+      assert.equal((await call(configHandler)).body.enabled, true);
+      assert.deepEqual(requests, []);
+      assertNothingSpent();
+    }
+  } finally { if (saved === undefined) delete process.env.GV_REQUIRE_SUBSCRIPTION; else process.env.GV_REQUIRE_SUBSCRIPTION = saved; }
+});
+
+test("with the database settings missing too, a scan is still refused", async () => {
+  use();
+  for (const k of ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]) delete process.env[k];
+  assert.equal((await scan({ token: "t" })).statusCode, 401);
+  assertNothingSpent();
+});
+
+test("the scanner's own default requires sign-in; nothing in api/ stands it down", () => {
+  const dir = new URL("../api/", import.meta.url);
+  const src = readFileSync(new URL("_lib/subscriptions.js", dir), "utf8");
+  assert.match(src, /let signInRequired=true;/);
+  assert.doesNotMatch(src, /GV_REQUIRE_SUBSCRIPTION/);
+  const files = readdirSync(dir, { recursive: true }).filter((f) => /\.js$/.test(f) && !f.includes("node_modules"));
+  for (const f of files) if (!f.endsWith("subscriptions.js"))
+    assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /setSignInRequiredForTests/, f);
+});
+
+test("only an explicit scan limit counts: unlimited, zero, missing or malformed limits are refused", async () => {
+  for (const over of [{ unlimited_scans: true }, { unlimited_scans: true, scan_limit: 0 }, { scan_limit: 0 }, { scan_limit: null },
+    { scan_limit: undefined }, { scan_limit: -1 }, { scan_limit: 1.5 }, { scan_limit: "lots" }, { scan_limit: Infinity }])
+    for (const GV_FREE_SCANS of ["0", "1"]) { // a current plan is never topped up by free scans
+      use({ plan: { ...PLAN, ...over }, env: { GV_FREE_SCANS } });
+      const res = await scan({ token: "t" });
+      assert.equal(res.statusCode, 402, JSON.stringify(over)); assert.equal(res.body.code, "no_active_plan");
+      assertNothingSpent();
+      const b = (await call(statusHandler, "t")).body;
+      assert.deepEqual([b.allowanceActive, b.limit, b.remaining], [false, 0, 0], JSON.stringify(over));
+    }
+});
+
+test("checkout stays off with every Stripe key present unless GV_CHECKOUT is exactly 1", async () => {
+  const STRIPE = { STRIPE_SECRET_KEY: "stripe-placeholder", STRIPE_PRICE_ID: "price-placeholder" };
+  for (const GV_CHECKOUT of [undefined, "0", "true", "yes"]) {
+    use({ plan: PLAN, env: { ...STRIPE, ...(GV_CHECKOUT === undefined ? {} : { GV_CHECKOUT }) } });
+    assert.equal((await call(configHandler)).body.checkoutReady, false);
+    assert.equal((await call(statusHandler, "t")).body.checkoutReady, false);
+    requests.length = 0;
+    const res = await call(checkoutHandler, "t", "POST");
+    assert.equal(res.statusCode, 503);
+    assert.deepEqual(requests, [], "neither Stripe nor the database is contacted");
   }
+  use({ env: { ...STRIPE, GV_CHECKOUT: "1" } });
+  assert.equal((await call(configHandler)).body.checkoutReady, true);
 });
 
 test("an invalid or expired session is refused", async () => {
@@ -128,7 +181,7 @@ test("account status tells the truth: no plan, free scans on, unconfirmed, paid 
   assert.equal((await call(statusHandler)).statusCode, 401);
 });
 
-test("the page is told sign-in is on for every deployment, and never receives a private key", async () => {
+test("the page is told sign-in is on, and never receives a private key", async () => {
   use({ env: { STRIPE_SECRET_KEY: "" } });
   const b = (await call(configHandler)).body;
   assert.equal(b.enabled, true); assert.equal(b.supabaseUrl, DB.SUPABASE_URL);

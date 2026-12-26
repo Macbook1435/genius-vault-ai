@@ -8,14 +8,15 @@ import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fakes, measurements } from "./fake-state.mjs";
+import { fakes, measurements, schemaFill } from "./fake-state.mjs";
 import { setSpendStoreForTests } from "../../api/_lib/spend-guard.js";
 import { resetIdLookupCacheForTests } from "../../api/_lib/identity-year-lookup.js";
+import { setSignInRequiredForTests } from "../../api/_lib/subscriptions.js";
 import { setScanClaimStoreForTests, memoryClaimStore } from "../../api/_lib/scan-claims.js";
 
 register("./scan-hooks.mjs", import.meta.url);
 
-export { fakes };
+export { fakes, schemaFill };
 export const requests = [];
 export const sockets = [];
 net.Socket.prototype.connect = function (...a) { sockets.push(a); throw new Error("Network blocked in scan handler tests"); };
@@ -39,27 +40,10 @@ export function photo(name, buffer = jpeg) {
   return { filepath, size: buffer.length, mimetype: "image/jpeg", originalFilename: name + ".jpg" };
 }
 
-// Fill a JSON schema with "nothing seen" answers: null where allowed, false, "", [], "unknown" enums.
-export function schemaFill(schema) {
-  if (!schema) return null;
-  const types = [].concat(schema.type || []);
-  if (types.includes("null")) return null;
-  if (schema.enum) return schema.enum.includes("unknown") ? "unknown" : schema.enum[0];
-  if (types.includes("object")) {
-    const o = {};
-    for (const [k, v] of Object.entries(schema.properties || {})) o[k] = schemaFill(v);
-    return o;
-  }
-  if (types.includes("array")) return Array.from({ length: schema.minItems || 0 }, () => schemaFill(schema.items));
-  if (types.includes("boolean")) return false;
-  if (types.includes("number") || types.includes("integer")) return 0;
-  return "";
-}
-
 // Fake isolated-TEST database host name only; answered by a per-test route, never contacted.
 export const FAKE_DB_HOST = "wmnrbbhtbezrpcsxmzmx.supabase.co";
 const MANAGED = ["OPENAI_VISION_MODEL", "OPENAI_TIEBREAK_MODEL", "OPENAI_REASONING_EFFORT", "OPENAI_API_KEY", "SPECIAL_API_KEY", "CARDSIGHT_API_KEY", "THECARDAPI_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET",
-  "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GV_REQUIRE_SUBSCRIPTION", "GV_PIPELINE", "GV_SCAN_DEBUG_LOG",
+  "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GV_FREE_SCANS", "GV_CHECKOUT", "STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "GV_PIPELINE", "GV_SCAN_DEBUG_LOG",
   "VERCEL_ENV", "GV_SCAN_LOG", "GV_SPEND_ENVIRONMENT", "GV_SPEND_COUNTER_PASSWORD"];
 // Spending guard (2026-12-08): by default every scenario gets a stand-in daily counter that allows everything and
 // records each take, so the older tests keep their meaning. Pass `spend: null` for "no counter configured" (the real
@@ -71,7 +55,8 @@ export const allowAllCounter = () => ({ take: async (kind) => { spendTakes.push(
 // Duplicate-scan claims (2026-12-09): each scenario gets a fresh in-memory claim store with the database's rules
 // (pass `claims: null` for "not configured", or your own store). `routes` adds extra fake hosts (e.g. a manufacturer page).
 export let claimStore = null;
-export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null, supabase = null, spend = "allow", claims = "memory", hosts = {} } = {}) {
+export function setup({ env = {}, answers = {}, cardsight = null, cardapi = null, supabase = null, spend = "allow", claims = "memory", hosts = {}, signIn = false } = {}) {
+  setSignInRequiredForTests(signIn); // the real scanner always requires sign-in; scanner-only tests stand it down here
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, { OPENAI_API_KEY: "offline-placeholder", GV_SPEND_ENVIRONMENT: "isolated-test", ...env });
   spendTakes.length = 0;

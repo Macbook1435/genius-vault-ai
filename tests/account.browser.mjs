@@ -18,7 +18,7 @@ const origin='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.GV_CHROME_PATH?{executablePath:process.env.GV_CHROME_PATH}:{})});
 const AUTH='https://auth.example.test';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP4z8DAwMDAxMDAAAAQBAEAsWbuZwAAAABJRU5ErkJggg==','base64');
-const noPlan={enabled:true,checkoutReady:false,plan:null,used:0,unlimitedScans:false,remaining:0,allowanceActive:false,freeScans:false,emailConfirmed:true,limit:0};
+const noPlan={enabled:true,checkoutReady:false,plan:null,used:0,remaining:0,allowanceActive:false,freeScans:false,emailConfirmed:true,limit:0};
 const errors=[];
 async function open(hash='',overrides={}){
  const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();
