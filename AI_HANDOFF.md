@@ -950,3 +950,11 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Read-only check on production:** both paid switches are OFF; exactly one current plan, unlimited, on a confirmed account; 47 scans used in its period. **Ownership was not verified**, so the change was not run. No account, allowance or history was changed.
 - **Found:** that plan runs until 2099-12-31, so "100 more scans this period" would be 100 in total, not 100 a month.
 - **Next:** Gary confirms whether the account is theirs. PR #41 and #42 stay unmerged, paid scanning stays off, and the $1 cap is not installed on production.
+
+## 2026-12-26 10:34 ET — Claude: owner scan limit SET on production and verified
+- **Approval on record:** Gary confirmed the account as theirs from a masked email at 10:33 ET and approved 100 more scans in total. This replaces "NOT set" above.
+- **Changed:** one row in `gv_entitlements`: unlimited became a limit of 147 (47 already used, 100 left, valid to 2099-12-31, so it does not renew).
+- **Read back afterwards:** no unlimited plans remain; 47 used and 50 usage rows in total, both as before; the sign-in account's last-changed time is still 2026-11-24, so email and password were not changed; both paid switches are OFF.
+- **Not proven yet:** that Gary can sign in with that account. The live site has no working sign-in until PR #41 is live.
+- **Unchanged:** PR #41 and #42 unmerged, $1 cap not installed on production, no scans run.
+- **Next, each needing Gary's approval:** the two dollar-cap SQL files on production, then merging PR #41 with scanning off.
