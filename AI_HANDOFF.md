@@ -944,3 +944,9 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Not proven:** accuracy on real cards. The key cannot check any parallel, and some years, sets and serials are unknown, so a pass means "no wrong values among the known details", not "exact version proven".
 - **Blockers:** (1) front and back photos of the 10 cards from Gary (not in the project or GitHub); (2) Gary's approval for the paid TEST run, the TEST spending switch and the temporary TEST limit; (3) a working TEST OpenAI key (not checked); (4) for production, after a pass: PR #41 and its cap SQL, then three settings (`OPENAI_VISION_MODEL=gpt-6-luna`, `OPENAI_TIEBREAK_MODEL=gpt-6.1-terra`, `OPENAI_REASONING_EFFORT=low`) and a redeploy, each with Gary's approval. Target January 7; the current readers stop on January 14, 2027.
 - No paid calls, merges, database changes or live-site changes were made.
+
+## 2026-12-26 10:32 ET — Claude: owner scan limit NOT set; ownership check stopped it
+- **Approval on record:** Gary, 2026-12-26 10:31 ET: set the live owner account to 100 additional scans, only if the account is verified as Gary's and both paid switches are off.
+- **Read-only check on production:** both paid switches are OFF; exactly one current plan, unlimited, on a confirmed account; 47 scans used in its period. **Ownership was not verified**, so the change was not run. No account, allowance or history was changed.
+- **Found:** that plan runs until 2099-12-31, so "100 more scans this period" would be 100 in total, not 100 a month.
+- **Next:** Gary confirms whether the account is theirs. PR #41 and #42 stay unmerged, paid scanning stays off, and the $1 cap is not installed on production.
