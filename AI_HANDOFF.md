@@ -926,3 +926,10 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
   - Still open from it: "do not infer ownership because only one unlimited account exists". The prepared SQL does not prove that the account is Gary's.
 - **Known limit of the cap:** prices are from 2026-12-17 and leave out OpenAI's cache-write and regional surcharges, so the recorded cost could be slightly low for the new readers. The amount reserved before sending is far higher than either.
 - **Blockers, each needing Gary's own approval or input:** (1) owner scan limit; (2) the two dollar-cap SQL files on production; (3) merge PR #41 with scanning off, then check owner sign-in and that signed-out visitors are refused; (4) 10 benchmark card photos, then a paid TEST run of the new readers, before 2027-01-14; (5) turn paid scanning back on. After that: sign-up emails, private collections, privacy policy and terms.
+
+## 2026-12-26 10:14 ET — Claude: private collections built offline (not pushed, not installed anywhere)
+- **What:** signed-in visitors' cards are saved to their account. The database allows each account to reach only its own rows. Cards already on a browser move only after the visitor says yes. Limits: 2,000 cards and 20 MB per account.
+- **Where:** `build/private-collections-on-667381d.patch` in the Claude project files; applies cleanly to `667381d`. Kept out of PR #41 so that its review does not keep changing. It becomes its own PR after #41.
+- **Tests, offline:** 26 local PostgreSQL checks, a new browser test and the 8 existing browser tests pass, plus `tests/offline.test.mjs`.
+- **Not tested:** saving through the real Supabase API with a real sign-in. That needs the SQL on the isolated TEST database and the TEST account that Gary has postponed.
+- **Before customers use it:** Gary's approval for the SQL on TEST, then on production.
