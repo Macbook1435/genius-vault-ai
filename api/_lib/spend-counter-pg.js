@@ -55,9 +55,10 @@ function readCa(ca) {
 // target/ca given explicitly (tests) are used as given; otherwise they come from counterTargetFromEnv(env).
 // env.GV_OPENAI_USD_CAP === "on" (2026-12-17, offline): every OpenAI take goes through the daily DOLLAR cap
 // (database/openai-usd-cap.sql) with the request's worst-case reservation; without a valid reservation it is refused.
-// Any other value: unchanged behaviour (request limit only). Turned on only after that SQL is installed and approved.
+// Any other value: unchanged behaviour (request limit only), EXCEPT on a production deployment, where the dollar cap is
+// always on (2026-12-26): a missing setting can never mean "no dollar cap". Without the SQL every request is refused.
 export function counterFromEnv(env = process.env, { target = undefined, ca = undefined, loadPg = () => import("pg") } = {}) {
-  const usdCap = env.GV_OPENAI_USD_CAP === "on";
+  const usdCap = env.GV_OPENAI_USD_CAP === "on" || env.VERCEL_ENV === "production";
   const password = env.GV_SPEND_COUNTER_PASSWORD;
   if (typeof password !== "string" || !password) return null;
   if (target === undefined) {

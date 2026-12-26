@@ -42,6 +42,17 @@ Switches, both off unless exactly `1` (owner approval needed for each): `GV_FREE
 - Configure provider auto-recharge and monthly spending limits separately in the provider billing dashboard.
 - Do not claim payment readiness until those tests pass.
 
+## Dollar cap on OpenAI ($1.00 per UTC day; proposed for production, NOT APPLIED there)
+Before every OpenAI request the scanner reserves the most it can cost. The database refuses it if the day's total would pass $1.00, or if one request could cost more than $0.50. When OpenAI reports the real usage, the unused part is given back. The daily request limit and the on/off switch still apply.
+
+- Code: `api/_lib/openai-cost.js` (prices), `api/_lib/spend-guard.js`, `api/_lib/spend-counter-pg.js`, `api/scan.js`. No new packages.
+- On a production deployment the cap is always on, with no setting to forget. Elsewhere it is on when `GV_OPENAI_USD_CAP=on`.
+- Database order (each step needs owner approval): `database/openai-usd-cap.sql`, then `database/openai-usd-cap-production.sql` (production only: leaves OpenAI off and removes the older route without a dollar check), then deploy the code. While the SQL is missing, every scan is refused.
+- Undo: `database/openai-usd-cap-rollback.sql`. To just stop spending: `update public.gv_billable_control set openai_enabled = false;`
+- Check spending: `select day, reserved_micro / 1000000.0 as usd_counted from public.gv_openai_daily_usd order by day desc;`
+- Test, with no keys and no paid requests: `npm install --prefix api --no-save --no-package-lock`, then `node --test tests/openai-usd-cap.test.mjs tests/spend-guard.test.mjs`. With PostgreSQL installed: `bash tests/db/run-openai-usd-cap-sql-tests.sh`.
+- Update `api/_lib/openai-cost.js` before changing models or when OpenAI's prices change. A model without a price is refused. CardSight and TheCardAPI are not covered; they stay off (`billable_enabled`).
+
 ## Unlimited membership plan (October 2026, proposed, NOT LIVE)
 - Position Genius Vault with one competitively priced unlimited-scan monthly membership. A $7.99/month introductory price is a **proposal only**, not a configured Stripe price or public guarantee.
 - "Unlimited" means no monthly scan-count quota for an active paid entitlement; never secretly downgrade to a large fixed scan count. The database supports this with `gv_entitlements.unlimited_scans` and `gv_reserve_scan` skips the quota only for such entitlements.

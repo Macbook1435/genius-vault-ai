@@ -115,6 +115,17 @@ test("counter: cap not on ('', 'ON', '1', unset) -> unchanged request-only funct
   }
 });
 
+test("counter: on a production deployment the dollar cap is always on, whatever GV_OPENAI_USD_CAP says", async () => {
+  for (const v of [undefined, "", "off", "0"]) {
+    const f = fakePg();
+    const c = counterFromEnv({ GV_SPEND_COUNTER_PASSWORD: "x", VERCEL_ENV: "production", ...(v === undefined ? {} : { GV_OPENAI_USD_CAP: v }) }, { target: TEST_TARGET, loadPg: f.loadPg });
+    assert.equal(c.usdCap, true);
+    assert.deepEqual(await c.take("openai"), { ok: false, reason: "no_reservation" });
+    await c.take("openai", { reserveMicroUsd: 7000 });
+    assert.deepEqual(f.queries, [["select public.gv_take_openai_usd($1::bigint) as r", [7000]]]);
+  }
+});
+
 // ---------- through the real scan handler ----------
 function usdCounter() {
   const takes = [], settles = []; let n = 0;
@@ -155,6 +166,16 @@ test("scan: a real cost above the reservation is never settled", async () => {
   setup({ spend: c });
   fakes.usage = { prompt_tokens: 50_000_000, completion_tokens: 10 };
   await scan();
+  assert.equal(c.settles.length, 0);
+});
+
+test("scan: an answer from a dearer service tier is never settled (full worst case stays counted)", async () => {
+  const c = usdCounter();
+  setup({ spend: c });
+  fakes.usage = { prompt_tokens: 3000, completion_tokens: 200 };
+  fakes.serviceTier = "priority";
+  try { await scan(); } finally { fakes.serviceTier = null; }
+  assert.ok(c.takes.some(([k]) => k === "openai"));
   assert.equal(c.settles.length, 0);
 });
 

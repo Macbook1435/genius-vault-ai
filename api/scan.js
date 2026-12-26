@@ -982,7 +982,7 @@ function openaiRequestCounts(guard) {
     // Dollar cap (2026-12-17): worst case reserved by the counter vs actual from OpenAI's usage reports (numbers only).
     openaiReservedMicroUsd: g.reservedMicroUsd ?? 0, openaiActualMicroUsd: st.actualMicroUsd ?? 0,
     openaiAnsweredWithUsage: st.withUsage ?? 0, openaiTokensIn: st.tokensIn ?? 0, openaiTokensOut: st.tokensOut ?? 0,
-    openaiOverReservation: st.overReservation ?? 0 };
+    openaiOverReservation: st.overReservation ?? 0, openaiOtherTier: st.otherTier ?? 0 };
 }
 function openaiStatsFor(guard) {
   if (!guard) return null;
@@ -1033,7 +1033,9 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
         if (stats) { stats.actualMicroUsd += actual; stats.withUsage += 1; stats.tokensIn += out.usage.prompt_tokens; stats.tokensOut += out.usage.completion_tokens; }
         const g = currentSpendGuard();
         // A real cost above the worst case would mean the estimate is wrong: never settled (keeps the reservation), counted.
-        if (actual > reserveMicroUsd) { if (stats) stats.overReservation = (stats.overReservation || 0) + 1; }
+        // Same for an answer from a service tier other than OpenAI's standard one: its prices are not the ones used here.
+        if (out.service_tier && out.service_tier !== "default") { if (stats) stats.otherTier = (stats.otherTier || 0) + 1; }
+        else if (actual > reserveMicroUsd) { if (stats) stats.overReservation = (stats.overReservation || 0) + 1; }
         else if (granted?.reservation && g?.settle) await g.settle(granted.reservation, actual);
       }
       return out;
