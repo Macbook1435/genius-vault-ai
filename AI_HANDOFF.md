@@ -1027,3 +1027,7 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Likely exact card:** the "Signature Series Holo" autograph set. ChecklistInsider's 2025 Donruss Optic page lists Briningstool there (as #9); that SSH stands for Signature Series Holo is an inference.
 - **Gap found:** our 2025 Donruss Optic checklist has only Base, Rated Rookies, Rated Rookie Autographs and Base Autographs, so the scanner cannot recognize this autograph set even with a perfect read.
 - **To do offline:** add the missing autograph sets, and use this card as a test case.
+
+## 2026-12-26 13:35 ET — Claude: test card identified as Optic Signature Series Holo #SSH-JB
+- **Evidence:** several eBay listing titles name "2025 Panini Donruss Optic Signature Series Holo Jake Briningstool #SSH-JB". This replaces the inference in the entry above. Gary reports the word "Prizm" on the back.
+- **Two rules for the scanner fix:** (1) "Prizm" on the back of an Optic card must not turn the set into Panini Prizm; (2) SSH-JB is not unique, because a listing shows Jack Bech with the same number in this set, so the player name must match too.
