@@ -1,5 +1,5 @@
 // Server-only Supabase authentication and scan allowance enforcement.
-// Enable with GV_REQUIRE_SUBSCRIPTION=1 after configuring Supabase and Stripe.
+// Sign-in is ALWAYS required. No setting turns it off, so a missing or mistyped one can never leave paid scanning open.
 const headers = (key, bearer) => ({apikey:key,Authorization:'Bearer '+(bearer||key),'Content-Type':'application/json'});
 export async function supabaseRequest(path,{method='GET',body,admin=false,token,prefer}={}) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY || (admin && !process.env.SUPABASE_SERVICE_ROLE_KEY)) {
@@ -42,4 +42,47 @@ export async function usageCount(userId,periodStart){
   if(!Number.isSafeInteger(Number(count))||Number(count)<0)throw new Error('Invalid usage count');
   return Number(count);
 }
-export function subscriptionsEnabled(){return process.env.GV_REQUIRE_SUBSCRIPTION==='1';}
+let signInRequired=true;
+export function subscriptionsEnabled(){return signInRequired;}
+// Offline tests only: lets the older scanner tests run without an account. No environment setting or request can reach it.
+export function setSignInRequiredForTests(on){signInRequired=on!==false;}
+// Checkout is OFF unless GV_CHECKOUT is exactly "1", even when every Stripe key is present.
+export function checkoutEnabled(){return process.env.GV_CHECKOUT==='1'&&Boolean(process.env.STRIPE_SECRET_KEY&&process.env.STRIPE_PRICE_ID);}
+// Only the confirmation time Supabase Auth itself records counts. user_metadata is editable by the user, so it is never read.
+export function emailConfirmed(user){
+  return Boolean(user?.email)&&user.is_anonymous!==true&&Number.isFinite(Date.parse(user.email_confirmed_at||''));
+}
+// Free scans are OFF unless GV_FREE_SCANS is exactly "1". The database's gv_reserve_scan may grant free scans
+// to accounts without a plan, so while this is off such accounts must be refused BEFORE that function is called.
+export function freeScansEnabled(){return process.env.GV_FREE_SCANS==='1';}
+// Same values as gv_reserve_scan, which does the enforcing; used here for display only.
+export const FREE_SCAN_LIMIT=4;
+export const FREE_SCAN_PERIOD_START='2000-01-01T00:00:00Z';
+export function entitlementActive(plan,now=Date.now()){
+  const start=plan?.period_start?Date.parse(plan.period_start):NaN,end=plan?.period_end?Date.parse(plan.period_end):NaN;
+  return ['active','trialing'].includes(plan?.status)&&Number.isFinite(start)&&Number.isFinite(end)&&start<=now&&end>now;
+}
+// How many scans an account was explicitly given for its current period; 0 = none. "Unlimited" is never accepted: an
+// account scans only with a whole-number limit above zero, which gv_reserve_scan then enforces in the database.
+export function explicitScanLimit(plan){
+  const n=Number(plan?.scan_limit);
+  return entitlementActive(plan)&&plan.unlimited_scans!==true&&Number.isSafeInteger(n)&&n>0?n:0;
+}
+// The one rule for who may scan, checked before any photo is read, claim is made or paid request is sent.
+// Returns {member} or {refusal:{status,body}}. Anything that cannot be checked is a refusal.
+export async function scanAccess(req){
+  const refuse=(status,code,error)=>({refusal:{status,body:{code,error}}});
+  const member=await authenticatedUser(req);
+  if(!member)return refuse(401,'sign_in_required','Sign in to scan cards.');
+  if(!emailConfirmed(member))return refuse(403,'email_unconfirmed','Confirm your email address before scanning. Check your inbox for the confirmation link.');
+  let plan;
+  try{plan=await entitlement(member.id);}
+  catch(e){
+    console.error('Scan access check failed',e?.message);
+    return refuse(503,'account_check_unavailable','Your account could not be checked, so the scan was not started. Please try again later.');
+  }
+  // An account with a current plan is judged by that plan alone; free scans are only for accounts without one.
+  if(entitlementActive(plan)?!explicitScanLimit(plan):!freeScansEnabled())
+    return refuse(402,'no_active_plan','Scanning is not open for your account yet. No scan was used.');
+  return {member};
+}

@@ -53,7 +53,12 @@ function readCa(ca) {
 // Returns a counter { take(kind) } or null (= no counter: every paid request refused).
 // env.GV_SPEND_COUNTER_PASSWORD: the restricted login's password (set only where a counter is approved).
 // target/ca given explicitly (tests) are used as given; otherwise they come from counterTargetFromEnv(env).
+// env.GV_OPENAI_USD_CAP === "on" (2026-12-17, offline): every OpenAI take goes through the daily DOLLAR cap
+// (database/openai-usd-cap.sql) with the request's worst-case reservation; without a valid reservation it is refused.
+// Any other value: unchanged behaviour (request limit only), EXCEPT on a production deployment, where the dollar cap is
+// always on (2026-12-26): a missing setting can never mean "no dollar cap". Without the SQL every request is refused.
 export function counterFromEnv(env = process.env, { target = undefined, ca = undefined, loadPg = () => import("pg") } = {}) {
+  const usdCap = env.GV_OPENAI_USD_CAP === "on" || env.VERCEL_ENV === "production";
   const password = env.GV_SPEND_COUNTER_PASSWORD;
   if (typeof password !== "string" || !password) return null;
   if (target === undefined) {
@@ -81,14 +86,26 @@ export function counterFromEnv(env = process.env, { target = undefined, ca = und
   })().catch((e) => { poolPromise = null; throw e; }));
   return {
     async close() { const p = poolPromise ? await poolPromise.catch(() => null) : null; poolPromise = null; pool = null; if (p) await p.end().catch(() => {}); },
-    async take(kind) {
-      const sql = kind === "openai" ? "select public.gv_take_openai() as r"
-        : kind === "cardsight" || kind === "thecardapi" ? "select public.gv_take_billable($1) as r" : null;
-      if (!sql) return { ok: false, reason: "bad_kind" };
+    usdCap,
+    async take(kind, opts = {}) {
+      let sql, args;
+      if (kind === "openai" && usdCap) {
+        const m = opts?.reserveMicroUsd;
+        if (!Number.isInteger(m) || m < 1 || m > 500000) return { ok: false, reason: "no_reservation" };
+        sql = "select public.gv_take_openai_usd($1::bigint) as r"; args = [m];
+      } else if (kind === "openai") { sql = "select public.gv_take_openai() as r"; args = []; }
+      else if (kind === "cardsight" || kind === "thecardapi") { sql = "select public.gv_take_billable($1) as r"; args = [kind]; }
+      else return { ok: false, reason: "bad_kind" };
       const p = await getPool();
-      const out = await p.query(sql, kind === "openai" ? [] : [kind]);
+      const out = await p.query(sql, args);
       const r = out?.rows?.[0]?.r;
       return r && typeof r === "object" ? r : { ok: false, reason: "malformed" };
+    },
+    async settleOpenaiUsd(reservation, actualMicroUsd) {
+      if (!usdCap || !/^[0-9a-f-]{36}$/.test(String(reservation)) || !Number.isInteger(actualMicroUsd) || actualMicroUsd < 0) return false;
+      const p = await getPool();
+      const out = await p.query("select public.gv_settle_openai_usd($1::uuid, $2::bigint) as r", [reservation, actualMicroUsd]);
+      return out?.rows?.[0]?.r === true;
     },
     // Duplicate-scan claims (database/scan-claims.sql, PROPOSED 2026-12-09): same restricted login, same pool.
     // v2 (2026-12-10): owner token + lease. finish/release/renew send the token; the database changes the claim only

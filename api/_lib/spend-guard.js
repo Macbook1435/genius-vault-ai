@@ -57,7 +57,8 @@ export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = resolveCounter
   return {
     stop(reason = "scan_stopped") { if (!stopped) stopped = String(reason); },
     get stoppedReason() { return stopped; },
-    async take(kind, attemptKind) {
+    // opts.reserveMicroUsd (OpenAI dollar cap, 2026-12-17): the request's worst-case cost, handed to the counter.
+    async take(kind, attemptKind, opts = undefined) {
       if (stopped) return deny(kind, attemptKind, stopped);
       if (deadlineAt !== null && !(now() < deadlineAt)) return deny(kind, attemptKind, "scan_deadline");
       if (!DAILY_KINDS.includes(kind)) return deny(kind, attemptKind, "unknown_kind");
@@ -69,21 +70,33 @@ export function createSpendGuard({ caps = ATTEMPT_CAPS, counter = resolveCounter
       const env = typeof expectEnvironment === "string" ? expectEnvironment.trim() : "";
       if (!env) return deny(kind, attemptKind, "spend_environment_not_set");
       let r;
-      try { r = await withTimeout(Promise.resolve().then(() => counter.take(kind)), STORE_TIMEOUT_MS); }
+      try { r = await withTimeout(Promise.resolve().then(() => (opts === undefined ? counter.take(kind) : counter.take(kind, opts))), STORE_TIMEOUT_MS); }
       catch { return deny(kind, attemptKind, "daily_counter_error"); }
       if (!r || typeof r !== "object" || r.ok !== true) {
-        const reason = r?.reason === "disabled" ? "daily_counter_disabled" : r?.reason === "limit" ? "daily_limit_reached" : "daily_counter_refused";
+        const reason = r?.reason === "disabled" ? "daily_counter_disabled" : r?.reason === "limit" ? "daily_limit_reached"
+          : r?.reason === "usd_limit" ? "daily_usd_limit_reached" : r?.reason === "no_reservation" || r?.reason === "bad_reservation" ? "usd_reservation_refused"
+          : "daily_counter_refused";
         return deny(kind, attemptKind, reason);
       }
       if (r.environment !== env) return deny(kind, attemptKind, "daily_counter_wrong_environment");
       // The counter answer took time: re-check so a scan stopped or out of time meanwhile sends nothing (the unit stays taken).
       if (stopped) return deny(kind, attemptKind, stopped);
       if (deadlineAt !== null && !(now() < deadlineAt)) return deny(kind, attemptKind, "scan_deadline");
-      log.push({ kind, attemptKind, allowed: true, reason: null });
-      return { allowed: true, reason: null };
+      log.push({ kind, attemptKind, allowed: true, reason: null, reservedMicroUsd: Number.isInteger(r.reserved_micro) ? r.reserved_micro : null });
+      // The answer keeps its old shape; the dollar reservation id is added only when the counter gave one.
+      return typeof r.reservation === "string" ? { allowed: true, reason: null, reservation: r.reservation } : { allowed: true, reason: null };
+    },
+    // Gives back the unspent part of one dollar reservation after OpenAI reported its usage. Best effort: a failure
+    // only leaves the full worst case counted (errs toward stopping early). Never allows anything.
+    async settle(reservation, actualMicroUsd) {
+      if (typeof reservation !== "string" || !Number.isInteger(actualMicroUsd) || actualMicroUsd < 0) return false;
+      if (!counter || typeof counter.settleOpenaiUsd !== "function") return false;
+      try { return (await withTimeout(Promise.resolve().then(() => counter.settleOpenaiUsd(reservation, actualMicroUsd)), STORE_TIMEOUT_MS)) === true; }
+      catch { return false; }
     },
     snapshot() {
       return { attempts: { ...used }, sent: log.filter((x) => x.allowed).length,
+        reservedMicroUsd: log.reduce((a, x) => a + (Number.isInteger(x.reservedMicroUsd) ? x.reservedMicroUsd : 0), 0),
         refused: log.filter((x) => !x.allowed).map((x) => `${x.attemptKind}:${x.reason}`) };
     },
   };
@@ -95,12 +108,14 @@ export function runWithSpendGuard(guard, fn) { return context.run(guard, fn); }
 export function currentSpendGuard() { return context.getStore() || null; }
 
 // Called immediately before each paid request is sent. Throws (code "spend_refused") so the request is not sent.
-export async function requireSpend(kind, attemptKind) {
+// Returns the guard's answer (with the dollar reservation id when the dollar cap is on).
+export async function requireSpend(kind, attemptKind, opts = undefined) {
   const g = currentSpendGuard();
-  const r = g ? await g.take(kind, attemptKind) : { allowed: false, reason: "no_spend_guard" };
+  const r = g ? await g.take(kind, attemptKind, opts) : { allowed: false, reason: "no_spend_guard" };
   if (!r.allowed) {
     const e = new Error(`Paid request not sent (${r.reason}).`);
     e.code = "spend_refused"; e.reason = r.reason;
     throw e;
   }
+  return r;
 }

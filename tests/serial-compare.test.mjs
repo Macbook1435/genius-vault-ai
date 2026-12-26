@@ -263,3 +263,100 @@ test("killed at any moment: every request already sent is counted in the saved f
   const counts = sentAtSave.map(([, c]) => c);
   for (let n = 1; n <= sent; n++) assert.ok(counts.includes(n), `a save counted request ${n} before or as it was sent`);
 });
+
+// ---------- Model-migration comparison (offline 2026-12-17): today's pair (h3) vs gpt-6-luna + gpt-6.1-terra ----------
+import { PAIR_VERSIONS, GPT6_MODELS, REASONING_ALLOWANCE } from "../tools/serial-compare/compare.mjs";
+
+test("compare-models dry run: h3 uses today's pair, h3_gpt6 uses luna+terra with reasoning fields; same agreement rule", async () => {
+  const dir = await cardsDir(2);
+  const client = fake(agree);
+  const budget = createBudget();
+  const out = await runComparison({ cardsDir: dir, client, budget, versions: PAIR_VERSIONS });
+  assert.deepEqual(out.versions, ["h3", "h3_gpt6"]);
+  assert.deepEqual(out.models, { h3: { ...MODELS }, h3_gpt6: { ...GPT6_MODELS } });
+  assert.deepEqual(out.cards.map((c) => c.order), [["h3", "h3_gpt6"], ["h3_gpt6", "h3"]]);
+  for (const c of out.cards) for (const v of PAIR_VERSIONS) { assert.equal(c.versions[v].serial, "7/25"); assert.equal(c.versions[v].attempts, 2); }
+  const gpt6 = client.calls.filter((p) => ["gpt-6-luna", "gpt-6.1-terra"].includes(p.model));
+  const old = client.calls.filter((p) => ["gpt-4o-mini", "gpt-4o"].includes(p.model));
+  assert.equal(gpt6.length, 4); assert.equal(old.length, 4);
+  for (const p of gpt6) { assert.equal(p.max_tokens, undefined); assert.equal(p.reasoning_effort, "low"); assert.equal(p.max_completion_tokens, 180 + REASONING_ALLOWANCE); }
+  for (const p of old) { assert.equal(p.max_tokens, 180); assert.equal(p.reasoning_effort, undefined); assert.equal(p.max_completion_tokens, undefined); }
+  assert.equal(budget.state.attempts, client.calls.length);
+});
+
+test("compare-models: disagreement between luna and terra is never accepted", async () => {
+  const dir = await cardsDir(1);
+  const client = fake((p) => answer({ stampedSerial: p.model === "gpt-6-luna" ? "15/49" : "35/49", stampedSerialSide: "front", stampedSerialAppearance: "foil", isDate: false }));
+  const out = await runComparison({ cardsDir: dir, client, budget: createBudget(), versions: PAIR_VERSIONS });
+  assert.equal(out.cards[0].versions.h3_gpt6.serial, null);
+  assert.ok(out.cards[0].versions.h3_gpt6.rounds.every((r) => r.decision === null && /disagree/.test(r.reason)));
+});
+
+test("compare-models: a model outside a version's pair is refused before sending; unknown version sets refused", async () => {
+  const { makeAsk } = await import("../tools/serial-compare/compare.mjs");
+  const client = fake(agree);
+  const ask = makeAsk({ client, budget: createBudget(), log: [], models: GPT6_MODELS });
+  await assert.rejects(ask({ model: "gpt-4o", prompt: "x", name: "r", schema: {}, frontImage: null, backImage: null, maxTokens: 10 }), /not allowed/);
+  assert.equal(client.calls.length, 0);
+  await assert.rejects(runComparison({ cardsDir: await cardsDir(1), client, budget: createBudget(), versions: ["h3", "evil"] }), /unknown version set/);
+});
+
+test("compare-models: worst-case reservation for gpt-6 models uses 30,000 tokens per image + reasoning allowance", async () => {
+  const c = await attemptCost({ model: "gpt-6.1-terra", images: ["a", "b"], prompt: "", schema: null, maxTokens: 180 });
+  assert.ok(Math.abs(c - ((60000 + 2) * 1.0 + (180 + REASONING_ALLOWANCE) * 5.0) / 1e6) < 1e-9);
+});
+
+test("score: model-migration results use today's pair as the baseline", () => {
+  const results = { versions: ["h3", "h3_gpt6"], cards: [{ id: "g", versions: { h3: { serial: "35/49" }, h3_gpt6: { serial: "35/49" } } },
+    { id: "b", versions: { h3: { serial: null }, h3_gpt6: { serial: "3/10" } } }] };
+  const s = scoreRun(results, { g: { numbered: true, serial: "35/49" }, b: { numbered: false, serial: null } });
+  assert.equal(s.baseline, "h3"); assert.equal(s.candidate, "h3_gpt6");
+  assert.equal(s.h3_gpt6.wrong, 1); assert.equal(s.h3_gpt6.pass, false); assert.equal(s.candidateAtLeastAsGood, false);
+});
+
+test("new-readers-only: only luna+terra are called; scoring has no in-file baseline", async () => {
+  const { NEW_ONLY_VERSIONS } = await import("../tools/serial-compare/compare.mjs");
+  const dir = await cardsDir(1);
+  const client = fake(agree);
+  const out = await runComparison({ cardsDir: dir, client, budget: createBudget(), versions: NEW_ONLY_VERSIONS });
+  assert.deepEqual(out.versions, ["h3_gpt6"]);
+  assert.deepEqual([...new Set(client.calls.map((p) => p.model))].sort(), ["gpt-6-luna", "gpt-6.1-terra"]);
+  const s = scoreRun(out, { [out.cards[0].id]: { numbered: true, serial: "7/25" } });
+  assert.equal(s.baseline, null); assert.equal(s.candidate, "h3_gpt6"); assert.equal(s.h3_gpt6.correct, 1); assert.equal(s.candidateAtLeastAsGood, null);
+});
+
+// ---------- Token limits aligned with the scanner + measured usage (2026-12-17, offline) ----------
+test("benchmark sends exactly the scanner's request fields (requestParams) for every model", async () => {
+  const { requestParams } = await import("../api/_lib/ai-models.js");
+  const { makeAsk } = await import("../tools/serial-compare/compare.mjs");
+  for (const [models, model] of [[MODELS, "gpt-4o-mini"], [MODELS, "gpt-4o"], [GPT6_MODELS, "gpt-6-luna"], [GPT6_MODELS, "gpt-6.1-terra"]]) {
+    const client = fake(agree);
+    await makeAsk({ client, budget: createBudget(), log: [], models })({ model, prompt: "p", name: "n", schema: {}, frontImage: null, backImage: null, maxTokens: 180 });
+    const p = client.calls[0];
+    const want = requestParams(model, 180, { OPENAI_REASONING_EFFORT: "low" });
+    for (const k of ["max_tokens", "max_completion_tokens", "reasoning_effort"]) assert.equal(p[k], want[k], `${model} ${k}`);
+  }
+});
+
+test("actual usage: tokens and real cost recorded per request and totalled; missing usage counted, never guessed", async () => {
+  const { makeAsk, tokenUsage, actualCost } = await import("../tools/serial-compare/compare.mjs");
+  const usage = { prompt_tokens: 5000, completion_tokens: 300, prompt_tokens_details: { cached_tokens: 1000 }, completion_tokens_details: { reasoning_tokens: 250 } };
+  let n = 0;
+  const client = fake(() => (++n === 1 ? { ...agree(), usage } : agree()));
+  const budget = createBudget(); const log = [];
+  const ask = makeAsk({ client, budget, log, models: GPT6_MODELS });
+  const q = { model: "gpt-6.1-terra", prompt: "p", name: "n", schema: {}, frontImage: null, backImage: null, maxTokens: 180 };
+  await ask(q); await ask(q);
+  const want = (4000 * 1.0 + 1000 * 0.05 + 300 * 5.0) / 1e6;
+  assert.deepEqual(log[0].usage, { input: 5000, cachedInput: 1000, output: 300, reasoning: 250 });
+  assert.ok(Math.abs(log[0].actualUsd - want) < 1e-12);
+  assert.equal(log[1].usage, null); assert.equal(log[1].actualUsd, null);
+  assert.equal(budget.state.answeredWithUsage, 1); assert.equal(budget.state.answeredWithoutUsage, 1);
+  assert.ok(Math.abs(budget.state.actualUsd - want) < 1e-12);
+  assert.deepEqual(budget.state.tokens, { input: 5000, cachedInput: 1000, output: 300, reasoning: 250 });
+  assert.equal(tokenUsage({ prompt_tokens: -1, completion_tokens: 3 }), null);
+  assert.equal(tokenUsage({ prompt_tokens: "9", completion_tokens: 3 }), null);
+  assert.ok(Math.abs(actualCost("gpt-6-luna", { input: 1e6, cachedInput: 0, output: 0, reasoning: 0 }) - 0.1) < 1e-12);
+  // The ceiling is still enforced on the worst-case reservation, never on the (smaller) actual cost.
+  assert.ok(budget.state.reservedUsd > budget.state.actualUsd);
+});

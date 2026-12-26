@@ -1,4 +1,4 @@
-import { authenticatedUser, reserveScan, releaseScan, subscriptionsEnabled } from "./_lib/subscriptions.js";
+import { reserveScan, releaseScan, scanAccess, subscriptionsEnabled } from "./_lib/subscriptions.js";
 import formidable from "formidable";
 import { randomUUID } from "node:crypto";
 import fs from "fs";
@@ -12,6 +12,7 @@ import { promptExamples } from "./_lib/prompt-examples.js";
 import { runPipelineV2, pipelineV2Mode, v2Extras } from "./_lib/pipeline-v2.js";
 import { visionModels, assertAllowedModel, ALLOWED_VISION_MODELS, refusalReason, requestParams } from "./_lib/ai-models.js";
 import { writeScanLog, countApiCalls } from "./_lib/scan-log.js";
+import { worstCaseMicroUsd, actualMicroUsd } from "./_lib/openai-cost.js";
 import { cardApiConfigured, fetchCardApiSales } from "./_lib/cardapi-sales.js";
 import { clearStampSide, diagSerial, diagSide, readSerialFromPhotos, serialValue } from "./_lib/serial-photo.js";
 import { readCopyrightCloseup } from "./_lib/copyright-closeup.js";
@@ -975,13 +976,17 @@ function openaiRequestCounts(guard) {
   if (!g) return { openaiAttempts: null, openaiAuthorized: null, openaiRefused: null, openaiResponded: null, openaiNoResponse: null };
   const refused = (g.refused || []).filter((r) => r.startsWith("A:openai:"));
   const attempts = g.attempts?.["A:openai"] ?? 0;
-  const st = openaiStats.get(guard) || { responded: 0, noResponse: 0, errorStatuses: [] };
+  const st = openaiStats.get(guard) || { responded: 0, noResponse: 0, errorStatuses: [], actualMicroUsd: 0, withUsage: 0, tokensIn: 0, tokensOut: 0 };
   return { openaiAttempts: attempts, openaiAuthorized: attempts - refused.length, openaiRefused: refused,
-    openaiResponded: st.responded, openaiNoResponse: st.noResponse, openaiErrorStatuses: st.errorStatuses.slice(0, 10) };
+    openaiResponded: st.responded, openaiNoResponse: st.noResponse, openaiErrorStatuses: st.errorStatuses.slice(0, 10),
+    // Dollar cap (2026-12-17): worst case reserved by the counter vs actual from OpenAI's usage reports (numbers only).
+    openaiReservedMicroUsd: g.reservedMicroUsd ?? 0, openaiActualMicroUsd: st.actualMicroUsd ?? 0,
+    openaiAnsweredWithUsage: st.withUsage ?? 0, openaiTokensIn: st.tokensIn ?? 0, openaiTokensOut: st.tokensOut ?? 0,
+    openaiOverReservation: st.overReservation ?? 0, openaiOtherTier: st.otherTier ?? 0 };
 }
 function openaiStatsFor(guard) {
   if (!guard) return null;
-  if (!openaiStats.has(guard)) openaiStats.set(guard, { responded: 0, noResponse: 0, errorStatuses: [] });
+  if (!openaiStats.has(guard)) openaiStats.set(guard, { responded: 0, noResponse: 0, errorStatuses: [], actualMicroUsd: 0, withUsage: 0, tokensIn: 0, tokensOut: 0 });
   return openaiStats.get(guard);
 }
 
@@ -1000,11 +1005,15 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
     content.push({ type: "image_url", image_url: { url: backImage, detail: "high" } });
   }
   for (const url of extraImages || []) content.push({ type: "image_url", image_url: { url, detail: "high" } });
+  // Worst-case cost of this request, reserved against the daily dollar cap before sending (2026-12-17). Uses the same
+  // token limit the request is sent with; throws (nothing sent) for a model without a price.
+  const reserveMicroUsd = worstCaseMicroUsd({ model, imageCount: content.length - 1,
+    textChars: String(prompt).length + JSON.stringify(schema || {}).length, maxTokens });
 
   // Spending guard (2026-12-08): each attempt, retries included, takes a per-scan and a daily unit first.
   const call = async () => {
     const client = getOpenAI(); // no key -> "provider unavailable" BEFORE any spending unit is taken (2026-12-09)
-    await requireSpend("openai", "A:openai");
+    const granted = await requireSpend("openai", "A:openai", { reserveMicroUsd });
     // Diagnostics only (2026-12-12): after the guard authorized the request, record whether OpenAI answered.
     // An HTTP status (success or error) proves the request reached OpenAI; a connection failure or timeout does
     // not tell us, so it is counted separately as "no response". Never changes what is sent or returned.
@@ -1017,6 +1026,18 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
         ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
       });
       if (stats) stats.responded += 1;
+      // Actual cost from OpenAI's usage report; the unspent part of the reservation is given back. No report ->
+      // nothing is given back (the full worst case stays counted).
+      const actual = actualMicroUsd(model, out?.usage);
+      if (actual !== null) {
+        if (stats) { stats.actualMicroUsd += actual; stats.withUsage += 1; stats.tokensIn += out.usage.prompt_tokens; stats.tokensOut += out.usage.completion_tokens; }
+        const g = currentSpendGuard();
+        // A real cost above the worst case would mean the estimate is wrong: never settled (keeps the reservation), counted.
+        // Same for an answer from a service tier other than OpenAI's standard one: its prices are not the ones used here.
+        if (out.service_tier && out.service_tier !== "default") { if (stats) stats.otherTier = (stats.otherTier || 0) + 1; }
+        else if (actual > reserveMicroUsd) { if (stats) stats.overReservation = (stats.overReservation || 0) + 1; }
+        else if (granted?.reservation && g?.settle) await g.settle(granted.reservation, actual);
+      }
       return out;
     } catch (e) {
       if (stats) { if (Number.isInteger(e?.status)) { stats.responded += 1; stats.errorStatuses.push(e.status); } else stats.noResponse += 1; }
@@ -1686,10 +1707,9 @@ async function scanHandler(req, res) {
     }
 
     // Authenticate up front; reserve allowance only after a usable photo arrives.
-    const member = subscriptionsEnabled() ? await authenticatedUser(req) : null;
-    if (subscriptionsEnabled() && !member) {
-      return res.status(401).json({ error: "Sign in to scan cards." });
-    }
+    const access = subscriptionsEnabled() ? await scanAccess(req) : { member: null };
+    if (access.refusal) return res.status(access.refusal.status).json(access.refusal.body);
+    const member = access.member;
 
     const { files, fields: formFields } = await parseForm(req);
     // Pipeline v2: "off" (default, today's scanner), "shadow" (test only: runs v2 next to

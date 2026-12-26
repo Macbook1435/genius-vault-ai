@@ -25,7 +25,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 
 const MANAGED = ['GV_SCAN_DRY_RUN', 'VERCEL_ENV', 'VERCEL_GIT_COMMIT_REF', 'SUPABASE_URL', 'SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY', 'GV_REQUIRE_SUBSCRIPTION', 'GV_PRICE_LOOKUPS', ...PAID_PROVIDER_KEYS];
+  'SUPABASE_SERVICE_ROLE_KEY', 'GV_PRICE_LOOKUPS', ...PAID_PROVIDER_KEYS];
 function useEnv(values) {
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, values);
@@ -35,8 +35,7 @@ function useEnv(values) {
 }
 const DB = { SUPABASE_URL: `https://${DRY_RUN_SUPABASE_HOST}`, SUPABASE_ANON_KEY: 'test-anon-placeholder',
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-placeholder' };
-const DRY_RUN_ENV = { ...DB, GV_SCAN_DRY_RUN: '1', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'test/pricing-gate',
-  GV_REQUIRE_SUBSCRIPTION: '1' };
+const DRY_RUN_ENV = { ...DB, GV_SCAN_DRY_RUN: '1', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'test/pricing-gate' };
 const CARD = '11111111-1111-4111-8111-111111111111';
 
 useEnv({});
@@ -61,14 +60,14 @@ test('/api/generate no longer exists and nothing in the app calls it', () => {
 });
 
 test('parallel-comps: signed out is rejected before any CardSight request', async () => {
-  useEnv({ ...DB, GV_REQUIRE_SUBSCRIPTION: '1', CARDSIGHT_API_KEY: 'cs-placeholder' });
+  useEnv({ ...DB, CARDSIGHT_API_KEY: 'cs-placeholder' });
   const res = await comps();
   assert.equal(res.statusCode, 401);
   assert.equal(fetches.length + sockets.length, 0);
 });
 
 test('parallel-comps: an invalid session is rejected; only the isolated DB is asked', async () => {
-  useEnv({ ...DB, GV_REQUIRE_SUBSCRIPTION: '1', CARDSIGHT_API_KEY: 'cs-placeholder' });
+  useEnv({ ...DB, CARDSIGHT_API_KEY: 'cs-placeholder' });
   const res = await comps({ token: 'bad-session' });
   assert.equal(res.statusCode, 401);
   assert.ok(fetches.length >= 1 && noPaidHost(), JSON.stringify(fetches));
@@ -78,7 +77,7 @@ test('parallel-comps: an invalid session is rejected; only the isolated DB is as
 // The endpoint is retired, so a signed-in request now gets 410 even WITH a CardSight key, and no paid host is asked.
 test('parallel-comps: signed in gets 410 (retired) with no paid request, even with a CardSight key', async () => {
   for (const extra of [{}, { CARDSIGHT_API_KEY: 'cs-placeholder' }]) {
-    useEnv({ ...DB, GV_REQUIRE_SUBSCRIPTION: '1', ...extra });
+    useEnv({ ...DB, ...extra });
     db = { '/auth/v1/user': { id: '00000000-0000-4000-8000-000000000001' } };
     for (const query of [{ cardId: CARD, options: '1' }, { cardId: CARD, parallelId: 'null' }]) {
       const res = await comps({ token: 'test-session', query });
@@ -88,10 +87,11 @@ test('parallel-comps: signed in gets 410 (retired) with no paid request, even wi
   }
 });
 
-test('parallel-comps: enforcement off still gets 410 and contacts nothing', async () => {
+// Changed 2026-12-25: sign-in can no longer be switched off, so a visitor with no settings at all gets 401, not 410.
+test('parallel-comps: with no settings at all, signed out is still rejected and contacts nothing', async () => {
   useEnv({ CARDSIGHT_API_KEY: 'cs-placeholder' });
   const res = await comps({ query: { cardId: CARD, parallelId: 'null' } });
-  assert.equal(res.statusCode, 410);
+  assert.equal(res.statusCode, 401);
   assert.equal(fetches.length + sockets.length, 0);
 });
 
