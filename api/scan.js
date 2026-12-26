@@ -1,4 +1,4 @@
-import { authenticatedUser, reserveScan, releaseScan, subscriptionsEnabled } from "./_lib/subscriptions.js";
+import { reserveScan, releaseScan, scanAccess, subscriptionsEnabled } from "./_lib/subscriptions.js";
 import formidable from "formidable";
 import { randomUUID } from "node:crypto";
 import fs from "fs";
@@ -1686,10 +1686,9 @@ async function scanHandler(req, res) {
     }
 
     // Authenticate up front; reserve allowance only after a usable photo arrives.
-    const member = subscriptionsEnabled() ? await authenticatedUser(req) : null;
-    if (subscriptionsEnabled() && !member) {
-      return res.status(401).json({ error: "Sign in to scan cards." });
-    }
+    const access = subscriptionsEnabled() ? await scanAccess(req) : { member: null };
+    if (access.refusal) return res.status(access.refusal.status).json(access.refusal.body);
+    const member = access.member;
 
     const { files, fields: formFields } = await parseForm(req);
     // Pipeline v2: "off" (default, today's scanner), "shadow" (test only: runs v2 next to

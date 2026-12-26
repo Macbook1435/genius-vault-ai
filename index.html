@@ -59,16 +59,17 @@
 @media(max-width:650px){nav{flex-wrap:wrap;padding-inline:10px}nav button{flex:1 1 auto;padding:9px 12px;white-space:normal}.catalog-filters label{min-width:0;flex-basis:100%}.catalog-product{overflow-wrap:anywhere}}
 .scan-status{margin:0 0 14px;padding:14px 16px;border-radius:12px;background:#e8f5ec;color:#14532d;font-size:1.05rem;font-weight:700;border:1px solid #9fd5b0}
 </style><link rel="stylesheet" href="/assets/vault-theme.css"></head><body><div id="gvEntrance" class="gv-entrance" role="dialog" aria-modal="true" aria-label="Genius Vault AI" hidden><div><svg width="56" height="36" viewBox="0 0 56 36" aria-hidden="true" style="margin-bottom:6px"><path d="M4 32 L8 8 L18 20 L28 4 L38 20 L48 8 L52 32 Z" fill="none" stroke="#C9D3DE" stroke-width="2.5" stroke-linejoin="round"/><circle cx="28" cy="4" r="2.5" fill="#5FB4FF"/><circle cx="8" cy="8" r="2" fill="#5FB4FF"/><circle cx="48" cy="8" r="2" fill="#5FB4FF"/><line x1="6" y1="28" x2="50" y2="28" stroke="#5FB4FF" stroke-width="2"/></svg><div class="gv-big">GENIUS</div><div class="gv-sub">VAULT <b>AI</b></div></div><div style="width:100%;display:flex;flex-direction:column;align-items:center"><div class="gv-tag">THE COLLECTOR'S<br>INTELLIGENCE VAULT</div><button type="button" id="gvUnlock">TAP TO UNLOCK</button></div></div><header><div class="brand"><svg width="40" height="26" viewBox="0 0 56 36" aria-hidden="true"><path d="M4 32 L8 8 L18 20 L28 4 L38 20 L48 8 L52 32 Z" fill="none" stroke="#C9D3DE" stroke-width="2.5" stroke-linejoin="round"/><circle cx="28" cy="4" r="2.5" fill="#5FB4FF"/><line x1="6" y1="28" x2="50" y2="28" stroke="#5FB4FF" stroke-width="2"/></svg><div><span class="gv-wordmark">GENIUS VAULT <b>AI</b></span><small>BY KOOLLICKS VAULT</small></div></div><span class="private">Your cards. Your next move.</span></header><nav aria-label="Main"><button data-view="scanner" class="selected" onclick="switchView('scanner')">Scanner</button><button data-view="collection" onclick="switchView('collection')">My collection <span id="collectionCount">0</span></button><button data-view="catalog" onclick="switchView('catalog')">Checklist coverage</button></nav><section id="memberPanel" class="member-dashboard" aria-labelledby="memberTitle">
-<div class="member-head"><div><span class="eyebrow">CUSTOMER ACCOUNTS</span><h2 id="memberTitle">Genius Vault Unlimited</h2><p id="memberStatus" role="status">Unlimited card scans planned at a competitive monthly rate. Membership signup and payment are not open yet.</p></div><span id="memberState" class="member-state">Coming soon</span></div><p class="member-offer"><strong>Unlimited scanning. One simple monthly membership.</strong> No monthly scan-count cap on an active unlimited plan. Pricing will be confirmed after live scan-cost testing; reasonable anti-abuse protections may apply and will be disclosed before launch.</p>
+<div class="member-head"><div><span class="eyebrow">CUSTOMER ACCOUNTS</span><h2 id="memberTitle">Your account</h2><p id="memberStatus" role="status">Look around freely. Scanning needs an account with a confirmed email.</p></div><span id="memberState" class="member-state">Coming soon</span></div><p class="member-offer"><strong>Creating an account is free.</strong> Scanning is not open to every account yet. Memberships are not on sale, and nothing is charged.</p>
 <div class="member-stats" aria-label="Membership overview">
 <div class="member-stat"><small>YOUR PLAN</small><strong id="memberPlan">Not activated</strong><span id="memberPeriod">Billing is not connected</span></div>
-<div class="member-stat"><small>SCANNING ACCESS</small><strong id="memberRemaining">Unlimited planned</strong><span id="memberUsed">Not active yet</span></div>
-<div class="member-stat"><small>PAYMENTS</small><strong id="memberBilling">Not accepting payments</strong><span id="memberBillingNote">Stripe connection and testing pending</span></div>
+<div class="member-stat"><small>SCANNING ACCESS</small><strong id="memberRemaining">Account needed</strong><span id="memberUsed">Sign in to see your scans</span></div>
+<div class="member-stat"><small>PAYMENTS</small><strong id="memberBilling">Not accepting payments</strong><span id="memberBillingNote">Memberships are not on sale yet</span></div>
 </div>
 <div class="member-meter" id="memberMeter" hidden><div class="member-meter-track" role="progressbar" aria-label="Monthly scans used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="memberProgress"><div id="memberProgressFill"></div></div><p id="memberMeterLabel" class="muted"></p></div>
-<div id="memberLogin" hidden class="member-login"><label for="memberEmail">Email</label><input id="memberEmail" type="email" autocomplete="email" placeholder="you@example.com"><label for="memberPassword">Password</label><input id="memberPassword" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)"><div class="member-buttons"><button class="secondary" onclick="memberAuth('login')">Sign in</button><button class="secondary" onclick="memberAuth('signup')">Create account</button></div><p class="muted">Accounts must be confirmed before paid memberships can be activated.</p></div>
+<div id="memberLogin" hidden class="member-login"><label for="memberEmail">Email</label><input id="memberEmail" type="email" autocomplete="email" placeholder="you@example.com"><label for="memberPassword">Password</label><input id="memberPassword" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)"><div class="member-buttons"><button class="secondary" onclick="memberAuth('login')">Sign in</button><button class="secondary" onclick="memberAuth('signup')">Create account</button><button class="text-button" onclick="memberForgot()">Forgot password?</button></div><p class="muted">New accounts must confirm their email before scanning.</p></div>
+<form id="memberReset" hidden class="member-login" onsubmit="memberSetPassword(event)"><label for="memberNewPassword">New password</label><input id="memberNewPassword" type="password" autocomplete="new-password" minlength="6" required placeholder="At least 6 characters"><div class="member-buttons"><button class="secondary" type="submit">Save new password</button><button class="text-button" type="button" onclick="memberCancelReset()">Cancel</button></div></form>
 <div id="memberActions" hidden class="member-buttons"><button id="memberSubscribeButton" class="secondary" hidden onclick="memberCheckout()">Subscribe securely</button><button class="secondary" onclick="memberRefresh()">Refresh balance</button><button class="text-button" onclick="memberLogout()">Sign out</button></div>
-<p class="member-disclaimer" id="memberDisclaimer">This is a preview of the customer dashboard. No membership charge will be made until checkout is configured and approved for launch.</p>
+<p class="member-disclaimer" id="memberDisclaimer">No payments are being accepted.</p>
 </section><main><section id="scanner" class="view"><div class="heading"><div><span class="eyebrow">CARD INTELLIGENCE</span><h1>Know what’s in your hands.</h1><p class="muted">Identify the card. Check the sales. Make your next move.</p></div><button class="text-button" onclick="resetScan()">＋ Start a new scan</button></div><div class="workspace"><aside class="panel scanner"><div class="panel-head"><h2>Scan your card</h2><span class="step">01</span></div><p class="muted">Clear photos make a better match.</p><div class="photo-stage"><img id="preview" alt="Front of your card" style="display:none"><div class="placeholder"><div class="card-symbol">GV</div><small>Add the front of your card<br>Keep all four corners visible.</small></div></div><label for="imageUpload">Front photo</label><input type="file" id="imageUpload" accept="image/*" onchange="previewImage()"><div class="upload-row"><label for="backImageUpload">Back photo <small> · Recommended</small></label><input type="file" id="backImageUpload" accept="image/*" onchange="previewBackImage()"><img id="backPreview" alt="Back of your card" style="display:none"></div><details id="serialDetails"><summary>Add a serial-number close-up</summary><input aria-label="Serial-number photo" type="file" id="serialUpload" accept="image/*" onchange="previewSerialImage()"><img id="serialPreview" alt="Serial number close-up" style="display:none"></details><button id="scanButton" class="primary wide" onclick="aiScan()">Identify card</button><small style="display:block;text-align:center;margin-top:12px">Year · Set · Parallel · Sold comps</small></aside><section class="panel"><p id="scanStatus" class="scan-status" role="status" aria-live="polite" hidden></p><div class="panel-head"><div><h2 id="resultTitle">Card intelligence</h2><p id="resultSubtitle" class="muted">One card. A clearer picture.</p></div><span class="badge" id="resultBadge">Ready to scan</span></div><div id="emptyResult" class="empty">Your card details and market snapshot will appear here.</div><div id="resultBody" hidden><section id="accuracyDashboard" class="accuracy-dashboard" aria-labelledby="accuracyTitle"><h3 id="accuracyTitle">Accuracy dashboard</h3><p class="accuracy-intro">What the evidence confirms, what needs review, and what has not been verified.</p><div id="accuracyOverview" class="accuracy-overview"></div><div id="accuracyChecks" class="accuracy-checks"></div><p id="accuracyFooter" class="accuracy-footer"></p></section><div id="output"></div><div id="manualEntrySlot"></div><div id="parallelSlot"></div><div class="values"><div class="value"><small>RETURNED AUCTION MEDIAN</small><strong id="rawValue">—</strong><p id="rawDetail"></p></div><div class="value"><small>GRADE / SLAB</small><strong id="gradedValue">—</strong><p id="gradedDetail"></p></div></div><h3>Recent sold records</h3><p id="soldMatchSummary" class="muted"></p><div id="sales"></div><details class="review" id="soldAuditPanel" hidden><summary>Why some sold listings were excluded</summary><div id="soldAuditReasons"></div></details><div class="links"><a id="ebaySold" class="primary" target="_blank" rel="noopener noreferrer">View eBay sold listings ↗</a><a id="pointSold" class="secondary" target="_blank" rel="noopener noreferrer">130Point sales ↗</a></div><details class="review"><summary style="color:#5e7662">Search phrase and asking prices</summary><input id="searchCopyBox" aria-label="Sold-search phrase" type="text" readonly><button class="secondary" onclick="copySearchText()">Copy phrase</button><p id="activeAsks" class="muted"></p></details><details class="review"><summary style="color:#5e7662">Identity checks and condition review</summary><pre id="verification"></pre><p class="muted">Inspect centering, corners, edges and surface under good light. A photo does not establish a PSA grade; grading and graded value stay unavailable unless supported data is returned.</p></details></div><button id="saveCard" class="secondary wide" disabled onclick="saveCard()">＋ Save to my collection</button><small style="display:block;margin-top:8px;text-align:center">Saved on this browser and device.</small></section></div><div class="lower"><section class="panel"><span class="eyebrow">SHARE YOUR FIND</span><h2 style="margin:8px 0 16px">TikTok post</h2><button class="secondary" onclick="generateTikTok()">Create post + first comment</button><button class="text-button" onclick="copyText(document.getElementById('tiktokBox').textContent)">Copy</button><div class="result" id="tiktokBox">Your post will appear here.</div></section><section class="panel"><span class="eyebrow">READY TO LIST</span><h2 style="margin:8px 0 16px">eBay listing</h2><button class="secondary" onclick="generateEbay()">Create listing draft</button><button class="text-button" onclick="copyText(document.getElementById('ebayBox').textContent)">Copy</button><div class="result" id="ebayBox">Your listing will appear here.</div></section></div><section class="panel photo-lab" aria-labelledby="photoLabTitle"><span class="eyebrow">LISTING PHOTO STUDIO · LOCAL PREVIEW</span><h2 id="photoLabTitle">Prepare a listing photo</h2><p class="muted">Crop, straighten in 90° steps, and export a clean square JPG from a card photo. Your original is unchanged. This is a free browser tool, not CardSight CardMagic or an AI-generated image.</p><div class="photo-lab-controls"><label class="secondary photo-pick">Choose photo<input type="file" id="listingPhotoFile" accept="image/jpeg,image/png,image/webp" onchange="loadListingPhoto(event)" aria-label="Choose card photo"></label><label>Zoom <input type="range" id="listingZoom" min="100" max="300" value="100" oninput="drawListingPhoto()" aria-label="Listing crop zoom"></label><button class="secondary" id="listingAutoFrame" onclick="autoFrameListingPhoto()" disabled>Auto-frame card</button><label>Fine rotate <input type="range" id="listingFineRotate" min="-15" max="15" step="1" value="0" oninput="drawListingPhoto()" aria-label="Fine straightening angle"></label><output id="listingAngleValue" for="listingFineRotate">0°</output><button class="secondary" onclick="rotateListingPhoto()">Rotate 90°</button><button class="secondary" onclick="resetListingPhoto()">Reset crop</button><button id="listingDownload" class="primary" onclick="downloadListingPhoto()" disabled>Export JPG</button></div><canvas id="listingPhotoPreview" width="600" height="600" aria-label="Square listing photograph preview" role="img"></canvas><p id="listingPhotoStatus" class="muted" role="status">Select a photo to preview it. Images are processed on this device; no API credits needed.</p><div class="listing-corners" id="listingCorners" hidden><h3>Four corner close-ups</h3><p id="listingQuality" class="muted" role="status">Corner photo quality not assessed.</p><p class="muted">Preview crops from the original photo's detected card edges—not a grading report. Review each corner carefully; glare or an imperfect crop can hide damage.</p><div class="listing-corner-grid"><figure><canvas id="listingCornerTL" width="240" height="240" role="img" aria-label="Top-left corner close-up"></canvas><figcaption>Top left<small class="corner-quality" id="listingCornerQualityTL" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerTR" width="240" height="240" role="img" aria-label="Top-right corner close-up"></canvas><figcaption>Top right<small class="corner-quality" id="listingCornerQualityTR" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerBL" width="240" height="240" role="img" aria-label="Bottom-left corner close-up"></canvas><figcaption>Bottom left<small class="corner-quality" id="listingCornerQualityBL" aria-live="polite">Not assessed</small></figcaption></figure><figure><canvas id="listingCornerBR" width="240" height="240" role="img" aria-label="Bottom-right corner close-up"></canvas><figcaption>Bottom right<small class="corner-quality" id="listingCornerQualityBR" aria-live="polite">Not assessed</small></figcaption></figure></div><button class="secondary" id="listingCornerExport" onclick="downloadListingCorners()">Export corner collage JPG</button></div></section></section><section id="collection" class="view" hidden><div class="heading"><div><span class="eyebrow">MY COLLECTION</span><h1>Your corner of the hobby.</h1><p class="muted">Saved identifications and market snapshots from this device.</p></div><div class="member-buttons"><button class="secondary" onclick="exportCollection()">Export backup (JSON)</button><button class="secondary" onclick="exportCollectionCsv()">Export CSV</button><button class="secondary" onclick="document.getElementById('collectionRestoreFile').click()">Restore backup (JSON)</button><input id="collectionRestoreFile" type="file" accept=".json,application/json" hidden onchange="restoreCollectionBackup(event)"></div></div><p class="muted collection-backup-warning">Cards are stored only on this browser. Export a JSON backup regularly. Restoring a backup can add cards or replace your entire local collection; you will be asked before anything changes. CSV is for spreadsheets, not restoration.</p>
 <div class="collection-tools" aria-label="Collection filters"><input id="collectionSearch" type="search" placeholder="Search player, set, team or card number" aria-label="Search saved cards" oninput="renderCollection()"><select id="collectionFilter" aria-label="Filter saved cards" onchange="renderCollection()"><option value="all">All cards</option><option value="verified">Identity verified</option><option value="review">Needs review</option><option value="numbered">Numbered</option><option value="autograph">Autographs</option><option value="duplicates">Potential duplicates</option></select><select id="collectionSort" aria-label="Sort saved cards" onchange="renderCollection()"><option value="newest">Newest saved</option><option value="oldest">Oldest saved</option><option value="player">Player A–Z</option><option value="year">Newest card year</option></select></div><p id="collectionSummary" class="muted" aria-live="polite"></p><div id="collectionItems" class="panel"></div>
 <dialog id="collectionEditDialog" class="collection-dialog" aria-labelledby="collectionEditTitle"><form id="collectionEditForm" onsubmit="saveCollectionEdit(event)"><h2 id="collectionEditTitle">Edit saved card</h2><p class="muted">Manual corrections are labeled as user-edited, not independently verified.</p><input id="collectionEditId" type="hidden"><div class="collection-edit-grid"><label>Player<input id="collectionEditPlayer" maxlength="120" required></label><label>Year<input id="collectionEditYear" type="number" min="1880" max="2100"></label><label>Set<input id="collectionEditSet" maxlength="130"></label><label>Card number<input id="collectionEditNumber" maxlength="50"></label><label>Parallel<input id="collectionEditParallel" maxlength="100"></label><label>Stamped serial (e.g. 25/99)<input id="collectionEditSerial" maxlength="30"></label></div><div class="member-buttons"><button class="primary" type="submit">Save changes</button><button class="secondary" type="button" onclick="document.getElementById('collectionEditDialog').close()">Cancel</button></div></form></dialog></section><section id="catalog" class="view" hidden><div class="heading"><div><span class="eyebrow">ACCURACY RESEARCH</span><h1>Checklist coverage</h1><p class="muted">Explore which product releases, rookie subsets, autograph subsets, and variations our reference project covers. Counts describe catalog records, not confirmed card identifications.</p></div></div>
@@ -365,7 +366,8 @@ function scannerFileError(file,label){
 }
 function scanFailureMessage(status,data){
  const fromServer=typeof data?.error==='string'?data.error.trim():'';
- if(status===401)return 'Sign in again before scanning.';
+ if(status===401)return 'Sign in to scan this card.';
+ if(['email_unconfirmed','no_active_plan','account_check_unavailable'].includes(data?.code)&&fromServer)return fromServer.slice(0,250);
  if(status===413)return 'Photo upload is too large. Try smaller images.';
  if(status===429)return 'Too many requests right now. Wait briefly and try again.';
  if(status===409&&fromServer)return fromServer.slice(0,250); // duplicate scan: nothing was charged (2026-12-09)
@@ -377,6 +379,7 @@ function scanFailureMessage(status,data){
 }
 async function aiScan(extra=null) {
  const front=document.getElementById('imageUpload').files[0], back=document.getElementById('backImageUpload').files[0], serial=document.getElementById('serialUpload').files[0];
+ if(gvMemberConfig&&!gvMemberToken){memberAskSignIn();return;} // the server enforces this; asking here saves an upload
  if(!front){notice('Add a front photo first.');return;}
  for(const [file,label] of [[front,'Front photo'],[back,'Back photo'],[serial,'Serial close-up']]){
   const error=scannerFileError(file,label);
@@ -405,6 +408,11 @@ async function aiScan(extra=null) {
  const raw=await response.text();let data;
  try{data=JSON.parse(raw);}catch{throw new Error(response.ok?'The scanner returned an unreadable response. Please try again.':scanFailureMessage(response.status,null));}
  if(response.status===409&&data?.duplicate?.reason==='recent_duplicate'&&!(extra&&extra.allowRepeat))askRepeat=true; // e.g. after a page reload
+ if([401,402,403].includes(response.status)||data?.code==='account_check_unavailable'){ // an account matter, not a failed scan
+  document.getElementById('emptyResult').textContent=scanFailureMessage(response.status,data);
+  if(response.status===401&&gvMemberConfig){memberLogout();memberAskSignIn();}
+  return;
+ }
  if(!response.ok||data.error)throw new Error(scanFailureMessage(response.status,data));
  if(!data.scan)throw new Error('No card identification returned. Try clear front and back photos.');
  scanStage='displaying scan result';
@@ -954,28 +962,75 @@ function resetScan(){if(document.getElementById('scanButton').disabled){notice('
 for(const id of ['imageUpload','backImageUpload','serialUpload'])document.getElementById(id).addEventListener('change',()=>{window.gvLast=null;document.getElementById('saveCard').disabled=true;document.getElementById('resultBody').hidden=true;document.getElementById('emptyResult').hidden=false;document.getElementById('emptyResult').textContent='Photos updated. Identify the card to refresh its details.';});
 updateCount();
 
-// Membership stays hidden until the business explicitly enables subscriptions.
+// Accounts (Supabase Auth). The server decides who may scan; everything here is guidance for the visitor.
 let gvMemberConfig=null,gvMemberToken=null;
+let gvResetToken=null; // from a password-reset link: kept in memory only and used only to set the new password
+const memberAuthUrl=path=>gvMemberConfig.supabaseUrl.replace(/\/$/,'')+'/auth/v1/'+path;
+const memberReturnUrl=()=>'redirect_to='+encodeURIComponent(location.origin+'/');
+// Read what an email link (confirm account / reset password) brought back, then drop it from the address bar at once.
+// A confirmation link never signs the visitor in by itself: a link made by someone else could sign them in to that
+// person's account, so they sign in with their own password instead.
+function memberReadEmailLink(){
+ const h=new URLSearchParams(location.hash.replace(/^#/,''));
+ if(!h.has('access_token')&&!h.has('error_description'))return null;
+ history.replaceState(null,'',location.pathname+location.search);
+ if(h.has('error_description'))return {kind:'error'};
+ return h.get('type')==='recovery'?{kind:'recovery',token:h.get('access_token')}:{kind:'confirmed'};
+}
+const gvEmailLink=memberReadEmailLink();
+function memberShowReset(on){document.getElementById('memberReset').hidden=!on;document.getElementById('memberLogin').hidden=on;}
+function memberAskSignIn(){
+ document.getElementById('memberStatus').textContent='Sign in or create an account to scan.';
+ notice('Sign in or create an account to scan.');
+ document.getElementById('memberLogin').scrollIntoView({block:'center'});
+ document.getElementById('memberEmail').focus({preventScroll:true});
+}
+async function memberForgot(){
+ const email=document.getElementById('memberEmail').value.trim();
+ if(!email){notice('Enter your email first, then choose Forgot password.');document.getElementById('memberEmail').focus();return;}
+ try{
+  const r=await fetch(memberAuthUrl('recover?'+memberReturnUrl()),{method:'POST',headers:{apikey:gvMemberConfig.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify({email})});
+  if(r.status===429)throw Error('Too many requests. Wait a minute and try again.');
+  if(!r.ok)throw Error('The reset email could not be sent. Please try again later.');
+  // Same words whether or not the account exists, so this can't be used to find out who has one.
+  document.getElementById('memberStatus').textContent='If that email has an account, a reset link is on its way. Open it on this device.';
+ }catch(e){notice(e instanceof TypeError?'Network connection failed. Check your internet and try again.':e.message);}
+}
+function memberCancelReset(){gvResetToken=null;document.getElementById('memberNewPassword').value='';memberLogout();}
+async function memberSetPassword(event){
+ event.preventDefault();
+ const field=document.getElementById('memberNewPassword'),password=field.value;
+ if(!gvResetToken||password.length<6){notice('Use at least 6 characters.');return;}
+ try{
+  const r=await fetch(memberAuthUrl('user'),{method:'PUT',headers:{apikey:gvMemberConfig.supabaseAnonKey,Authorization:'Bearer '+gvResetToken,'Content-Type':'application/json'},body:JSON.stringify({password})});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401||r.status===403){memberCancelReset();document.getElementById('memberStatus').textContent='That reset link has expired. Choose Forgot password to get a new one.';return;}
+  if(!r.ok)throw Error(d.msg||d.message||'The password could not be saved. Please try again.');
+  memberCancelReset();document.getElementById('memberStatus').textContent='Password saved. Sign in with your new password.';
+ }catch(e){notice(e instanceof TypeError?'Network connection failed. Check your internet and try again.':e.message);}
+}
 async function memberInit(){
  try{
   const r=await fetch('/api/public-config');const c=await r.json();
-  if(!c.enabled||!c.supabaseUrl||!c.supabaseAnonKey)return;
-  gvMemberConfig=c;document.getElementById('memberLogin').hidden=false;document.getElementById('memberStatus').textContent='Membership account access is available. Sign in to view your verified plan status.';document.getElementById('memberState').textContent='Account access available';
+  if(!c.enabled)return;
+  if(!c.supabaseUrl||!c.supabaseAnonKey){document.getElementById('memberStatus').textContent='Sign-in is temporarily unavailable, so scanning is paused.';document.getElementById('memberState').textContent='Unavailable';return;}
+  gvMemberConfig=c;document.getElementById('memberLogin').hidden=false;document.getElementById('memberStatus').textContent='Look around freely. Sign in or create an account to scan.';document.getElementById('memberState').textContent='Signed out';
+  if(gvEmailLink?.kind==='recovery'){gvResetToken=gvEmailLink.token;gvEmailLink.token=null;memberLogout();memberShowReset(true);document.getElementById('memberStatus').textContent='Choose a new password for your account.';document.getElementById('memberPanel').scrollIntoView({block:'start'});return;}
+  if(gvEmailLink)document.getElementById('memberStatus').textContent=gvEmailLink.kind==='confirmed'?'Email confirmed. Sign in to continue.':'That email link has expired or was already used. Sign in, or choose Forgot password for a new link.';
   gvMemberToken=sessionStorage.getItem('gv-member-token');
   if(gvMemberToken)await memberRefresh();
- }catch{ /* Existing free scanner remains available when membership is disabled. */ }
+ }catch{ /* Page stays viewable; the server still refuses any scan without a signed-in, confirmed account. */ }
 }
 async function memberAuth(mode){
  const email=document.getElementById('memberEmail').value.trim();
  const password=document.getElementById('memberPassword').value;
  if(!email||!password){notice('Enter your email and password.');return;}
- const base=gvMemberConfig.supabaseUrl.replace(/\/$/,'')+'/auth/v1/';
- const path=mode==='signup'?'signup':'token?grant_type=password';
+ const path=mode==='signup'?'signup?'+memberReturnUrl():'token?grant_type=password';
  try{
-  const r=await fetch(base+path,{method:'POST',headers:{apikey:gvMemberConfig.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+  const r=await fetch(memberAuthUrl(path),{method:'POST',headers:{apikey:gvMemberConfig.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
   const d=await r.json();
   if(!r.ok)throw Error(d.msg||d.error_description||d.message||'Sign-in failed');
-  if(!d.access_token){notice('Check your email to confirm your account, then sign in.');return;}
+  if(!d.access_token){document.getElementById('memberStatus').textContent='Check your email to confirm your account, then sign in.';notice('Check your email to confirm your account, then sign in.');return;}
   gvMemberToken=d.access_token;sessionStorage.setItem('gv-member-token',gvMemberToken);
   await memberRefresh();
  }catch(e){notice(e.message);}
@@ -987,25 +1042,25 @@ async function memberRefresh(){
   if(r.status===401){memberLogout();notice('Session expired. Please sign in again.');return;}
   if(!r.ok)throw Error('Membership status is temporarily unavailable.');
   const d=await r.json(),plan=d.plan||null;
-  const used=Number(d.used),remaining=Number(d.remaining),limit=Number(plan?.scan_limit);
+  const used=Number(d.used),remaining=Number(d.remaining),limit=Number(d.limit);
   const unlimited=Boolean(d.allowanceActive&&d.unlimitedScans);
   const validUsage=Boolean(d.allowanceActive)&&Number.isFinite(used)&&used>=0&&Number.isFinite(remaining)&&remaining>=0&&Number.isFinite(limit)&&limit>=0;
   document.getElementById('memberLogin').hidden=true;
   document.getElementById('memberActions').hidden=false;
-  document.getElementById('memberStatus').textContent='Signed in. Plan and allowance information comes from your account, not estimates.';
+  document.getElementById('memberStatus').textContent=d.emailConfirmed===false?'Confirm your email before scanning. Check your inbox for the link.':d.allowanceActive?'Signed in. You can scan cards.':'Signed in. Scanning is not open for your account yet.';
   document.getElementById('memberState').textContent='Signed in';
-  document.getElementById('memberPlan').textContent=plan?.status||'No active plan';
+  document.getElementById('memberPlan').textContent=d.freeScans?'Free account':plan?.status||'Free account';
   const end=plan?.period_end?new Date(plan.period_end):null;
-  document.getElementById('memberPeriod').textContent=end&&!Number.isNaN(end.getTime())?'Current period ends '+end.toLocaleDateString():'No billing period available';
-  document.getElementById('memberRemaining').textContent=unlimited?'Unlimited':validUsage?String(remaining):'Not active';
-  document.getElementById('memberUsed').textContent=unlimited?used+' scans completed this period · no monthly scan-count cap':validUsage?used+' of '+limit+' scans used':'No active scan allowance';
+  document.getElementById('memberPeriod').textContent=end&&!Number.isNaN(end.getTime())?'Current period ends '+end.toLocaleDateString():'No membership';
+  document.getElementById('memberRemaining').textContent=unlimited?'Unlimited':validUsage?String(remaining):'Not open yet';
+  document.getElementById('memberUsed').textContent=unlimited?used+' scans completed this period · no monthly scan-count cap':validUsage?used+' of '+limit+(d.freeScans?' free scans used':' scans used'):'No scans available yet';
   const meter=document.getElementById('memberMeter');
   meter.hidden=unlimited||!validUsage||limit===0;
   if(!meter.hidden){
    const pct=Math.min(100,Math.round(used/limit*100));
    document.getElementById('memberProgressFill').style.width=pct+'%';
    const progress=document.getElementById('memberProgress');progress.setAttribute('aria-valuenow',String(pct));
-   document.getElementById('memberMeterLabel').textContent=used+' used · '+remaining+' remaining this period';
+   document.getElementById('memberMeterLabel').textContent=used+' used · '+remaining+' remaining'+(d.freeScans?'':' this period');
   }
   const checkout=Boolean(d.checkoutReady);
   document.getElementById('memberSubscribeButton').hidden=!checkout;
@@ -1013,9 +1068,10 @@ async function memberRefresh(){
   document.getElementById('memberBillingNote').textContent=checkout?'Review the price in checkout before paying.':'Payments have not been enabled.';
   document.getElementById('memberDisclaimer').textContent=checkout?'Payments are processed through Stripe. Verify the plan and price before confirming.':'No payments are being accepted through this dashboard.';
  }catch(e){
-  document.getElementById('memberStatus').textContent='Unable to confirm your membership status right now. Please try refreshing.';
+  document.getElementById('memberLogin').hidden=true;document.getElementById('memberActions').hidden=false;document.getElementById('memberState').textContent='Signed in';
+  document.getElementById('memberStatus').textContent='You are signed in, but your account details could not be checked. Please try refreshing.';
   document.getElementById('memberPlan').textContent='Status unavailable';
-  document.getElementById('memberRemaining').textContent='Not active';
+  document.getElementById('memberRemaining').textContent='Not available';
   document.getElementById('memberUsed').textContent='Usage unavailable';
   document.getElementById('memberMeter').hidden=true;
   document.getElementById('memberSubscribeButton').hidden=true;
@@ -1024,8 +1080,8 @@ async function memberRefresh(){
 }
 function memberLogout(){
  gvMemberToken=null;sessionStorage.removeItem('gv-member-token');
- document.getElementById('memberLogin').hidden=false;document.getElementById('memberActions').hidden=true;
- document.getElementById('memberStatus').textContent='Sign in to view your unlimited membership status.';
+ memberShowReset(false);document.getElementById('memberActions').hidden=true;
+ document.getElementById('memberStatus').textContent='Look around freely. Sign in or create an account to scan.';
  document.getElementById('memberState').textContent='Signed out';
  document.getElementById('memberPlan').textContent='Not signed in';
  document.getElementById('memberRemaining').textContent='—';

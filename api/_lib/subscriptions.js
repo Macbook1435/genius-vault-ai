@@ -1,5 +1,6 @@
 // Server-only Supabase authentication and scan allowance enforcement.
-// Enable with GV_REQUIRE_SUBSCRIPTION=1 after configuring Supabase and Stripe.
+// Sign-in is ALWAYS required on a Vercel deployment (production or preview), whatever GV_REQUIRE_SUBSCRIPTION says, so a
+// missing or mistyped setting can never leave paid scanning open. Off Vercel, GV_REQUIRE_SUBSCRIPTION=1 turns it on.
 const headers = (key, bearer) => ({apikey:key,Authorization:'Bearer '+(bearer||key),'Content-Type':'application/json'});
 export async function supabaseRequest(path,{method='GET',body,admin=false,token,prefer}={}) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY || (admin && !process.env.SUPABASE_SERVICE_ROLE_KEY)) {
@@ -42,4 +43,35 @@ export async function usageCount(userId,periodStart){
   if(!Number.isSafeInteger(Number(count))||Number(count)<0)throw new Error('Invalid usage count');
   return Number(count);
 }
-export function subscriptionsEnabled(){return process.env.GV_REQUIRE_SUBSCRIPTION==='1';}
+export function subscriptionsEnabled(){return Boolean(process.env.VERCEL_ENV)||process.env.GV_REQUIRE_SUBSCRIPTION==='1';}
+// Only the confirmation time Supabase Auth itself records counts. user_metadata is editable by the user, so it is never read.
+export function emailConfirmed(user){
+  return Boolean(user?.email)&&user.is_anonymous!==true&&Number.isFinite(Date.parse(user.email_confirmed_at||''));
+}
+// Free scans are OFF unless GV_FREE_SCANS is exactly "1". The database's gv_reserve_scan may grant free scans
+// to accounts without a plan, so while this is off such accounts must be refused BEFORE that function is called.
+export function freeScansEnabled(){return process.env.GV_FREE_SCANS==='1';}
+// Same values as gv_reserve_scan, which does the enforcing; used here for display only.
+export const FREE_SCAN_LIMIT=4;
+export const FREE_SCAN_PERIOD_START='2000-01-01T00:00:00Z';
+export function entitlementActive(plan,now=Date.now()){
+  const start=plan?.period_start?Date.parse(plan.period_start):NaN,end=plan?.period_end?Date.parse(plan.period_end):NaN;
+  return ['active','trialing'].includes(plan?.status)&&Number.isFinite(start)&&Number.isFinite(end)&&start<=now&&end>now;
+}
+// The one rule for who may scan, checked before any photo is read, claim is made or paid request is sent.
+// Returns {member} or {refusal:{status,body}}. Anything that cannot be checked is a refusal.
+export async function scanAccess(req){
+  const member=await authenticatedUser(req);
+  if(!member)return {refusal:{status:401,body:{code:'sign_in_required',error:'Sign in to scan cards.'}}};
+  if(!emailConfirmed(member))return {refusal:{status:403,body:{code:'email_unconfirmed',error:'Confirm your email address before scanning. Check your inbox for the confirmation link.'}}};
+  if(!freeScansEnabled()){
+    let plan;
+    try{plan=await entitlement(member.id);}
+    catch(e){
+      console.error('Scan access check failed',e?.message);
+      return {refusal:{status:503,body:{code:'account_check_unavailable',error:'Your account could not be checked, so the scan was not started. Please try again later.'}}};
+    }
+    if(!entitlementActive(plan))return {refusal:{status:402,body:{code:'no_active_plan',error:'Scanning is not open for your account yet. No scan was used.'}}};
+  }
+  return {member};
+}

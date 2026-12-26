@@ -25,7 +25,7 @@ jobs:
       - name: Run offline regression tests (no API keys)
         run: node --test tests/offline.test.mjs tests/endpoint-safety.test.mjs tests/pricing-safety.test.mjs tests/exact-pricing-gate.test.mjs tests/phase3-serial-stamp-integrity.test.mjs tests/phase3-pricing-negative-paths.test.mjs tests/catalog-exact-comps-gate.test.mjs tests/scan-response-policy.test.mjs
       - name: Scan handler pricing pathways (fake AI/catalog, network blocked)
-        run: node --test tests/scan-pricing-pathways.test.mjs tests/spend-guard.test.mjs tests/spend-counter-target.test.mjs tests/official-checklist.test.mjs tests/scan-claims-ownership.test.mjs tests/vercel-config-static.test.mjs tests/checklist-player-year.test.mjs tests/serial-photo-targeting.test.mjs tests/serial-photo-side.test.mjs tests/serial-diagnostics.test.mjs tests/serial-compare.test.mjs tests/serial-h3.test.mjs tests/serial-h3-handler.test.mjs
+        run: node --test tests/account-gate.test.mjs tests/scan-pricing-pathways.test.mjs tests/spend-guard.test.mjs tests/spend-counter-target.test.mjs tests/official-checklist.test.mjs tests/scan-claims-ownership.test.mjs tests/vercel-config-static.test.mjs tests/checklist-player-year.test.mjs tests/serial-photo-targeting.test.mjs tests/serial-photo-side.test.mjs tests/serial-diagnostics.test.mjs tests/serial-compare.test.mjs tests/serial-h3.test.mjs tests/serial-h3-handler.test.mjs
       - name: Replay saved live readings and model-safety tests (offline)
         run: node --test tests/replay-fixtures.test.mjs tests/ai-model-safety.test.mjs tests/bucky-irving-card08-regression.test.mjs
       - name: Benchmark spend meter (simulated providers only)
@@ -36,6 +36,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Test My Collection in real Chromium (no AI calls)
         run: node tests/collection.browser.mjs
+      - name: Test accounts (sign-in before scanning, password reset) in real Chromium (no AI calls, fake sign-in service)
+        run: node tests/account.browser.mjs
       - name: Test version picker in real Chromium (no AI calls)
         run: node tests/version-picker.browser.mjs
       - name: Test result-screen honesty + duplicate-scan protection in real Chromium (no AI calls)
