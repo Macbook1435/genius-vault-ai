@@ -1,0 +1,88 @@
+/* No outside requests: system fonts only (tests/result-screen-honesty).
+   Genius Vault AI "vault" look (design approved by Gary 2026-12-23: black, brushed steel, electric blue).
+   Looks only: no element ids, scripts, API calls or safety rules are changed by this file.
+   Loaded after the page's own styles, so it overrides colors and surfaces. */
+:root{--bg:#05080E;--ink:#EAF2FF;--muted:#9FB2CC;--lime:#3D9BFF;--line:#22324A;
+  --gv-panel:rgba(12,19,30,.92);--gv-panel-2:#0E1622;--gv-blue:#3D9BFF;--gv-glow:rgba(46,139,255,.45);--gv-steel:#C9D3DE}
+body{background:#05080E;color:var(--ink)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(5,8,14,.86),rgba(5,8,14,.95)),url(/assets/vault-interior.jpg) center top/cover no-repeat}
+h1,h2,h3,h4{color:#EAF2FF}
+a{color:#5FB4FF}
+.muted,p{color:var(--muted)}
+.eyebrow{color:#5FB4FF}
+
+/* Header: crown logo, steel wordmark */
+body>header{background:linear-gradient(180deg,#02040A,#07101C);border-bottom:1px solid #1C2B42;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.gv-wordmark{font-family:'Eurostile','Bank Gothic','Arial Black',-apple-system,'Segoe UI',sans-serif;font-weight:800;letter-spacing:1.5px;font-size:19px;background:linear-gradient(180deg,#fff,#C9D3DE 50%,#8A96A6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.gv-wordmark b{color:#3D9BFF;-webkit-text-fill-color:#3D9BFF;font-weight:800}
+.brand small{color:#8FA3BF}
+.private{color:#9FB2CC}
+
+/* Navigation */
+nav{border-bottom-color:#1C2B42}
+nav button{color:#9FB2CC}
+nav button.selected{background:linear-gradient(180deg,#1C6FE0,#0D3F8C);color:#fff;box-shadow:0 0 16px var(--gv-glow)}
+
+/* Surfaces */
+.panel,.member-dashboard,.member-stat,.accuracy-dashboard,.accuracy-check,.collection-dialog{background:var(--gv-panel);border-color:#22324A;color:var(--ink)}
+.member-dashboard{background:linear-gradient(135deg,rgba(14,24,40,.95),rgba(8,13,22,.95));box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.panel{box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.member-head h2,.member-stat strong,.member-login label,.accuracy-dashboard h3,.accuracy-check strong,.collection-edit-grid label,.photo-lab-controls label,.collection-dialog{color:#EAF2FF}
+.member-head p,.member-stat span,.member-disclaimer,.accuracy-intro,.accuracy-check p,.accuracy-footer,.value p,.listing-corner-grid figcaption,.corner-quality,footer,.text-button{color:#9FB2CC}
+.member-stat small{color:#7FB6F0}
+.member-state,.badge,.accuracy-overview span,.tags span{background:#0D2A52;color:#9ACFFF}
+.member-offer,.value,.result,.catalog-subset{background:#0D1A2C;color:#DCE6F2}
+.value:nth-child(2){background:#0B1524}
+.empty{background:#08101B;border-color:#2A3A52;color:#8FA3BF}
+.member-meter-track{background:#1A2638}
+#memberProgressFill{background:linear-gradient(90deg,#1C6FE0,#5FB4FF)}
+.confirmed{color:#5FB4FF}
+
+/* Evidence states keep their meaning: green confirmed, amber review, grey missing */
+.accuracy-state.is-confirmed{background:rgba(34,197,94,.16);color:#4ADE80}
+.accuracy-state.is-review{background:rgba(251,191,36,.16);color:#FBBF24}
+.accuracy-state.is-missing{background:#1A2638;color:#9FB2CC}
+.scan-status{background:rgba(34,197,94,.1);color:#86EFAC;border-color:#166534}
+.corner-quality.needs-review,.collection-duplicate{color:#FBBF24}
+
+/* Buttons and fields */
+.primary{background:linear-gradient(180deg,#1C6FE0,#0D3F8C);color:#fff;border:1px solid #5FB4FF;box-shadow:0 0 18px var(--gv-glow)}
+.secondary{background:#0E1622;color:#DCE6F2;border-color:#2A3A52}
+input[type=text],input[type=number],input[type=email],input[type=password],input[type=search],select,.catalog-filters input,.catalog-filters select,.collection-tools input,.collection-tools select{background:#0A111C;color:#EAF2FF;border-color:#2A3A52}
+input::placeholder{color:#6F84A0}
+#listingPhotoPreview{background:#08101B;border-color:#2A3A52}
+.listing-corner-grid canvas{border-color:#2A3A52}
+.collection-dialog::backdrop{background:rgba(0,0,0,.75)}
+
+/* Colors written inline by the page's scripts */
+[style*="background:#e8f2ff"]{background:#0D1A2C!important;color:#DCE6F2}
+[style*="color:#326748"]{color:#4ADE80!important}
+[style*="color:#5e7662"]{color:#9FB2CC!important}
+
+/* Vault entrance (first visit each session; looks only, it unlocks nothing) */
+.gv-entrance{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 24px 44px;background:linear-gradient(180deg,rgba(2,4,8,.92) 0%,rgba(2,4,8,.5) 24%,rgba(2,4,8,0) 42%,rgba(2,4,8,0) 62%,rgba(2,4,8,.8) 82%,rgba(2,4,8,.97) 100%),url(/assets/vault-closed.jpg) center 58%/cover no-repeat #05080E;color:#EAF2FF;text-align:center;transition:opacity .5s ease}
+.gv-entrance[hidden]{display:none}
+.gv-entrance.is-leaving{opacity:0}
+.gv-entrance .gv-big{font-family:'Eurostile','Bank Gothic','Arial Black',-apple-system,'Segoe UI',sans-serif;font-weight:800;font-size:clamp(34px,10vw,48px);letter-spacing:2px;line-height:1;background:linear-gradient(180deg,#fff,#C9D3DE 45%,#7E8A99);-webkit-background-clip:text;background-clip:text;color:transparent}
+.gv-entrance .gv-sub{font-family:'Eurostile','Bank Gothic','Arial Black',-apple-system,'Segoe UI',sans-serif;font-weight:800;font-size:clamp(26px,7.5vw,36px);letter-spacing:3px;margin-top:6px;text-shadow:0 2px 12px rgba(0,0,0,.8)}
+.gv-entrance .gv-sub b{color:#3D9BFF}
+.gv-entrance .gv-tag{font-family:'Eurostile','Bank Gothic','Arial Black',-apple-system,'Segoe UI',sans-serif;font-size:13px;letter-spacing:3px;color:#DCE3EA;line-height:1.7;text-shadow:0 2px 10px rgba(0,0,0,.9)}
+.gv-entrance button{margin-top:22px;width:min(100%,360px);min-height:56px;border-radius:28px;border:1.5px solid #5FB4FF;background:linear-gradient(180deg,#1C6FE0,#0D3F8C);box-shadow:0 0 24px rgba(46,139,255,.55);color:#fff;font-weight:700;font-size:16px;letter-spacing:1.5px}
+@media (prefers-reduced-motion: reduce){.gv-entrance{transition:none}}
+
+/* Result-screen labels: the page's dark navy text is unreadable on the dark panels (2026-12-25) */
+.accuracy-check b{color:#9FB2CC}
+.accuracy-dashboard .accuracy-intro{color:#9FB2CC}
+
+/* Checklist coverage: larger text, stronger contrast, separated releases and tiles (Gary, 2026-12-25). Looks only. */
+#catalog p.muted{font-size:17px;line-height:1.55;color:#C6D5EA}
+#catalog .catalog-filters label{font-size:16px;color:#EAF2FF}
+#catalog .catalog-filters input,#catalog .catalog-filters select{font-size:16px;border-color:#4A6D9C}
+#catalog #catalogStatus{font-size:18px;font-weight:700;color:#fff}
+#catalog .catalog-product{margin:0 0 24px;padding:20px;border:1px solid #4A6D9C;border-radius:16px;background:#0A1322}
+#catalog .catalog-product h3{margin:0 0 12px;padding-left:12px;border-left:4px solid #3D9BFF;font-size:24px;line-height:1.25;font-weight:800;color:#fff}
+#catalog .catalog-product>p.muted{margin:0;padding:12px 14px;border:1px solid #2F5E9E;border-radius:10px;background:#0D2A52;font-size:18px;line-height:1.5;font-weight:700;color:#BFE0FF}
+#catalog .catalog-subsets{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:16px;margin-top:18px}
+#catalog .catalog-subset{padding:16px;border:1px solid #4A79B5;border-radius:12px;background:#13243C;font-size:18px;line-height:1.35;color:#fff}
+#catalog .catalog-subset small{margin-top:8px;font-size:16px;line-height:1.45;color:#D3E2F5}
+@media(max-width:650px){#catalog .panel{padding:16px}#catalog .catalog-product{padding:16px 14px}#catalog .catalog-product h3{font-size:22px}#catalog .catalog-product>p.muted{font-size:17px}#catalog .catalog-subsets{gap:14px}}
