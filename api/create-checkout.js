@@ -1,8 +1,8 @@
-import {authenticatedUser,subscriptionsEnabled,supabaseRequest} from './_lib/subscriptions.js';
+import {authenticatedUser,checkoutEnabled,supabaseRequest} from './_lib/subscriptions.js';
 export default async function handler(req,res){
  if(req.method!=='POST')return res.status(405).json({error:'POST only'});
- if(!subscriptionsEnabled())return res.status(503).json({error:'Subscriptions not yet available'});
- if(!process.env.STRIPE_SECRET_KEY||!process.env.STRIPE_PRICE_ID||!process.env.GV_PUBLIC_URL)return res.status(503).json({error:'Checkout not configured'});
+ if(!checkoutEnabled())return res.status(503).json({error:'Subscriptions not yet available'});
+ if(!process.env.GV_PUBLIC_URL)return res.status(503).json({error:'Checkout not configured'});
  const user=await authenticatedUser(req);
  if(!user||!user.email)return res.status(401).json({error:'Sign in required'});
  try{

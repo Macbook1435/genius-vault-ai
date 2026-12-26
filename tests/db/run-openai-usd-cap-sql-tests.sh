@@ -92,4 +92,21 @@ check "rollback removed the dollar-cap functions and tables" "$($P -c "select co
 check "rollback kept the request counter and the counter login's grant" "$($P -c "select gv_take_openai() ? 'ok'")|$($P -c "select has_function_privilege('gv_billable_counter','public.gv_take_openai()','EXECUTE')")" "t|t"
 check "after rollback the counter login gets an error, never a grant (fail closed)" "$($C -c "select gv_take_openai_usd(1000)" 2>&1 | grep -c 'does not exist')" "1"
 check "install works again after rollback" "$($P -v ON_ERROR_STOP=1 -f "$ROOT/database/openai-usd-cap.sql" >/dev/null 2>&1 && $P -c "select count(*) from pg_proc where proname in ('gv_take_openai_usd','gv_settle_openai_usd')")" "2"
+
+# --- Production: the dollar cap is compulsory (database/openai-usd-cap-production.sql) ---
+PRODSQL="$ROOT/database/openai-usd-cap-production.sql"
+check "production step refuses the TEST database" "$($P -v ON_ERROR_STOP=1 -f "$PRODSQL" 2>&1 | grep -c 'not the production spending counter')|$($P -c "select has_function_privilege('gv_billable_counter','public.gv_take_openai()','EXECUTE')")" "1|t"
+$P -c "create database prodlike" >/dev/null
+P2="psql -h $SOCK -U postgres -d prodlike -X -A -t -q -v ON_ERROR_STOP=1"
+C2="psql -h $SOCK -U gv_billable_counter -d prodlike -X -A -t -q"
+$P2 -c "alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role; alter default privileges for role postgres in schema public grant all on functions to anon, authenticated, service_role"
+$P2 -f "$ROOT/database/spend-counter-production.sql" >/dev/null || { echo "FAIL  apply spend-counter-production.sql"; fail=$((fail+1)); }
+$P2 -c "update gv_billable_control set openai_enabled=true"
+check "production step refuses before the dollar cap is installed, and changes nothing" "$($P2 -f "$PRODSQL" 2>&1 | grep -c 'dollar cap is not installed')|$($P2 -c "select openai_enabled from gv_billable_control")" "1|t"
+check "dollar cap, then production step, install (twice)" "$($P2 -f "$ROOT/database/openai-usd-cap.sql" >/dev/null 2>&1 && $P2 -f "$PRODSQL" >/dev/null 2>&1 && $P2 -f "$PRODSQL" >/dev/null 2>&1 && echo ok)" "ok"
+check "it leaves both switches OFF" "$($P2 -c "select openai_enabled or billable_enabled from gv_billable_control")" "f"
+$P2 -c "update gv_billable_control set openai_enabled=true"
+check "the scanner login can no longer skip the dollar cap" "$($C2 -c "select gv_take_openai()" 2>&1 | grep -c 'permission denied')" "1"
+check "a request with a dollar reservation still works, label production, one request counted" "$($C2 -c "select (gv_take_openai_usd(300000)->>'ok')")|$($C2 -c "select gv_take_openai_usd(500001)->>'environment'")|$($P2 -c "select used from gv_openai_daily")" "true|production|1"
+check "40 simultaneous \$0.30 takes -> 3 in total fit under \$1.00" "$(seq 1 40 | xargs -P 40 -I{} $C2 -c "select gv_take_openai_usd(300000)->>'ok'" 2>/dev/null | grep -c true)|$($P2 -c "select reserved_micro from gv_openai_daily_usd")" "2|900000"
 echo; echo "openai-usd-cap SQL tests: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

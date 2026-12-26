@@ -29,7 +29,7 @@ export default class OpenAI {
       const content = out == null ? null : (typeof out === "object" && "__raw" in out ? out.__raw : JSON.stringify(out));
       // fakes.usage (dollar-cap tests): an OpenAI-style usage report, or a function (name, params) returning one.
       const usage = typeof fakes.usage === "function" ? fakes.usage(name, params) : fakes.usage;
-      return { choices: [{ message: { content } }], ...(usage ? { usage } : {}) };
+      return { choices: [{ message: { content } }], ...(usage ? { usage } : {}), ...(fakes.serviceTier ? { service_tier: fakes.serviceTier } : {}) };
     } } };
   }
 }

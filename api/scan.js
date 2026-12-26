@@ -1,4 +1,4 @@
-import { authenticatedUser, reserveScan, releaseScan, subscriptionsEnabled } from "./_lib/subscriptions.js";
+import { reserveScan, releaseScan, scanAccess, subscriptionsEnabled } from "./_lib/subscriptions.js";
 import formidable from "formidable";
 import { randomUUID } from "node:crypto";
 import fs from "fs";
@@ -96,35 +96,6 @@ const CARD_SCHEMA = {
       ],
     },
     matchScore: { type: "number", minimum: 0, maximum: 1 },
-    alternates: {
-      type: "array",
-      minItems: 2,
-      maxItems: 5,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          player: { type: ["string", "null"] },
-          year: { type: ["integer", "null"] },
-          brand: { type: ["string", "null"] },
-          set: { type: ["string", "null"] },
-          cardNumber: { type: ["string", "null"] },
-          parallel: { type: ["string", "null"] },
-          reason: { type: "string" },
-          matchScore: { type: "number", minimum: 0, maximum: 1 },
-        },
-        required: [
-          "player",
-          "year",
-          "brand",
-          "set",
-          "cardNumber",
-          "parallel",
-          "reason",
-          "matchScore",
-        ],
-      },
-    },
   },
   required: [
     "player",
@@ -144,7 +115,6 @@ const CARD_SCHEMA = {
     "notes",
     "evidence",
     "matchScore",
-    "alternates",
   ],
 };
 
@@ -976,17 +946,18 @@ function openaiRequestCounts(guard) {
   if (!g) return { openaiAttempts: null, openaiAuthorized: null, openaiRefused: null, openaiResponded: null, openaiNoResponse: null };
   const refused = (g.refused || []).filter((r) => r.startsWith("A:openai:"));
   const attempts = g.attempts?.["A:openai"] ?? 0;
-  const st = openaiStats.get(guard) || { responded: 0, noResponse: 0, errorStatuses: [], actualMicroUsd: 0, withUsage: 0, tokensIn: 0, tokensOut: 0 };
+  const st = openaiStats.get(guard) || { responded: 0, noResponse: 0, errorStatuses: [], actualMicroUsd: 0, withUsage: 0, tokensIn: 0, tokensOut: 0, reads: [] };
   return { openaiAttempts: attempts, openaiAuthorized: attempts - refused.length, openaiRefused: refused,
     openaiResponded: st.responded, openaiNoResponse: st.noResponse, openaiErrorStatuses: st.errorStatuses.slice(0, 10),
     // Dollar cap (2026-12-17): worst case reserved by the counter vs actual from OpenAI's usage reports (numbers only).
     openaiReservedMicroUsd: g.reservedMicroUsd ?? 0, openaiActualMicroUsd: st.actualMicroUsd ?? 0,
     openaiAnsweredWithUsage: st.withUsage ?? 0, openaiTokensIn: st.tokensIn ?? 0, openaiTokensOut: st.tokensOut ?? 0,
-    openaiOverReservation: st.overReservation ?? 0 };
+    openaiOverReservation: st.overReservation ?? 0, openaiOtherTier: st.otherTier ?? 0,
+    openaiReads: (st.reads || []).slice(0, 20) };
 }
 function openaiStatsFor(guard) {
   if (!guard) return null;
-  if (!openaiStats.has(guard)) openaiStats.set(guard, { responded: 0, noResponse: 0, errorStatuses: [], actualMicroUsd: 0, withUsage: 0, tokensIn: 0, tokensOut: 0 });
+  if (!openaiStats.has(guard)) openaiStats.set(guard, { responded: 0, noResponse: 0, errorStatuses: [], actualMicroUsd: 0, withUsage: 0, tokensIn: 0, tokensOut: 0, reads: [] });
   return openaiStats.get(guard);
 }
 
@@ -1018,6 +989,10 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
     // An HTTP status (success or error) proves the request reached OpenAI; a connection failure or timeout does
     // not tell us, so it is counted separately as "no response". Never changes what is sent or returned.
     const stats = openaiStatsFor(currentSpendGuard());
+    // Speed and cost of this one request, for the scan log (numbers only, 2026-12-26). ms stays null without an answer.
+    const read = { read: name, model, ms: null, tokensIn: null, tokensOut: null, microUsd: null };
+    if (stats) stats.reads.push(read);
+    const sentAt = Date.now();
     try {
       const out = await client.chat.completions.create({
         model,
@@ -1026,14 +1001,18 @@ async function askVision({ model, prompt, name, schema, frontImage, backImage, m
         ...modelParams, // gpt-4o/gpt-4o-mini: max_tokens (unchanged); gpt-6-luna: max_completion_tokens + reasoning_effort
       });
       if (stats) stats.responded += 1;
+      read.ms = Date.now() - sentAt;
       // Actual cost from OpenAI's usage report; the unspent part of the reservation is given back. No report ->
       // nothing is given back (the full worst case stays counted).
       const actual = actualMicroUsd(model, out?.usage);
       if (actual !== null) {
+        Object.assign(read, { tokensIn: out.usage.prompt_tokens, tokensOut: out.usage.completion_tokens, microUsd: actual });
         if (stats) { stats.actualMicroUsd += actual; stats.withUsage += 1; stats.tokensIn += out.usage.prompt_tokens; stats.tokensOut += out.usage.completion_tokens; }
         const g = currentSpendGuard();
         // A real cost above the worst case would mean the estimate is wrong: never settled (keeps the reservation), counted.
-        if (actual > reserveMicroUsd) { if (stats) stats.overReservation = (stats.overReservation || 0) + 1; }
+        // Same for an answer from a service tier other than OpenAI's standard one: its prices are not the ones used here.
+        if (out.service_tier && out.service_tier !== "default") { if (stats) stats.otherTier = (stats.otherTier || 0) + 1; }
+        else if (actual > reserveMicroUsd) { if (stats) stats.overReservation = (stats.overReservation || 0) + 1; }
         else if (granted?.reservation && g?.settle) await g.settle(granted.reservation, actual);
       }
       return out;
@@ -1705,12 +1684,13 @@ async function scanHandler(req, res) {
     }
 
     // Authenticate up front; reserve allowance only after a usable photo arrives.
-    const member = subscriptionsEnabled() ? await authenticatedUser(req) : null;
-    if (subscriptionsEnabled() && !member) {
-      return res.status(401).json({ error: "Sign in to scan cards." });
-    }
+    const access = subscriptionsEnabled() ? await scanAccess(req) : { member: null };
+    if (access.refusal) return res.status(access.refusal.status).json(access.refusal.body);
+    const member = access.member;
 
+    mark("signIn");
     const { files, fields: formFields } = await parseForm(req);
+    mark("upload");
     // Pipeline v2: "off" (default, today's scanner), "shadow" (test only: runs v2 next to
     // v1 and returns it under "v2"), or "primary" (only when GV_PIPELINE=v2 is set).
     const v2Mode = pipelineV2Mode(formFields);
@@ -1791,14 +1771,13 @@ async function scanHandler(req, res) {
         type: "text",
         text: `Identify this sports card from the supplied front and optional back images.
 
-Use visible evidence first. In "evidence", copy the EXACT text you can read printed on the card for the player name, card number, set/brand, and year/copyright line. If you cannot read it, use null. Never fill a field from team logos, uniforms, or what seems likely. If the player name is not legible, set player to null and matchScore below 0.5. The back image should confirm the year, set, card number, serial numbering, and parallel. matchScore must be from 0 to 1 and represent confidence in the complete identification. Provide 2 to 5 plausible alternate identifications, especially nearby parallels or sets that look similar. Do not claim a serial number, autograph, memorabilia feature, grade, or rookie designation unless it is visible or strongly supported. An alternate may repeat the player but must differ by set, card number, year, or parallel.
+Use visible evidence first. In "evidence", copy the EXACT text you can read printed on the card for the player name, card number, set/brand, and year/copyright line. If you cannot read it, use null. Never fill a field from team logos, uniforms, or what seems likely. If the player name is not legible, set player to null and matchScore below 0.5. The back image should confirm the year, set, card number, serial numbering, and parallel. matchScore must be from 0 to 1 and represent confidence in the complete identification. Do not claim a serial number, autograph, memorabilia feature, grade, or rookie designation unless it is visible or strongly supported.
 
 Strict rules:
 - "year" must come from the back. If the back prints a product line that starts with a year (for example "2023 PANINI - FLAWLESS FOOTBALL"), that year is the card year even when the © year is one later: copy that product line into evidence.yearText. Otherwise use the copyright line (for example "© 2025 The Topps Company"). Always copy the whole © line into evidence.copyrightLineText.
 - "cardNumber" must be copied character-for-character from the printed card number, including letter prefixes (for example ${ex.mainCardNumber}).
 - "serialNumber" is ONLY a stamped serial like "07/25" or "12/99". Dates such as "9/14/25" (often printed under "Rookie Debut" or similar) are NOT serial numbers. Copy a real serial into evidence.serialNumberText; otherwise use null for serialNumber, numberedTo, and serialNumberText.
 - "parallel" is the NAME of the parallel or insert printed on the card (for example ${ex.mainParallel}). Never put a number or serial in "parallel". Copy the printed parallel/insert text into evidence.parallelText, or null.
-- Only list real, existing products as alternates.
 - A jersey/uniform number (for example "#32" next to the player's name or position) is NOT the card number.
 - Sponsor or advertiser names (for example ${ex.mainSponsor}) are NOT the brand or set.
 - "brand" must be a manufacturer name printed on the card or in the copyright line. If none is printed, use null; never guess from the design or era.`,
@@ -1822,6 +1801,7 @@ Strict rules:
       });
     }
 
+    mark("readsStarted"); // sign-in, upload, duplicate check and scan allowance are done
     // All three reads run at the same time and do not depend on each other.
     const safe = (label, promise) =>
       promise.catch((e) => {
@@ -1881,12 +1861,6 @@ Strict rules:
     for (const [k, v] of Object.entries(scanResult)) {
       if (typeof v === "string" && !cleanPart(v)) scanResult[k] = null;
     }
-
-    const alternates = Array.isArray(scanResult.alternates)
-      ? scanResult.alternates.slice(0, 5)
-      : [];
-
-    delete scanResult.alternates;
 
     const detailWarnings = [];
     const firstCardNumber = cleanPart(scanResult.cardNumber).replace(/^#/, "");
@@ -2794,7 +2768,7 @@ Strict rules:
       versionPicker: identityTrusted ? versionPicker : null,
       integrations: integrationStatus({ cardsight: cardsightConfigured(), ebay: ebayConfigured() }),
       readoutSummary,
-      alternates: identityTrusted ? alternates : [],
+      alternates: [], // 2026-12-26: the reader is no longer asked for guesses; the page never showed them
       soldComps: {
         query,
         url: comps.searchUrl,

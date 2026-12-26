@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readSerialFromPhotos } from "../api/_lib/serial-photo.js";
-import { setup, scan, sockets, FAKE_DB_HOST } from "./helpers/scan-harness.mjs";
+import { setup, scan, sockets, fakes, FAKE_DB_HOST } from "./helpers/scan-harness.mjs";
 
 const MODELS = { fast: "reader-a", strong: "reader-b" };
 const read = (serial, side) => ({ stampedSerial: serial, stampedSerialSide: side, stampedSerialAppearance: "foil", isDate: false });
@@ -95,6 +95,39 @@ test("all three reads agree: log shows each reader, retry skipped with the reaso
   assert.equal(p.openaiNoResponse, 0);
   assert.equal(typeof p.vision, "number", "timings still recorded");
   assert.equal(d.decision.code, "confirmed_two_checks");
+});
+
+test("the log records time, tokens and cost for each AI read, and the steps before the reads", async () => {
+  const c = capture();
+  setup({ env: DB, answers: answers(), supabase: c.route });
+  fakes.usage = { prompt_tokens: 4000, completion_tokens: 150 };
+  await scan();
+  const p = c.rows[0].phases;
+  assert.deepEqual(p.openaiReads.map((r) => r.read).sort(), ["combined_check", "sports_card_identification", "strong_check"]);
+  for (const r of p.openaiReads) {
+    assert.deepEqual(Object.keys(r), ["read", "model", "ms", "tokensIn", "tokensOut", "microUsd"]);
+    assert.ok(Number.isInteger(r.ms) && r.ms >= 0); assert.equal(r.tokensOut, 150); assert.ok(r.microUsd > 0);
+  }
+  assert.ok(p.signIn <= p.upload && p.upload <= p.readsStarted && p.readsStarted <= p.vision);
+});
+
+test("a read that fails has no time or cost in the log (never zero)", async () => {
+  const c = capture();
+  setup({ env: DB, answers: { ...answers(), combined_check: () => { throw new Error("connection lost"); } }, supabase: c.route });
+  await scan();
+  const r = c.rows[0].phases.openaiReads.find((x) => x.read === "combined_check");
+  assert.deepEqual([r.ms, r.tokensOut, r.microUsd], [null, null, null]);
+});
+
+test("the main read is not asked for alternate guesses (the page never showed them and they slowed the scan)", async () => {
+  let sent = null;
+  const all = answers();
+  setup({ env: DB, supabase: capture().route, answers: { ...all,
+    sports_card_identification: (base, n, params) => { sent = params; return { ...base, ...all.sports_card_identification }; } } });
+  const res = await scan();
+  const asked = sent.messages[0].content.find((p) => p.type === "text").text + JSON.stringify(sent.response_format);
+  assert.match(asked, /Identify this sports card/); assert.doesNotMatch(asked, /alternate/i);
+  assert.deepEqual(res.body.alternates, []);
 });
 
 test("no read saw a serial (today's Goff case): log says the retry was skipped and why, no serial", async () => {

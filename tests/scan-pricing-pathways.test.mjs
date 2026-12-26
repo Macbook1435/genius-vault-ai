@@ -285,9 +285,12 @@ test("cases 16, 17, 31: no title-search or eBay request for any ineligible scan,
 
 // ---------- Case 18 and 32: sign-in and scan allowance ----------
 const DB_ENV = { SUPABASE_URL: `https://${FAKE_DB_HOST}`, SUPABASE_ANON_KEY: "test-anon-placeholder",
-  SUPABASE_SERVICE_ROLE_KEY: "test-service-placeholder", GV_REQUIRE_SUBSCRIPTION: "1", GV_SCAN_LOG: "0" };
+  SUPABASE_SERVICE_ROLE_KEY: "test-service-placeholder", GV_SCAN_LOG: "0" };
+// A confirmed account with a current plan (2026-12-25: both are required before a scan; tests/account-gate.test.mjs).
+const MEMBER = { id: "00000000-0000-4000-8000-000000000001", email: "tester@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" };
+const ACTIVE_PLAN = { status: "active", period_start: "2020-01-01T00:00:00Z", period_end: "2999-01-01T00:00:00Z", scan_limit: 10, unlimited_scans: false };
 test("case 18: signed out with enforcement on → 401 before any AI, catalog or pricing request", async () => {
-  setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase: async () => ({}) });
+  setup({ env: { ...CS_KEY, ...DB_ENV }, signIn: true, answers: card(), cardsight: catalog(), supabase: async () => ({}) });
   setDailyPricingStoreForTests(dailyStore());
   const res = await scan();
   assert.equal(res.statusCode, 401);
@@ -297,12 +300,13 @@ test("case 18: signed out with enforcement on → 401 before any AI, catalog or 
 test("case 32: replaying an eligible scan consumes an allowance each time; with none left → 402 and zero AI or paid requests", async () => {
   let allowance = 2; const reserved = [];
   const supabase = async (url, init) => {
-    if (url.pathname === "/auth/v1/user") return { id: "00000000-0000-4000-8000-000000000001" };
+    if (url.pathname === "/auth/v1/user") return MEMBER;
+    if (url.pathname === "/rest/v1/gv_entitlements") return [ACTIVE_PLAN];
     if (url.pathname === "/rest/v1/rpc/gv_reserve_scan") { const b = JSON.parse(init.body); reserved.push(b.p_request_id); return allowance-- > 0; }
     return new Response("{}", { status: 404 });
   };
   const store = dailyStore();
-  setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase });
+  setup({ env: { ...CS_KEY, ...DB_ENV }, signIn: true, answers: card(), cardsight: catalog(), supabase });
   setDailyPricingStoreForTests(store);
   // 2026-12-09: a replay of the exact same photos now needs the owner's confirmation (allowRepeat), else it is
   // refused as a duplicate with nothing charged (case 49). Confirmed replays keep this test's meaning.
@@ -577,11 +581,12 @@ test("case 48: the same card scanned twice → the second scan reuses the first 
 test("case 49: same photos again without confirmation → 409 duplicate; no allowance, AI or paid request", async () => {
   let reservedCount = 0;
   const supabase = async (url) => {
-    if (url.pathname === "/auth/v1/user") return { id: "00000000-0000-4000-8000-000000000001" };
+    if (url.pathname === "/auth/v1/user") return MEMBER;
+    if (url.pathname === "/rest/v1/gv_entitlements") return [ACTIVE_PLAN];
     if (url.pathname === "/rest/v1/rpc/gv_reserve_scan") { reservedCount++; return true; }
     return new Response("{}", { status: 404 });
   };
-  setup({ env: { ...CS_KEY, ...DB_ENV }, answers: card(), cardsight: catalog(), supabase });
+  setup({ env: { ...CS_KEY, ...DB_ENV }, signIn: true, answers: card(), cardsight: catalog(), supabase });
   setDailyPricingStoreForTests(dailyStore());
   assert.equal((await scan({ token: "test-session" })).statusCode, 200);
   const v0 = fakes.visionCalls.length, r0 = reservedCount, cs0 = hostCalls(CS).length;
