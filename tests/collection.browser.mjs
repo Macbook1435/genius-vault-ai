@@ -200,6 +200,13 @@ try{
  await page.locator('#collectionSearch').fill('gunnar');
  assert.match(await page.locator('#collectionSummary').innerText(),/2 of 3/);
  await page.locator('#collectionSearch').fill('');
+ // A saved card says "Identity verified" only when every detail was confirmed, the same rule as the result screen.
+ const setAllConfirmed=v=>page.evaluate(v=>{const k=Object.keys(localStorage).find(k=>{try{return JSON.parse(localStorage[k]).some?.(x=>x.id==='one')}catch{return false}});
+  const l=JSON.parse(localStorage[k]);l.find(x=>x.id==='one').data.pipeline.allConfirmed=v;localStorage[k]=JSON.stringify(l);renderCollection();},v);
+ assert.doesNotMatch(await page.locator('#collectionItems').innerText(),/Identity verified/);
+ await setAllConfirmed(true);
+ assert.equal((await page.locator('#collectionItems').innerText()).match(/Identity verified/g)?.length,1);
+ await setAllConfirmed(false);
  await page.locator('#collectionFilter').selectOption('duplicates');
  assert.equal(await page.locator('.saved-card').count(),2);
  await page.locator('#collectionFilter').selectOption('autograph');
