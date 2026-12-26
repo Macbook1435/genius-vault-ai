@@ -967,3 +967,10 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Next:** check which state production is in, run file 2 if needed (running it twice is harmless), then verify everything.
 - **Rollback, in this order:** run `database/openai-usd-cap-rollback.sql`; then, only if file 2 ran, `grant execute on function public.gv_take_openai() to gv_billable_counter;`. Leave both paid switches off.
 - **Unchanged:** PR #41 and #42 unmerged, no scans or paid calls.
+
+## 2026-12-26 11:10 ET — Claude: $1 cap install PAUSED by Gary, one file left
+- **Read back on production:** file 1 (`database/openai-usd-cap.sql`) is in place. File 2 (`database/openai-usd-cap-production.sql`) had NOT completed at about 11:05 ET, just before a third try; every try timed out on a confirmation prompt nobody could answer.
+- **Until file 2 runs:** the older request-only route is not blocked, but it refuses every request while the paid switches are off. Both were OFF at that check, and the owner limit was still 147.
+- **When Gary returns:** check whether file 2 has been run (Gary may run it by hand in the Supabase SQL editor), run it only if missing, then verify the cap, the blocked route, both switches and the 100 remaining scans.
+- **Rollback:** as in the entry above.
+- **Meanwhile:** offline development only. PR #41 and #42 stay unmerged; no live changes, no paid scans.
