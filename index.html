@@ -836,7 +836,7 @@ function renderCollection(){
  const filter=document.getElementById('collectionFilter')?.value||'all';
  const sort=document.getElementById('collectionSort')?.value||'newest';
  const duplicates=item=>(counts.get(collectionSignature(item.data.scan))||0)>1;
- const isVerified=item=>item.data.verification?.status==='verified'&&!item.userEdited;
+ const isVerified=item=>item.data.verification?.status==='verified'&&item.data.pipeline?.allConfirmed===true&&!item.userEdited;
  const filtered=all.filter(item=>{
   const card=item.data.scan,blob=[card.player,card.year,card.brand,card.set,card.team,card.cardNumber,card.parallel,card.serialNumber].join(' ').toLowerCase();
   if(query&&!blob.includes(query))return false;
