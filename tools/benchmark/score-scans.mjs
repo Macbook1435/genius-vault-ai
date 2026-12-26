@@ -3,7 +3,8 @@
 // local files. It never scans, never calls an AI and never contacts a database.
 //   node tools/benchmark/score-scans.mjs --key benchmark/phase1/answer_key.json --scans scans.json --cards card-01,...
 //
-// scans.json: [{ "card": "card-01", "ms": 8100, "verification": "verified", "scan": { ...gv_scan_log.card } }]
+// scans.json: [{ "card": "card-01", "ms": 8100, "verification": "verified", "scan": { ...gv_scan_log.card },
+//               "phases": { ...gv_scan_log.phases } }]     ("phases" is optional; it gives cost and time per read)
 // "card" is written by the person who ran the scan, in the order the cards were scanned. It is never worked out from
 // the answer, because a misread player would then be scored against the wrong card.
 //
@@ -18,6 +19,8 @@ import { pathToFileURL } from "node:url";
 import { scoreCall } from "./score.mjs";
 import { FIELDS } from "./prompt.mjs";
 
+const SPEED_NOTE = "server time only; the photo upload is extra";
+const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const fail = (code, detail) => Object.assign(new Error(detail ? `${code}: ${detail}` : code), { code });
 const norm = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
 const SCAN_FIELD = Object.freeze({ player: "player", team: "team", year: "year", brand: "brand", set: "set",
@@ -34,6 +37,23 @@ export function scanToAnswer(scan) {
     out[f] = { value: v, status: v === null ? "cannot_confirm" : "confirmed" };
   }
   return out;
+}
+
+// Speed and cost over all scans. Missing numbers stay out of the averages and are counted, never treated as zero.
+export function speedAndCost(scans) {
+  const ms = scans.map((s) => s.ms).filter(Number.isFinite);
+  const cost = scans.map((s) => s.phases?.openaiActualMicroUsd).filter((x) => Number.isFinite(x) && x > 0);
+  const reads = {};
+  for (const s of scans) for (const r of s.phases?.openaiReads || []) {
+    const x = (reads[`${r.read} (${r.model})`] ||= { ms: [], tokensOut: [], microUsd: [], noAnswer: 0 });
+    if (Number.isFinite(r.ms)) x.ms.push(r.ms); else x.noAnswer++;
+    if (Number.isFinite(r.tokensOut)) x.tokensOut.push(r.tokensOut);
+    if (Number.isFinite(r.microUsd)) x.microUsd.push(r.microUsd);
+  }
+  return { timedScans: ms.length, medianMs: median(ms), slowestMs: ms.length ? Math.max(...ms) : null,
+    costedScans: cost.length, totalMicroUsd: cost.reduce((a, b) => a + b, 0), medianMicroUsd: median(cost),
+    reads: Object.fromEntries(Object.entries(reads).map(([k, x]) => [k, { answered: x.ms.length, noAnswer: x.noAnswer,
+      medianMs: median(x.ms), slowestMs: x.ms.length ? Math.max(...x.ms) : null, medianTokensOut: median(x.tokensOut), medianMicroUsd: median(x.microUsd) }])) };
 }
 
 export function scoreScans(scans, key, plannedCards) {
@@ -77,13 +97,17 @@ export function scoreScans(scans, key, plannedCards) {
   }
   const notScanned = plannedCards.filter((c) => !seen.has(c));
   const verdict = total.wrong || total.unsupported ? "fail" : notScanned.length ? "incomplete" : "no_wrong_values";
-  return { verdict, planned: plannedCards.length, scanned: seen.size, notScanned, total, serial, cards };
+  return { verdict, planned: plannedCards.length, scanned: seen.size, notScanned, total, serial, speed: speedAndCost(scans), cards };
 }
 
 export function formatReport(r) {
   const lines = [`Result: ${r.verdict}. Scanned ${r.scanned} of ${r.planned}.`,
     `Fields: ${r.total.correct} correct, ${r.total.wrong} wrong, ${r.total.missed} missed, ${r.total.unsupported} unsupported, ${r.total.notInKey} not in the key.`,
     `Serials: ${r.serial.correct} of ${r.serial.known} correct, ${r.serial.wrong} wrong, ${r.serial.missed} missed.`];
+  const sec = (x) => (x / 1000).toFixed(1) + " s", usd = (x) => "$" + (x / 1e6).toFixed(4), v = r.speed;
+  lines.push(v.timedScans ? `Speed: median ${sec(v.medianMs)}, slowest ${sec(v.slowestMs)} over ${v.timedScans} scans (${SPEED_NOTE}).` : "Speed: not recorded.");
+  lines.push(v.costedScans ? `Cost: ${usd(v.totalMicroUsd)} in total, median ${usd(v.medianMicroUsd)} a scan (${v.costedScans} of ${r.scanned} scans reported it).` : "Cost: not recorded.");
+  for (const [k, x] of Object.entries(v.reads)) lines.push(`  ${k}: ${x.medianMs === null ? "no answers" : `median ${sec(x.medianMs)}, slowest ${sec(x.slowestMs)}`}${x.medianTokensOut === null ? "" : `, ${x.medianTokensOut} tokens written`}${x.medianMicroUsd === null ? "" : `, ${usd(x.medianMicroUsd)}`}${x.noAnswer ? `, ${x.noAnswer} without an answer` : ""}`);
   for (const [id, c] of Object.entries(r.cards)) {
     if (c.status !== "scored") { lines.push(`${id}: not scanned`); continue; }
     const p = [];

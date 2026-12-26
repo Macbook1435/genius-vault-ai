@@ -53,3 +53,16 @@ test("a missing card makes the run incomplete; repeated, unplanned or empty scan
   assert.throws(() => scoreScans([{ card: "a" }], key, ["a"]), /scan_missing/);
   assert.throws(() => scoreScans([], key, ["zzz"]), /card_not_in_key/);
 });
+
+test("speed and cost: medians, per read, and missing numbers are never counted as zero", () => {
+  const reads = (a, b) => ({ openaiActualMicroUsd: 6000, openaiReads: [
+    { read: "sports_card_identification", model: "reader-a", ms: a, tokensOut: 300, microUsd: 1000 },
+    { read: "strong_check", model: "reader-b", ms: b, tokensOut: b === null ? null : 100, microUsd: b === null ? null : 5000 }] });
+  const r = scoreScans([{ card: "a", ms: 6000, scan: good, phases: reads(5000, 2000) }, { card: "b", ms: 9000, scan: other, phases: reads(8000, null) }], key, ["a", "b"]);
+  assert.equal(r.speed.medianMs, 7500); assert.equal(r.speed.slowestMs, 9000); assert.equal(r.speed.totalMicroUsd, 12000);
+  assert.equal(r.speed.reads["sports_card_identification (reader-a)"].medianMs, 6500);
+  assert.deepEqual([r.speed.reads["strong_check (reader-b)"].medianMs, r.speed.reads["strong_check (reader-b)"].noAnswer], [2000, 1]);
+  assert.match(formatReport(r), /Speed: median 7\.5 s, slowest 9\.0 s over 2 scans/);
+  const none = scoreScans([{ card: "a", scan: good }], key, ["a"]);
+  assert.equal(none.speed.medianMs, null); assert.match(formatReport(none), /Speed: not recorded\.\nCost: not recorded\./);
+});
