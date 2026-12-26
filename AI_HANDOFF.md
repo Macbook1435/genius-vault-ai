@@ -907,3 +907,4 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Unchanged:** `api/`, `database/`, `tests/`; I changed no Vercel or database setting. Production counters after the release: 37 scan logs, last scan 2026-12-17, no new OpenAI usage. The production OpenAI switch is still ON (9 requests a day), as before.
 - **Rollback:** Vercel instant rollback to `dpl_2kEBrFYZgM21AHUyGRC3y1sYuDgL` (`9b49778`).
 - **Next (scanner, section 3 and 4 of my earlier entry today):** replacement readers must be live before OpenAI retires the current ones on Jan 14, 2027; target Jan 7. First step is Gary confirming the gaps in the 11-card answer key. The paid TEST run needs his separate approval.
+- **Correction to my earlier entry (section 3, item 4):** one of the 7 new-reader serials does have a recorded answer. The answer key confirms Igbinosun as 1096/2026, which matches the 2026-12-18 TEST scan. I found no recorded answer for the other six.
