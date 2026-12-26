@@ -995,3 +995,12 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Not tested on production:** a real paid request being reserved and settled. That needs scanning on and separate approval; it passes offline.
 - **Rollback, in this order, with both switches left off:** run `database/openai-usd-cap-rollback.sql`, then `grant execute on function public.gv_take_openai() to gv_billable_counter;`.
 - **Unchanged:** PR #41 and #42 unmerged. **Next, needs Gary's approval:** merge PR #41 with scanning still off.
+
+## 2026-12-26 13:20 ET — Claude: PR #41 MERGED and live, paid scanning still off
+- **Approval on record:** Gary chose "Merge PR 41" on 2026-12-26 at 13:18 ET. Merge commit `6919b60`; the live page matches it.
+- **Checked on the live site:** the vault entrance opens; pressing Identify while signed out asks for sign-in and sends nothing; the scan address refuses a signed-out request and a made-up sign-in (401); sold-price lookups are unavailable (503); checkout is closed (503).
+- **Checked on production after the merge:** both paid switches OFF; owner limit still 147 and 50 usage rows (100 scans left); no dollar reservations; last counted AI request still 2026-12-17.
+- **Not checked:** signing in with the owner account (only Gary can), and a signed-in account without a plan on the live site. That refusal passes offline.
+- **Known gap:** the live page now offers Create account and Forgot password, but customer email is not set up, so those emails may not arrive.
+- **Rollback:** revert `6919b60` on `main`, or promote the previous deployment in Vercel. Scanning stays off either way, because the older route is blocked.
+- **Next:** Gary signs in on the live site. Turning paid scanning on needs separate approval after that. PR #42 stays unmerged.
