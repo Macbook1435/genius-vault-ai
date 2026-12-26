@@ -1073,3 +1073,9 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Still unconfirmed:** that the 8 cards without a visible stamped number have none.
 - **Limit of this test:** only 2 of 10 cards are numbered (the plan was about 5), so it says little about serial accuracy.
 - **Next:** Gary's approval of the key, then a separate approval for the paid TEST run. No scans, paid calls or live changes were made.
+
+## 2026-12-26 15:17 ET — Claude: answer key approved; scope of the paid TEST run ready for Gary
+- **Approved by Gary (15:14 ET):** the 10-card list, Sanders 023/199, and no stamped number on the other eight. Key v4, commit `4f3360f`, SHA-256 `ab7d4563...`.
+- **Read-only TEST check:** both spending switches OFF; daily limit 9 requests; $1 daily cap installed; one active TEST account; every database function PR #42 calls exists there.
+- **Needed, and NOT done (waiting for Gary's approval):** put PR #42's exact files on `test/pricing-safety-v1` (the only branch with TEST scan settings); set its two reader settings to `gpt-6-luna` and `gpt-6.1-terra`; a one-day limit of 60 requests; the TEST OpenAI switch ON for the run, then OFF.
+- **Unknown:** whether the TEST OpenAI key (set 2026-12-23) still works. It cannot be checked without a call.
