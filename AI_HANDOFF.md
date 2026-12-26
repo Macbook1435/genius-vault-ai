@@ -974,3 +974,12 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **When Gary returns:** check whether file 2 has been run (Gary may run it by hand in the Supabase SQL editor), run it only if missing, then verify the cap, the blocked route, both switches and the 100 remaining scans.
 - **Rollback:** as in the entry above.
 - **Meanwhile:** offline development only. PR #41 and #42 stay unmerged; no live changes, no paid scans.
+
+## 2026-12-26 11:26 ET — Claude: offline launch work built and tested (local commit only, nothing pushed, applied or live)
+- **Where:** local branch `launch-cleanup` (fcf5bb9), one commit on top of the private collections commit, which sits on PR #41 at `667381d`. Saved as patches in the project files under `build/`; apply private collections first. Not pushed, because pushing a branch creates a Vercel preview.
+- **Sign-in emails** (`email/`): confirmation and password reset. The one-time code is spent only when the customer presses the button on the site, so mail programs that open links to check them can't use it up. Supabase's standard emails still work with this version.
+- **Account deletion** (`database/account-deletion.sql`): deleting an account also deletes its scan records, which used to stay behind.
+- **Cleanup:** the temporary `GV_SCAN_DEBUG_LOG` line is removed; every OpenAI scan request now says `store: false`.
+- **Tests:** all server tests, 9 browser checks and the SQL suites touched by this work pass. The full sign-up and reset flow passes against Supabase's open-source sign-in service running locally, with these emails and with the standard ones. Not tested on a hosted project or a real inbox.
+- **Privacy policy and terms:** drafted for Gary's review, with open questions about the business. Not published.
+- **Still open:** deleting old scan records automatically, bot protection on sign-up, the new readers (10 card photos), and every live step. The $1 cap still needs file 2.
