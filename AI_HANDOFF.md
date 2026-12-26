@@ -1004,3 +1004,10 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Known gap:** the live page now offers Create account and Forgot password, but customer email is not set up, so those emails may not arrive.
 - **Rollback:** revert `6919b60` on `main`, or promote the previous deployment in Vercel. Scanning stays off either way, because the older route is blocked.
 - **Next:** Gary signs in on the live site. Turning paid scanning on needs separate approval after that. PR #42 stays unmerged.
+
+## 2026-12-26 13:26 ET — Claude: owner sign-in confirmed on the live site
+- **Confirmed by Gary at 13:25 ET:** signed in on the live site with the owner account; it shows 100 scans left, 47 of 147 used.
+- **Paid scanning:** still OFF. Nothing was changed.
+- **What turning on only the OpenAI switch would allow:** the owner account is the only one with a scan limit, so only it could scan. Limits: 9 AI requests a day, $1.00 a day. A scan takes about 3 requests, up to 9 for a hard one, so one to three scans a day. Measured offline, a simple scan reserves about $0.05 at most.
+- **Would stay off:** the other switch, so no CardSight checks and no sold prices.
+- **Next, needs Gary's approval:** one supervised live scan, to prove the cap reserves and settles a real request.
