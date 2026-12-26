@@ -958,3 +958,12 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Not proven yet:** that Gary can sign in with that account. The live site has no working sign-in until PR #41 is live.
 - **Unchanged:** PR #41 and #42 unmerged, $1 cap not installed on production, no scans run.
 - **Next, each needing Gary's approval:** the two dollar-cap SQL files on production, then merging PR #41 with scanning off.
+
+## 2026-12-26 10:45 ET — Claude: $1 daily cap PARTLY installed on production, not finished
+- **Approval on record:** Gary, 2026-12-26 10:40 ET, for the $1 cap on the production database only.
+- **File 1 of 2 ran without error:** `database/openai-usd-cap.sql` as at `667381d` (two tables, two functions). Not yet read back.
+- **File 2 of 2 NOT confirmed:** `database/openai-usd-cap-production.sql`. The database tool asked for a confirmation, nobody answered within 60 seconds, and the call timed out. Treat the older request-only route as NOT blocked until it is checked.
+- **Checked just before the install:** both paid switches OFF; owner limit 147 with 47 used, 100 left.
+- **Next:** check which state production is in, run file 2 if needed (running it twice is harmless), then verify everything.
+- **Rollback, in this order:** run `database/openai-usd-cap-rollback.sql`; then, only if file 2 ran, `grant execute on function public.gv_take_openai() to gv_billable_counter;`. Leave both paid switches off.
+- **Unchanged:** PR #41 and #42 unmerged, no scans or paid calls.
