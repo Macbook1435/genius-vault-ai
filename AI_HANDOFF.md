@@ -1064,3 +1064,12 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Trap card:** card 5 (Milroe #307) shows an Optic logo but is 2025 Donruss. The scorer accepts "Donruss Optic" by word match, so its set must be checked by hand.
 - **Photos:** untouched originals with checksums are in the private project files, not in this public repository.
 - **Waiting for:** 4 more cards, then Gary's approval of the key and, separately, of the paid TEST run. No scans, paid calls or live changes were made.
+
+## 2026-12-26 15:12 ET — Claude: all 10 test cards are in the answer key, waiting for Gary's approval
+- **Key:** `benchmark/phase2/answer_key.json` (v3). Ten proposed cards plus one spare (card 11, Jefferson Thunderbirds).
+- **Gary confirmed:** card 4 has lava-lamp swirls (Blue Lava Refractor); card 2 has a smooth background (base version).
+- **New parallels from checklists:** card 7 Stutsman RayWave Refractor; card 8 Sanders Phoenix Wave, 023/199.
+- **Trap cards:** 5 (Optic logo, but it is 2025 Donruss), 9 (All-Rookie Team logo, not a rookie card), 10 (Signature Class, not autographed). Sets on 5 and 9 need a check by hand.
+- **Still unconfirmed:** that the 8 cards without a visible stamped number have none.
+- **Limit of this test:** only 2 of 10 cards are numbered (the plan was about 5), so it says little about serial accuracy.
+- **Next:** Gary's approval of the key, then a separate approval for the paid TEST run. No scans, paid calls or live changes were made.

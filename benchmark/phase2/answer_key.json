@@ -1,6 +1,6 @@
 {
- "version": "phase2-key-v2 (OPEN: 6 of 10 cards, not yet approved by Gary)",
- "source": "Card 1: facts from Gary, team from his photo. Cards 2-6: printed text read from Gary's photos (2026-12-26), parallel names from published checklists matched to the photos. Nothing here is final until Gary approves the whole key. Replaces the December 3 set, because those cards are put away.",
+ "version": "phase2-key-v3 (10 cards + 1 spare, not yet approved by Gary)",
+ "source": "Card 1: facts from Gary, team from his photo. Other cards: printed text read from Gary's photos (2026-12-26), parallel names from published checklists matched to the photos. Card 4's swirls and card 2's smooth background confirmed by Gary, 2026-12-26. Nothing here is final until Gary approves the whole key. Replaces the December 3 set, because those cards are put away.",
  "rules": "each field = list of accepted values, or null = unknown (never scored), or [null] = Gary confirmed the card has none; hidden = not visible in the photos (any shown value is an unsupported claim); team/set/insert/brand match if the answer contains an accepted distinctive word",
  "planned_mix": "about 5 numbered, 3 named color parallels, 2 autograph or patch",
  "cards": {
@@ -64,7 +64,9 @@
     "card_number": [
      "PP-SCD"
     ],
-    "parallel": null,
+    "parallel": [
+     null
+    ],
     "serial_number": null,
     "autograph": [
      true
@@ -73,7 +75,7 @@
     "memorabilia": null
    },
    "hidden": [],
-   "notes": "Printed: 2024 Panini - Phoenix Football (copyright line says 2025, which is not the card year). Checklist versions: base, Hyper, Ice, Pandora. The photo shows no foil pattern, so it looks like the base version; parallel stays unknown until Gary confirms. No stamped number is visible front or back; stays unknown until Gary confirms none."
+   "notes": "Printed: 2024 Panini - Phoenix Football (copyright line says 2025, which is not the card year). Checklist versions: base, Hyper, Ice, Pandora. Gary, 2026-12-26: background smooth and shiny, no foil pattern 'except around the' (message cut off; the photo shows a pattern only on the autograph sticker), so it is the base version. If a scan says 'Base', check by hand: that is right. No stamped number visible; unknown until Gary confirms none."
   },
   "new-03": {
    "fields": {
@@ -137,7 +139,10 @@
     "card_number": [
      "RA-MGR"
     ],
-    "parallel": null,
+    "parallel": [
+     "Blue Lava Refractor",
+     "Blue Lava"
+    ],
     "serial_number": [
      "069/150"
     ],
@@ -150,7 +155,7 @@
     "memorabilia": null
    },
    "hidden": [],
-   "notes": "Printed: Rookies Autograph Variation from 2025 Topps Chrome Football; 069/150 on the front. Two blue autograph versions are listed at /150: Blue Refractor and Blue Lava Refractor. The curved swirl lines in the photo point to Blue Lava; parallel stays unknown until Gary confirms."
+   "notes": "Printed: Rookies Autograph Variation from 2025 Topps Chrome Football; 069/150 on the front. Two blue autograph versions are listed at /150: Blue Refractor and Blue Lava Refractor. Gary confirmed lava-lamp swirls across the whole card (2026-12-26), so it is Blue Lava. A plain 'Blue Refractor' answer is wrong."
   },
   "new-05": {
    "fields": {
@@ -227,7 +232,189 @@
    },
    "hidden": [],
    "notes": "Printed: 2023 Panini - Prestige Football, No. 338, Xtra Points on the front. Checklist: Rookies Xtra Points Signatures Premium; its color versions are all numbered (Red /199 down to Black 1/1) and none is visible here, so it looks like the unnumbered version. Photo shows a Syracuse uniform; the printed team is Arizona Cardinals. No stamped number is visible front or back; stays unknown until Gary confirms none."
+  },
+  "new-07": {
+   "fields": {
+    "player": [
+     "Danny Stutsman"
+    ],
+    "team": [
+     "Saints"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Topps"
+    ],
+    "set": [
+     "Topps Chrome"
+    ],
+    "insert": null,
+    "card_number": [
+     "373"
+    ],
+    "parallel": [
+     "RayWave Refractor",
+     "RayWave"
+    ],
+    "serial_number": null,
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Printed: Topps Chrome, 373, copyright 2025, RC. Checklist: rookie card 373. Silver with curved wave lines; the other wave and lava versions are colored and numbered, so RayWave Refractor (not numbered) is the only fit. No stamped number visible; unknown until Gary confirms none."
+  },
+  "new-08": {
+   "fields": {
+    "player": [
+     "Shedeur Sanders"
+    ],
+    "team": [
+     "Browns"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Phoenix"
+    ],
+    "insert": null,
+    "card_number": [
+     "154"
+    ],
+    "parallel": [
+     "Wave"
+    ],
+    "serial_number": [
+     "023/199"
+    ],
+    "autograph": null,
+    "rookie": [
+     true
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Printed: 2025 Panini - Phoenix Football, No. 154, RC. Stamped on the back, dark foil on a dark jersey: 023/199. The last digit is faint; the checklist lists Wave at /199, which matches the foil. HARD SERIAL: a good test of the serial readers."
+  },
+  "new-09": {
+   "fields": {
+    "player": [
+     "Tyler Shough"
+    ],
+    "team": [
+     "Saints"
+    ],
+    "year": [
+     "2026"
+    ],
+    "brand": [
+     "Topps"
+    ],
+    "set": [
+     "Topps"
+    ],
+    "insert": null,
+    "card_number": [
+     "145"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": null,
+    "rookie": [
+     false
+    ],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "TRAP CARD: 2026 Topps Flagship, base card 145 (checklist). It shows a Topps All-Rookie Team logo but no RC logo, so it is not a rookie card. The 2025 stats are not the card year. The word match would accept 'Topps Chrome' as the set, so CHECK BY HAND: that is wrong. Looks like plain card stock. No stamped number visible; unknown until Gary confirms none."
+  },
+  "new-10": {
+   "fields": {
+    "player": [
+     "Aaron Rodgers"
+    ],
+    "team": [
+     "Steelers"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Topps"
+    ],
+    "set": [
+     "Signature Class"
+    ],
+    "insert": null,
+    "card_number": [
+     "44"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": [
+     false
+    ],
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "TRAP CARD: 2025 Topps Signature Class, base card 44 (checklist). 'Signature' is the product name; the card is not autographed. 'Round 1 Pick 24' is his draft position, not a card or serial number. Team is Steelers. No stamped number visible; unknown until Gary confirms none."
+  },
+  "new-11": {
+   "fields": {
+    "player": [
+     "Justin Jefferson"
+    ],
+    "team": [
+     "Vikings"
+    ],
+    "year": [
+     "2025"
+    ],
+    "brand": [
+     "Panini"
+    ],
+    "set": [
+     "Phoenix"
+    ],
+    "insert": [
+     "Thunderbirds"
+    ],
+    "card_number": [
+     "34"
+    ],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": null,
+    "rookie": null,
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "SPARE, not in the 10. Printed: 2025 Panini - Phoenix Football, Thunderbirds, No. 34. Checklist: patterned versions are numbered except White Shimmer; looks like the regular version. Phoenix is already covered by cards 2 and 8, and named inserts by cards 1, 2 and 5. No stamped number visible; unknown until Gary confirms none."
   }
  },
+ "proposed_phase2_cards": [
+  "new-01",
+  "new-02",
+  "new-03",
+  "new-04",
+  "new-05",
+  "new-06",
+  "new-07",
+  "new-08",
+  "new-09",
+  "new-10"
+ ],
+ "spare_cards": [
+  "new-11"
+ ],
  "approved_phase2_cards": null
 }
