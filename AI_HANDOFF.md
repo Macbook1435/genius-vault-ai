@@ -983,3 +983,15 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Tests:** all server tests, 9 browser checks and the SQL suites touched by this work pass. The full sign-up and reset flow passes against Supabase's open-source sign-in service running locally, with these emails and with the standard ones. Not tested on a hosted project or a real inbox.
 - **Privacy policy and terms:** drafted for Gary's review, with open questions about the business. Not published.
 - **Still open:** deleting old scan records automatically, bot protection on sign-up, the new readers (10 card photos), and every live step. The $1 cap still needs file 2.
+
+## 2026-12-26 13:13 ET — Claude: $1 daily cap fully INSTALLED on production and verified
+- **Approval on record:** Gary, 2026-12-26 10:40, 11:01, 11:05 and 13:12 ET, for the cap on the production database only.
+- **Installed:** `database/openai-usd-cap.sql` and `database/openai-usd-cap-production.sql`, as at `667381d`. This replaces the "partly installed" and "paused" entries above.
+- **Cap:** $1.00 per UTC day and $0.50 per request. Both live functions match the reviewed file exactly (checksums). Tried on production in a block that saves nothing: a request over $0.50 was refused, and a request on a day already at $1.00 was refused.
+- **Older route:** the scanner's database login can no longer use the request-only check. Only the two dollar-cap functions are open to it.
+- **Switches:** both paid switches OFF, read back after the install. A normal request was refused as "disabled".
+- **Owner allowance:** limit 147, 47 used, 100 left; 50 usage rows in total, unchanged.
+- **No spending:** no dollar reservations exist, and the last counted AI request is still from 2026-12-17.
+- **Not tested on production:** a real paid request being reserved and settled. That needs scanning on and separate approval; it passes offline.
+- **Rollback, in this order, with both switches left off:** run `database/openai-usd-cap-rollback.sql`, then `grant execute on function public.gv_take_openai() to gv_billable_counter;`.
+- **Unchanged:** PR #41 and #42 unmerged. **Next, needs Gary's approval:** merge PR #41 with scanning still off.
