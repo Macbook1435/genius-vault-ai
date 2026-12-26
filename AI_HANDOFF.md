@@ -1019,3 +1019,11 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Result:** 2025 Panini, card number SSH-JB, autograph detected; set, parallel and serial not confirmed. Catalog checks and sold prices were off.
 - **Speed:** 13.9 seconds on the server. The three AI reads run side by side and took about 3, 5 and 11 seconds, so one slow reader set the pace. Photo upload time is extra and was not measured.
 - **Requirement from Gary:** scans must be faster for customers. Time per scan should be measured when choosing the new readers, which replace today's models before January 14.
+
+## 2026-12-26 13:34 ET — Claude: what the live test scan got right and missed
+- **Gary confirmed the card:** 2025 Donruss Optic, Jake Briningstool, rookie, autograph, shiny finish.
+- **Right:** year, maker, player, rookie, autograph. Card number SSH-JB was read, not confirmed by Gary.
+- **Missed:** the set (left empty) and the finish.
+- **Likely exact card:** the "Signature Series Holo" autograph set. ChecklistInsider's 2025 Donruss Optic page lists Briningstool there (as #9); that SSH stands for Signature Series Holo is an inference.
+- **Gap found:** our 2025 Donruss Optic checklist has only Base, Rated Rookies, Rated Rookie Autographs and Base Autographs, so the scanner cannot recognize this autograph set even with a perfect read.
+- **To do offline:** add the missing autograph sets, and use this card as a test case.
