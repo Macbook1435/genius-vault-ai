@@ -1040,3 +1040,12 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **Tests, offline, fake AI:** 508 server tests: 475 passed, 0 failed, 33 skipped (need a database). 9 browser tests passed. Not run by me: `tests/auth-e2e.browser.mjs`.
 - **Baseline to beat:** 13.9 s on the server, one live scan with the current readers on 2026-12-26. New readers on TEST on 2026-12-18: 6 to 11 s, before this change.
 - **Still waiting:** the 10 card photos, then Gary's approval for the paid TEST run. No paid calls, merges or live changes were made.
+
+## 2026-12-26 (afternoon) — Donruss Optic Signature Series Holo, offline only
+
+- Local commit `527a0c6` on `optic-signature-holo` (based on `main` `6919b60`). Not pushed, no PR, not deployed. Patch saved in the project files as `build/optic-signature-series-holo.patch`; it also applies on top of `launch-cleanup` with a 3-way merge.
+- Adds the SSH-xx autograph insert to the 2025 Donruss Optic checklist. No parallels or print runs are published for it, so none are listed.
+- Fixes a wrong confirmation: if only "Prizm" was read (it is printed on Optic backs), the pipeline confirmed the set as 2025 Panini Prizm even though the card number does not fit that set. Set and parallel now stay unconfirmed when the number fits none of the product's subsets.
+- Tests: new `tests/optic-signature-series-holo.test.mjs` 6/6; all 31 non-benchmark server test files pass. Browser and SQL tests were not rerun (no page or SQL changes).
+- Known, not caused by this: `test/unit.mjs` (not in CI) already fails on `main` at line 114, because it expects a match the stricter subset rule no longer gives.
+- Remaining: the live scan did not read the set name at all. This change cannot name the set until a reader returns "Optic"; use the SSH-JB card as a benchmark case for the new readers. SSH-JB is shared by two players, so the number alone must never confirm the player. Other Optic autograph inserts still need their real printed prefixes.
