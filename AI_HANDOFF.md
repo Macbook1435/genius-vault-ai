@@ -1011,3 +1011,11 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - **What turning on only the OpenAI switch would allow:** the owner account is the only one with a scan limit, so only it could scan. Limits: 9 AI requests a day, $1.00 a day. A scan takes about 3 requests, up to 9 for a hard one, so one to three scans a day. Measured offline, a simple scan reserves about $0.05 at most.
 - **Would stay off:** the other switch, so no CardSight checks and no sold prices.
 - **Next, needs Gary's approval:** one supervised live scan, to prove the cap reserves and settles a real request.
+
+## 2026-12-26 13:32 ET — Claude: first live scan under the $1 cap worked; paid scanning OFF again
+- **Approval on record:** Gary, 2026-12-26 13:28 ET, for one test scan with only the OpenAI switch on. Both switches read back OFF right after it.
+- **Cap proven live:** 3 AI requests, all reserved first ($0.054 in total) and all settled to their real cost: **$0.023**. The day's total reads $0.023.
+- **Owner allowance:** 48 of 147 used, 99 left.
+- **Result:** 2025 Panini, card number SSH-JB, autograph detected; set, parallel and serial not confirmed. Catalog checks and sold prices were off.
+- **Speed:** 13.9 seconds on the server. The three AI reads run side by side and took about 3, 5 and 11 seconds, so one slow reader set the pace. Photo upload time is extra and was not measured.
+- **Requirement from Gary:** scans must be faster for customers. Time per scan should be measured when choosing the new readers, which replace today's models before January 14.
