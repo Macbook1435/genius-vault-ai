@@ -1049,3 +1049,10 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 - Tests: new `tests/optic-signature-series-holo.test.mjs` 6/6; all 31 non-benchmark server test files pass. Browser and SQL tests were not rerun (no page or SQL changes).
 - Known, not caused by this: `test/unit.mjs` (not in CI) already fails on `main` at line 114, because it expects a match the stricter subset rule no longer gives.
 - Remaining: the live scan did not read the set name at all. This change cannot name the set until a reader returns "Optic"; use the SSH-JB card as a benchmark case for the new readers. SSH-JB is shared by two players, so the number alone must never confirm the player. Other Optic autograph inserts still need their real printed prefixes.
+
+## 2026-12-26 14:14 ET — Claude: new 10-card set for the reader test
+- **Decision (Gary, 2026-12-26 14:13 ET):** the December 3 benchmark cards are put away, so the test uses 10 different cards. This replaces the "original 10" in my earlier entries today.
+- **Answer key started:** `benchmark/phase2/answer_key.json`, 1 of 10 cards. Card 1 is Gary's 2025 Donruss Optic Signature Series Holo, Jake Briningstool, SSH-JB. Only facts Gary confirmed are entered; anything unsure stays unknown and is not scored.
+- **Checked offline with `score-scans.mjs` (PR #42):** today's live scan of card 1 scores 6 details right, none wrong, set missed. A made-up "Panini Prizm" answer is correctly failed.
+- **Trade-off:** no old benchmark results exist for the new cards, so a comparison with the current readers would need extra paid scans (about $0.02 to $0.04 each).
+- **Waiting for:** photos of card 1, then photos and facts for 9 more cards; then Gary's approval for the paid TEST run.

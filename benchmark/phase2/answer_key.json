@@ -1,0 +1,27 @@
+{
+ "version": "phase2-key-v1 (OPEN: 1 of 10 cards)",
+ "source": "Facts confirmed by Gary only. Replaces the December 3 set for the new-reader test, because those cards are put away (Gary, 2026-12-26).",
+ "rules": "each field = list of accepted values, or null = unknown (never scored), or [null] = Gary confirmed the card has none; hidden = not visible in the photos (any shown value is an unsupported claim); team/set/insert/brand match if the answer contains an accepted distinctive word",
+ "planned_mix": "about 5 numbered, 3 named color parallels, 2 autograph or patch",
+ "cards": {
+  "new-01": {
+   "fields": {
+    "player": ["Jake Briningstool"],
+    "team": null,
+    "year": ["2025"],
+    "brand": ["Panini"],
+    "set": ["Donruss Optic", "Optic"],
+    "insert": ["Signature Series"],
+    "card_number": ["SSH-JB"],
+    "parallel": null,
+    "serial_number": null,
+    "autograph": [true],
+    "rookie": [true],
+    "memorabilia": null
+   },
+   "hidden": [],
+   "notes": "Gary, 2026-12-26: 2025 Panini Donruss Optic Signature Series Holo, SSH-JB, autograph, rookie card. The back also says Prizm (a finish, not the set). Holo is part of the set name here, so a shown parallel is listed for review, not scored. Still to confirm: serial number or none. Jack Bech's card in the same set is also listed as SSH-JB, so the player must match too."
+  }
+ },
+ "approved_phase2_cards": null
+}
