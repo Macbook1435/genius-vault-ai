@@ -1031,3 +1031,12 @@ A. Design-only release (section 1). B. Gary confirms from the physical cards the
 ## 2026-12-26 13:35 ET — Claude: test card identified as Optic Signature Series Holo #SSH-JB
 - **Evidence:** several eBay listing titles name "2025 Panini Donruss Optic Signature Series Holo Jake Briningstool #SSH-JB". This replaces the inference in the entry above. Gary reports the word "Prizm" on the back.
 - **Two rules for the scanner fix:** (1) "Prizm" on the back of an Optic card must not turn the set into Panini Prizm; (2) SSH-JB is not unique, because a listing shows Jack Bech with the same number in this set, so the player name must match too.
+
+## 2026-12-26 13:42 ET — Claude: faster main read and speed measuring (readers only, offline, nothing live changed)
+- **Why:** Gary asked for faster scans (2026-12-26, 13:30 ET). The three AI reads run side by side, so the slowest one sets the time.
+- **Finding:** the main read was made to write 2 to 5 "alternate" guesses with reasons on every scan. The page never showed them. Estimated from sample text, that is about 40 to 60% of what the read writes. The real time saved is NOT measured.
+- **PR #42** (draft, now based on `main`; head `949488b`): the guesses are no longer requested; the scan log records time, tokens and cost for each AI read and the time before the reads start; `score-scans.mjs` reports median and slowest time and cost, per scan and per reader.
+- **Risk:** the main read's prompt changed, so the 10-card TEST run must use this version before it goes live.
+- **Tests, offline, fake AI:** 508 server tests: 475 passed, 0 failed, 33 skipped (need a database). 9 browser tests passed. Not run by me: `tests/auth-e2e.browser.mjs`.
+- **Baseline to beat:** 13.9 s on the server, one live scan with the current readers on 2026-12-26. New readers on TEST on 2026-12-18: 6 to 11 s, before this change.
+- **Still waiting:** the 10 card photos, then Gary's approval for the paid TEST run. No paid calls, merges or live changes were made.
